@@ -1,6 +1,6 @@
 # WP4 Self-Check
 
-Commit under review: pending final test/lockfile commit
+Commit under review: `3202f8d`
 
 ## Verification
 
