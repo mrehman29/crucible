@@ -26,7 +26,7 @@ function ColorBoard({ mode }: { mode: 'light' | 'dark' }) {
         Semantic color variables (collection Color). Text pairs meet WCAG AA 4.5:1 on canvas, surface and their subtle backgrounds; chart series meet 3:1 on both canvases. Status always pairs color with an icon and a word.
       </p>
       {Object.entries(COLOR_GROUPS).map(([g, names]) => (
-        <section key={g} className="grid" style={{ gap: 12 }}>
+        <section key={g} className="grid" style={{ gap: 32 }}>
           <h2 className="t-h3">{g}</h2>
           <div className="row" style={{ gap: 16, alignItems: 'flex-start' }}>
             {names.map((n) => (

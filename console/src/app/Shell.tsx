@@ -38,7 +38,7 @@ export function Shell({ children }: { children: ReactNode }) {
       items: [
         { to: '/models', label: 'Models', icon: 'box', count: data.models?.length ?? null, match: (x) => x.startsWith('/models') },
         { to: '/hosts', label: 'Hosts & backends', icon: 'server', count: data.env ? data.hosts.length : null, match: (x) => x.startsWith('/hosts') },
-        { to: '/studies', label: 'Studies', icon: 'flask', count: data.studies?.length ?? null, match: (x) => x.startsWith('/studies') },
+        { to: '/studies', label: 'Studies', icon: 'flask', count: data.studies ? data.studies.filter((x) => x.name !== '_template').length : null, match: (x) => x.startsWith('/studies') },
       ],
     },
     {
@@ -85,7 +85,6 @@ export function Shell({ children }: { children: ReactNode }) {
           </span>
           <span className="brand-text">
             <span className="brand-name">Crucible</span>
-            <br />
             <span className="t-small t-secondary">Console</span>
           </span>
         </Link>
@@ -102,7 +101,7 @@ export function Shell({ children }: { children: ReactNode }) {
                 aria-current={it.match(p) ? 'page' : undefined}
                 end
               >
-                <Icon name={it.icon} size={18} />
+                <Icon name={it.icon} size={16} />
                 <span className="label">{it.label}</span>
                 {it.count ? <span className="count">{it.count}</span> : null}
               </NavLink>
@@ -212,7 +211,7 @@ function JumpSearch() {
         aria-controls="jump-results"
         aria-autocomplete="list"
         aria-activedescendant={open && items[sel] ? `jump-${sel}` : undefined}
-        placeholder="Jump to model, study, run…"
+        placeholder={"Jump to model, study, run…\u00a0\u00a0/"}
         value={q}
         onChange={(e) => {
           setQ(e.target.value);
@@ -236,7 +235,6 @@ function JumpSearch() {
           }
         }}
       />
-      <kbd aria-hidden="true">/</kbd>
       {open && items.length > 0 ? (
         <ul className="jump-results" id="jump-results" role="listbox" aria-label="Jump results">
           {items.map((i, k) => (

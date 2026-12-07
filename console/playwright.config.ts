@@ -18,7 +18,12 @@ export default defineConfig({
   projects: [
     { name: 'journey', testMatch: /journey\.spec\.ts/ },
     { name: 'a11y', testMatch: /a11y\.spec\.ts/ },
-    { name: 'screens', testMatch: /screens\.spec\.ts/ },
+    {
+      name: 'screens',
+      testMatch: /screens\.spec\.ts/,
+      // Grayscale, unhinted text matches the Figma raster exports used by compare:design.
+      use: { launchOptions: { args: ['--disable-lcd-text', '--font-render-hinting=none'] } },
+    },
   ],
   webServer: {
     command: 'npm run dev',

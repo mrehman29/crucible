@@ -12,12 +12,18 @@ export const ROUTES = [
 type Obj = Record<string, any>;
 const root = join(process.cwd(), '..');
 const sample = JSON.parse(readFileSync(join(root, 'design', 'sample-data.json'), 'utf8')) as Obj;
+const frames = JSON.parse(readFileSync(join(root, 'design', 'console-fixtures.json'), 'utf8')) as Obj;
 const sampleFive = JSON.parse(readFileSync(join(root, 'design', 'sample-data-study2.json'), 'utf8')) as Obj;
 export const FIVE_STUDY = String(sampleFive.study);
 export const SAMPLE_STUDY = String(sample.study);
 export const SAMPLE_RUN = String(sample.run_id);
+export const UI_INPUTS = (frames.ui_inputs ?? {}) as Record<string, Record<string, string>>;
 export const SAMPLE_MODEL = Object.keys(sample.modes?.on ?? {})[0] ?? 'model';
 const json = (body: unknown, status = 200) => ({ status, contentType: 'application/json', body: JSON.stringify(body) });
+
+// The fixture/study query of the URL a page was opened with stays in force for that document,
+// even after the app rewrites the hash (e.g. /results -> /results/<study>).
+const sticky = new WeakMap<object, { state: string | null; five: boolean }>();
 
 function frameContext(page: { url: () => string }): { state: string | null; study: string; five: boolean } {
   const url = new URL(page.url());
@@ -26,7 +32,11 @@ function frameContext(page: { url: () => string }): { state: string | null; stud
   const parts = path.split('/').filter(Boolean);
   const params = new URLSearchParams(query || url.search.slice(1));
   const state = params.get('fixture') ?? (url.href.includes('fixture=st02') ? 'st02' : null);
-  return { state, study: parts[1] || sample.study, five: parts[1] === sampleFive.study || params.get('study') === sampleFive.study };
+  const five = parts[1] === sampleFive.study || params.get('study') === sampleFive.study;
+  const prev = sticky.get(page) ?? { state: null, five: false };
+  const cur = { state: state ?? prev.state, five: five || prev.five };
+  sticky.set(page, cur);
+  return { state: cur.state, study: parts[1] || sample.study, five: cur.five };
 }
 
 function modelItems(data: Obj): Obj[] {
@@ -61,7 +71,7 @@ function analysis(data: Obj): Obj {
 
 function study(data: Obj): Obj {
   const labels = Object.keys(data.modes?.on ?? data.models ?? {});
-  return { name: data.study, title: data.study, models: Object.fromEntries(labels.map((label) => [label, label])), suites: ['s1_coding', 's2_tools', 's3_longctx', 's4_reasoning', 's5_ifeval', 's7_honesty'], thinking_modes: data.modes ? ['on', 'off'] : ['off'], seeds: { public: [1, 2, 3] }, comparisons: Object.keys(data.comparisons ?? {}), hypotheses: Object.keys(data.hypotheses ?? {}).map((id) => ({ id, text: id, check: {} })), valid: true };
+  return { name: data.study, title: data.study, models: Object.fromEntries(labels.map((label) => [label, label])), suites: ['s1_coding', 's2_tools', 's3_longctx', 's4_reasoning', 's5_ifeval', 's7_honesty', ...(data.efficiency_on ? ['s6_efficiency'] : [])], thinking_modes: data.modes ? ['on', 'off'] : ['off'], seeds: { public: [1, 2, 3] }, comparisons: Object.keys(data.comparisons ?? {}), hypotheses: Object.keys(data.hypotheses ?? {}).map((id) => ({ id, text: id, check: {} })), valid: true };
 }
 
 function run(data: Obj, status = 'done'): Obj {
@@ -78,6 +88,9 @@ function results(data: Obj, masked = false): Obj {
 
 export const test = base.extend({
   page: async ({ page }, use) => {
+    page.on('framenavigated', (frame) => {
+      if (frame === page.mainFrame() && frame.url() === 'about:blank') sticky.delete(page);
+    });
     page.on('pageerror', (error) => console.error(`browser error: ${error.message}\n${error.stack ?? ''}`));
     page.on('console', (message) => {
       if (message.type() === 'error') console.error(`browser console: ${message.text()} (${message.location().url})`);
@@ -89,19 +102,20 @@ export const test = base.extend({
       const ctx = frameContext(page);
       const data = ctx.five ? sampleFive : sample;
       if (ctx.state === 'st06') return route.fulfill(json({ detail: 'service offline' }, 503));
-      if (ctx.state === 'st03') await new Promise((resolve) => setTimeout(resolve, 350));
-      if (path.endsWith('/health')) return route.fulfill(json({ version: 'test', status: 'ok' }));
-      if (path.endsWith('/models')) return route.fulfill(json({ items: ctx.state === 'st01' || ctx.state === 'st02' ? [] : modelItems(data) }));
+      // ST03: only the analysis request is slow, so the loading skeleton is what is on screen.
+      if (ctx.state === 'st03' && path.includes('/analysis/')) await new Promise((resolve) => setTimeout(resolve, 10_000));
+      if (path.endsWith('/health')) return route.fulfill(json(frames.health));
+      if (path.endsWith('/models')) return route.fulfill(json({ items: ctx.state === 'st01' || ctx.state === 'st02' ? [] : frames.models }));
       if (path.includes('/models/')) {
         const item = modelItems(data)[0] ?? {};
         return route.fulfill(json({ model: item, last_check: item.last_check, used_in: item.used_in ?? [] }));
       }
-      if (path.endsWith('/studies')) return route.fulfill(json({ items: ctx.state === 'st02' ? [] : [study(data)] }));
+      if (path.endsWith('/studies')) return route.fulfill(json({ items: ctx.state === 'st02' ? [] : frames.studies }));
       if (path.includes('/studies/')) return route.fulfill(json({ study: study(data) }));
-      if (path.endsWith('/runs')) return route.fulfill(json({ items: ctx.state === 'st02' ? [] : [run(data, ctx.state === 'st11' ? 'interrupted' : ctx.state === 'st10' ? 'paused' : ctx.state === 'st15' ? 'running' : 'done')] }));
+      if (path.endsWith('/runs')) return route.fulfill(json({ items: ctx.state === 'st02' ? [] : frames.runs }));
       if (path.includes('/runs/preflight')) return route.fulfill(json({ ok: ctx.state !== 'st07', checked_at: '2026-12-10T14:00:00Z', estimate: { tasks_total: 12, minutes: 4 }, checks: [{ name: 'config_valid', status: 'pass', detail: 'Valid' }, { name: 'model_loaded', status: ctx.state === 'st07' ? 'fail' : 'pass', detail: 'Expected model is not loaded' }], operator_steps: [] }));
       if (path.includes('/runs/')) return route.fulfill(json(run(data, ctx.state === 'st11' ? 'interrupted' : ctx.state === 'st10' ? 'paused' : ctx.state === 'st15' ? 'running' : 'done')));
-      if (path.endsWith('/env')) return route.fulfill(json({ hosts: ctx.state === 'st05' ? [{ name: 'sample-host', endpoint: 'http://127.0.0.1:8094', backend: 'sample', remote: false, status: 'down', models: [], engine_history: [] }] : [], env_vars: [], gpu_lock: { configured: false, locked: false } }));
+      if (path.endsWith('/env')) return route.fulfill(json(ctx.state === 'st05' ? frames.env_st05 : frames.env));
       if (path.includes('/analysis/')) return route.fulfill(json(ctx.state === 'st04' ? { detail: 'analysis unavailable' } : analysis(data), ctx.state === 'st04' ? 500 : 200));
       if (path.endsWith('/results')) return route.fulfill(json(results(data, ctx.state === 'st09')));
       if (path.includes('/outputs/')) return route.fulfill(json(ctx.state === 'st08' ? { ref: 'sample', messages: [], detail: { overflow: { prompt_tokens: 8192, max_tokens: 2048, loaded_ctx: 8192 } } } : { ref: 'sample', content_masked: ctx.state === 'st09', messages: [], detail: {} }));

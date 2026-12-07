@@ -68,18 +68,23 @@ export function ModelsList() {
   if (items.length === 0) {
     return (
       <>
-        <h1 className="sr-only">Models</h1>
-        <section className="card">
+        <div className="page-head">
+          <h1 className="t-h1">Models</h1>
+          <Link className="btn btn-primary" to="/models/new">
+            <Icon name="plus" /> Add model
+          </Link>
+        </div>
+        <section className="card card-fill">
           <StateMessage
             icon="box"
-            title="No models in the registry"
+            title="No models yet"
             action={
               <Link className="btn btn-primary" to="/models/new">
                 <Icon name="plus" /> Add model
               </Link>
             }
           >
-            Each model is one file in models/&lt;id&gt;.yaml. Add one with the form; no code change is needed.
+            Add a model YAML under models/ or use the form. Crucible reads models/*.yaml on start and when you press Refresh.
           </StateMessage>
         </section>
       </>
@@ -114,8 +119,18 @@ export function ModelsList() {
         </div>
       </div>
       <div className="table-wrap">
-        <table className="data">
+        <table className="data fixed">
           <caption className="sr-only">Model registry</caption>
+          <colgroup>
+            <col />
+            <col style={{ width: 200 }} />
+            <col style={{ width: 92 }} />
+            <col style={{ width: 84 }} />
+            <col style={{ width: 120 }} />
+            <col style={{ width: 120 }} />
+            <col style={{ width: 150 }} />
+            <col style={{ width: 100 }} />
+          </colgroup>
           <thead>
             <tr>
               <th scope="col">Model</th>
@@ -136,19 +151,21 @@ export function ModelsList() {
               const tags = modelTags(m);
               const st = checking.has(m.id) ? 'checking' : checkStatus(m);
               const sha = modelSha(m);
+              // A passed check with no pinned sha256 reports the missing pin instead (S02).
+              const badge = st === 'passed' && !sha && !m.error ? 'sha' : st;
               return (
                 <tr key={m.id} className="clickable" onClick={() => nav(`/models/${encodeURIComponent(m.id)}`)}>
-                  <td>
-                    <Link to={`/models/${encodeURIComponent(m.id)}`} onClick={(e) => e.stopPropagation()} className="t-strong" style={{ color: 'var(--color-text-primary)' }}>
+                  <td className="ellipsis">
+                    <Link to={`/models/${encodeURIComponent(m.id)}`} onClick={(e) => e.stopPropagation()} className="cell-main t-strong">
                       {m.display_name}
                     </Link>
                     <span className="cell-sub mono">{m.id}</span>
                     {m.error ? <span className="cell-sub t-danger">{m.error}</span> : null}
                   </td>
-                  <td>
-                    <span className="row" style={{ gap: 4 }}>
+                  <td className="clip">
+                    <span className="cell-tags">
                       {Object.entries(tags)
-                        .slice(0, 4)
+                        .slice(0, 3)
                         .map(([k, v]) => (
                           <span key={k} className="tag" title={`${k}: ${v}`}>
                             {v}
@@ -156,21 +173,16 @@ export function ModelsList() {
                         ))}
                     </span>
                   </td>
-                  <td>{s.backend ?? '—'}</td>
-                  <td className="num mono">{fmtInt(s.ctx_len)}</td>
-                  <td>{modelReasoning(m).toggle ?? '—'}</td>
-                  <td>
-                    <span className="truncate" style={{ maxWidth: 140 }} title={(m.used_in ?? []).join(', ')}>
-                      {(m.used_in ?? []).join(' · ') || '—'}
-                    </span>
+                  <td className="ellipsis">{s.backend ?? '—'}</td>
+                  <td className="num mono-cell">{fmtInt(s.ctx_len)}</td>
+                  <td className="ellipsis">{modelReasoning(m).toggle ?? '—'}</td>
+                  <td className="ellipsis" title={(m.used_in ?? []).join(', ')}>
+                    {(m.used_in ?? []).join(' · ') || '—'}
                   </td>
                   <td>
-                    <span className="row" style={{ gap: 4 }}>
-                      <StatusBadge status={st} />
-                      {!sha && !m.error ? <StatusBadge status="sha" /> : null}
-                    </span>
+                    <StatusBadge status={badge} />
                   </td>
-                  <td className="mono">{fmtShortTime(m.last_check?.checked_at)}</td>
+                  <td className="ellipsis">{fmtShortTime(m.last_check?.checked_at)}</td>
                 </tr>
               );
             })}

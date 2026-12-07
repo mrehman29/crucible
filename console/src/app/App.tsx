@@ -60,7 +60,7 @@ function AppRoutes() {
       <Route path="/studies/:name/edit" element={<StudyBuilder />} />
       <Route path="/runs" element={<RunsList />} />
       <Route path="/runs/new" element={<RunLauncher />} />
-      <Route path="/runs/:id" element={<RunMonitor key={loc.pathname} />} />
+      <Route path="/runs/:id" element={<RunMonitor key={`${loc.pathname}${loc.search}`} />} />
       <Route path="/results" element={<StudyPicker area="results" />} />
       <Route path="/results/:study" element={<Results />} />
       <Route path="/comparisons" element={<StudyPicker area="comparisons" />} />

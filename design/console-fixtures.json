@@ -1,0 +1,728 @@
+{
+ "_comment": "Console visual-fixture payloads (API-shaped) mirroring the content drawn on design/frames/*.png. Illustrative design data, not results. Consumed by console/tests/e2e/fixtures.ts.",
+ "health": {
+  "status": "ok",
+  "version": "0.1.0",
+  "started_at": "2026-12-12T09:00:00Z"
+ },
+ "models": [
+  {
+   "id": "qwen4-35b-a3b-official-q4km",
+   "display_name": "Qwen4-35B-A3B · Q4_K_M (official)",
+   "tags": {
+    "family": "qwen4",
+    "arch": "moe",
+    "quant": "Q4_K_M",
+    "source": "official"
+   },
+   "artifact": {
+    "format": "gguf",
+    "hf_repo": "<VERIFY>",
+    "hf_file": "qwen4-35b-a3b-official-q4km.gguf",
+    "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+   },
+   "serving": {
+    "backend": "lmstudio",
+    "ctx_len": 65536,
+    "endpoint": "http://192.168.1.40:1234/v1"
+   },
+   "reasoning": {
+    "supports_thinking": true,
+    "toggle": "toggle"
+   },
+   "used_in": [
+    "quantduel · M1"
+   ],
+   "last_check": {
+    "passed": true,
+    "checked_at": "2026-12-12T09:28:00Z",
+    "checks": [
+     {
+      "name": "endpoint_reachable",
+      "status": "pass",
+      "detail": ""
+     }
+    ]
+   },
+   "reachable": true
+  },
+  {
+   "id": "qwen4-35b-a3b-unsloth-ud-q5kxl",
+   "display_name": "Qwen4-35B-A3B · Unsloth UD-Q5_K_XL",
+   "tags": {
+    "family": "qwen4",
+    "arch": "moe",
+    "quant": "UD-Q5_K_XL",
+    "source": "unsloth"
+   },
+   "artifact": {
+    "format": "gguf",
+    "hf_repo": "<VERIFY>",
+    "hf_file": "qwen4-35b-a3b-unsloth-ud-q5kxl.gguf",
+    "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+   },
+   "serving": {
+    "backend": "lmstudio",
+    "ctx_len": 65536,
+    "endpoint": "http://192.168.1.40:1234/v1"
+   },
+   "reasoning": {
+    "supports_thinking": true,
+    "toggle": "toggle"
+   },
+   "used_in": [
+    "quantduel · M2"
+   ],
+   "last_check": {
+    "passed": true,
+    "checked_at": "2026-12-12T09:28:00Z",
+    "checks": [
+     {
+      "name": "endpoint_reachable",
+      "status": "pass",
+      "detail": ""
+     }
+    ]
+   },
+   "reachable": true
+  },
+  {
+   "id": "qwen3.8-27b-official-q4km",
+   "display_name": "Qwen3.8-27B · Q4_K_M (official)",
+   "tags": {
+    "family": "qwen3.8",
+    "arch": "dense",
+    "quant": "Q4_K_M",
+    "source": "official"
+   },
+   "artifact": {
+    "format": "gguf",
+    "hf_repo": "<VERIFY>",
+    "hf_file": "qwen3.8-27b-official-q4km.gguf",
+    "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+   },
+   "serving": {
+    "backend": "lmstudio",
+    "ctx_len": 65536,
+    "endpoint": "http://192.168.1.40:1234/v1"
+   },
+   "reasoning": {
+    "supports_thinking": true,
+    "toggle": "toggle"
+   },
+   "used_in": [
+    "quantduel · M3"
+   ],
+   "last_check": {
+    "passed": true,
+    "checked_at": "2026-12-10T13:55:00Z",
+    "checks": [
+     {
+      "name": "endpoint_reachable",
+      "status": "pass",
+      "detail": ""
+     }
+    ]
+   },
+   "reachable": true
+  },
+  {
+   "id": "llama4-8b-official-q4km",
+   "display_name": "Llama4-8B · Q4_K_M (official)",
+   "tags": {
+    "family": "llama4",
+    "arch": "dense",
+    "quant": "Q4_K_M",
+    "source": "official"
+   },
+   "artifact": {
+    "format": "gguf",
+    "hf_repo": "<VERIFY>",
+    "hf_file": "llama4-8b-official-q4km.gguf",
+    "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+   },
+   "serving": {
+    "backend": "lmstudio",
+    "ctx_len": 32768,
+    "endpoint": "http://192.168.1.40:1234/v1"
+   },
+   "reasoning": {
+    "supports_thinking": false,
+    "toggle": "none"
+   },
+   "used_in": [
+    "smallmix5 · A"
+   ],
+   "last_check": {
+    "passed": true,
+    "checked_at": "2026-12-08T10:58:00Z",
+    "checks": [
+     {
+      "name": "endpoint_reachable",
+      "status": "pass",
+      "detail": ""
+     }
+    ]
+   },
+   "reachable": true
+  },
+  {
+   "id": "gemma4-12b-official-q4km",
+   "display_name": "Gemma4-12B · Q4_K_M (official)",
+   "tags": {
+    "family": "gemma4",
+    "arch": "dense",
+    "quant": "Q4_K_M",
+    "source": "official"
+   },
+   "artifact": {
+    "format": "gguf",
+    "hf_repo": "<VERIFY>",
+    "hf_file": "gemma4-12b-official-q4km.gguf",
+    "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+   },
+   "serving": {
+    "backend": "lmstudio",
+    "ctx_len": 32768,
+    "endpoint": "http://192.168.1.40:1234/v1"
+   },
+   "reasoning": {
+    "supports_thinking": false,
+    "toggle": "none"
+   },
+   "used_in": [
+    "smallmix5 · B"
+   ],
+   "last_check": {
+    "passed": true,
+    "checked_at": "2026-12-08T10:58:00Z",
+    "checks": [
+     {
+      "name": "endpoint_reachable",
+      "status": "pass",
+      "detail": ""
+     }
+    ]
+   },
+   "reachable": true
+  },
+  {
+   "id": "mistral-small4-24b-bartowski-q4km",
+   "display_name": "Mistral-Small4-24B · bartowski Q4_K_M",
+   "tags": {
+    "family": "mistral4",
+    "arch": "dense",
+    "quant": "Q4_K_M",
+    "source": "bartowski"
+   },
+   "artifact": {
+    "format": "gguf",
+    "hf_repo": "<VERIFY>",
+    "hf_file": "mistral-small4-24b-bartowski-q4km.gguf",
+    "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+   },
+   "serving": {
+    "backend": "lmstudio",
+    "ctx_len": 32768,
+    "endpoint": "http://192.168.1.40:1234/v1"
+   },
+   "reasoning": {
+    "supports_thinking": false,
+    "toggle": "none"
+   },
+   "used_in": [
+    "smallmix5 · C"
+   ],
+   "last_check": {
+    "passed": true,
+    "checked_at": "2026-12-08T10:59:00Z",
+    "checks": [
+     {
+      "name": "endpoint_reachable",
+      "status": "pass",
+      "detail": ""
+     }
+    ]
+   },
+   "reachable": true
+  },
+  {
+   "id": "phi5-14b-official-q5km",
+   "display_name": "Phi5-14B · Q5_K_M (official)",
+   "tags": {
+    "family": "phi5",
+    "arch": "dense",
+    "quant": "Q5_K_M",
+    "source": "official"
+   },
+   "artifact": {
+    "format": "gguf",
+    "hf_repo": "<VERIFY>",
+    "hf_file": "phi5-14b-official-q5km.gguf",
+    "sha256": null
+   },
+   "serving": {
+    "backend": "lmstudio",
+    "ctx_len": 16384,
+    "endpoint": "http://192.168.1.40:1234/v1"
+   },
+   "reasoning": {
+    "supports_thinking": true,
+    "toggle": "prompt_switch"
+   },
+   "used_in": [
+    "smallmix5 · D"
+   ],
+   "last_check": {
+    "passed": true,
+    "checked_at": "2026-12-08T10:59:00Z",
+    "checks": [
+     {
+      "name": "endpoint_reachable",
+      "status": "pass",
+      "detail": ""
+     }
+    ]
+   },
+   "reachable": true
+  },
+  {
+   "id": "granite4-tiny-moe-unsloth-q8",
+   "display_name": "Granite4-Tiny MoE · Unsloth Q8_0",
+   "tags": {
+    "family": "granite4",
+    "arch": "moe",
+    "quant": "Q8_0",
+    "source": "unsloth"
+   },
+   "artifact": {
+    "format": "gguf",
+    "hf_repo": "<VERIFY>",
+    "hf_file": "granite4-tiny-moe-unsloth-q8.gguf",
+    "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+   },
+   "serving": {
+    "backend": "llamacpp",
+    "ctx_len": 32768,
+    "endpoint": "http://192.168.1.40:1234/v1"
+   },
+   "reasoning": {
+    "supports_thinking": false,
+    "toggle": "none"
+   },
+   "used_in": [
+    "smallmix5 · E"
+   ],
+   "last_check": {
+    "passed": false,
+    "checked_at": "2026-12-12T16:41:00Z",
+    "checks": [
+     {
+      "name": "endpoint_reachable",
+      "status": "fail",
+      "detail": ""
+     }
+    ]
+   },
+   "reachable": false
+  }
+ ],
+ "env": {
+  "hosts": [
+   {
+    "name": "gpu-box",
+    "backend": "lmstudio",
+    "endpoint": "http://192.168.1.40:1234/v1",
+    "remote": true,
+    "status": "up",
+    "latency_ms": 38,
+    "mode": "verify-only",
+    "checked_at": "2026-12-12T16:41:07Z",
+    "server_version": "LM Studio 0.4.2",
+    "engine_version": "llama.cpp b6120 · CUDA 12.6",
+    "gpu": "NVIDIA RTX 4090 · 24 GB (operator-entered)",
+    "models": [
+     "qwen4-35b-a3b@ud-q5_k_xl",
+     "qwen4-35b-a3b@q4_k_m",
+     "qwen3.8-27b@q4_k_m"
+    ],
+    "loaded": {
+     "model": "qwen4-35b-a3b@ud-q5_k_xl",
+     "ctx_len": 65536
+    },
+    "engine_history": [
+     "2026-12-12T09-30Z_private · llama.cpp b6120",
+     "2026-12-10T14-00Z_core · llama.cpp b6098",
+     "2026-12-09T20-10Z_smoke · llama.cpp b6098"
+    ],
+    "api_key_env": null
+   },
+   {
+    "name": "localhost",
+    "backend": "llamacpp",
+    "endpoint": "http://127.0.0.1:8080/v1",
+    "remote": false,
+    "status": "down",
+    "latency_ms": null,
+    "mode": "managed",
+    "models": [],
+    "engine_history": [],
+    "api_key_env": null
+   },
+   {
+    "name": "hosted-api",
+    "backend": "openai_compat",
+    "endpoint": "https://api.example-inference.com/v1",
+    "remote": true,
+    "status": "up",
+    "latency_ms": 212,
+    "mode": "verify-only",
+    "models": [
+     "hosted-model-1",
+     "hosted-model-2",
+     "hosted-model-3",
+     "hosted-model-4",
+     "hosted-model-5",
+     "hosted-model-6",
+     "hosted-model-7",
+     "hosted-model-8",
+     "hosted-model-9",
+     "hosted-model-10",
+     "hosted-model-11",
+     "hosted-model-12",
+     "hosted-model-13",
+     "hosted-model-14"
+    ],
+    "engine_history": [],
+    "api_key_env": "CRUCIBLE_ENDPOINT_KEY"
+   }
+  ],
+  "env_vars": [
+   {
+    "name": "CRUCIBLE_ENDPOINT_KEY",
+    "is_set": true,
+    "used_by": [
+     "hosted-api"
+    ]
+   },
+   {
+    "name": "CRUCIBLE_PRIVATE_SEEDS",
+    "is_set": true,
+    "used_by": [
+     "quantduel · seeds.private_env"
+    ]
+   }
+  ],
+  "gpu_lock": {
+   "configured": true,
+   "locked": true,
+   "holder": "2026-12-12T09-30Z_private"
+  }
+ },
+ "env_st05": {
+  "hosts": [
+   {
+    "name": "gpu-box",
+    "backend": "lmstudio",
+    "endpoint": "http://192.168.1.40:1234/v1",
+    "remote": true,
+    "status": "down",
+    "latency_ms": null,
+    "mode": "verify-only",
+    "checked_at": "2026-12-12T14:02:31Z",
+    "server_version": "LM Studio 0.4.2",
+    "engine_version": "llama.cpp b6120 · CUDA 12.6",
+    "gpu": "NVIDIA RTX 4090 · 24 GB (operator-entered)",
+    "models": [
+     "qwen4-35b-a3b@ud-q5_k_xl",
+     "qwen4-35b-a3b@q4_k_m",
+     "qwen3.8-27b@q4_k_m"
+    ],
+    "loaded": {
+     "model": "qwen4-35b-a3b@ud-q5_k_xl",
+     "ctx_len": 65536
+    },
+    "engine_history": [
+     "2026-12-12T09-30Z_private · llama.cpp b6120",
+     "2026-12-10T14-00Z_core · llama.cpp b6098",
+     "2026-12-09T20-10Z_smoke · llama.cpp b6098"
+    ],
+    "api_key_env": null,
+    "error": "timeout after 5 s",
+    "error_detail": "timed out after 5 s (3 tries)"
+   },
+   {
+    "name": "localhost",
+    "backend": "llamacpp",
+    "endpoint": "http://127.0.0.1:8080/v1",
+    "remote": false,
+    "status": "down",
+    "latency_ms": null,
+    "mode": "managed",
+    "models": [],
+    "engine_history": [],
+    "api_key_env": null,
+    "error": "connection refused"
+   },
+   {
+    "name": "hosted-api",
+    "backend": "openai_compat",
+    "endpoint": "https://api.example-inference.com/v1",
+    "remote": true,
+    "status": "up",
+    "latency_ms": 212,
+    "mode": "verify-only",
+    "models": [
+     "hosted-model-1",
+     "hosted-model-2",
+     "hosted-model-3",
+     "hosted-model-4",
+     "hosted-model-5",
+     "hosted-model-6",
+     "hosted-model-7",
+     "hosted-model-8",
+     "hosted-model-9",
+     "hosted-model-10",
+     "hosted-model-11",
+     "hosted-model-12",
+     "hosted-model-13",
+     "hosted-model-14"
+    ],
+    "engine_history": [],
+    "api_key_env": "CRUCIBLE_ENDPOINT_KEY"
+   }
+  ],
+  "env_vars": [
+   {
+    "name": "CRUCIBLE_ENDPOINT_KEY",
+    "is_set": true,
+    "used_by": [
+     "hosted-api"
+    ]
+   },
+   {
+    "name": "CRUCIBLE_PRIVATE_SEEDS",
+    "is_set": true,
+    "used_by": [
+     "quantduel · seeds.private_env"
+    ]
+   }
+  ],
+  "gpu_lock": {
+   "configured": true,
+   "locked": true,
+   "holder": "2026-12-12T09-30Z_private"
+  }
+ },
+ "studies": [
+  {
+   "name": "quantduel",
+   "title": "QuantDuel: Qwen4-35B-A3B (official Q4 vs Unsloth Q5_K_XL) vs Qwen3.8-27B",
+   "models": {
+    "M1": "qwen4-35b-a3b-official-q4km",
+    "M2": "qwen4-35b-a3b-unsloth-ud-q5kxl",
+    "M3": "qwen3.8-27b-official-q4km"
+   },
+   "suites": [
+    "s1_coding",
+    "s2_tools",
+    "s3_longctx",
+    "s4_reasoning",
+    "s5_ifeval",
+    "s6_efficiency",
+    "s7_honesty"
+   ],
+   "thinking_modes": [
+    "on",
+    "off"
+   ],
+   "seeds": {
+    "public": [
+     1,
+     2,
+     3
+    ],
+    "private_env": "CRUCIBLE_PRIVATE_SEEDS"
+   },
+   "comparisons": [
+    {
+     "id": "C1"
+    },
+    {
+     "id": "C2"
+    },
+    {
+     "id": "C3"
+    }
+   ],
+   "hypotheses": [
+    {
+     "id": "H1",
+     "text": "H1",
+     "check": {
+      "metric": "crucible_score"
+     }
+    },
+    {
+     "id": "H2",
+     "text": "H2",
+     "check": {
+      "metric": "crucible_score"
+     }
+    },
+    {
+     "id": "H3",
+     "text": "H3"
+    },
+    {
+     "id": "H4",
+     "text": "H4"
+    },
+    {
+     "id": "H5",
+     "text": "H5"
+    },
+    {
+     "id": "H6",
+     "text": "H6"
+    }
+   ]
+  },
+  {
+   "name": "smallmix5",
+   "title": "SmallMix5: five small models from five families",
+   "models": {
+    "A": "llama4-8b-official-q4km",
+    "B": "gemma4-12b-official-q4km",
+    "C": "mistral-small4-24b-bartowski-q4km",
+    "D": "phi5-14b-official-q5km",
+    "E": "granite4-tiny-moe-unsloth-q8"
+   },
+   "suites": [
+    "s1_coding",
+    "s2_tools",
+    "s3_longctx",
+    "s4_reasoning",
+    "s5_ifeval",
+    "s6_efficiency",
+    "s7_honesty"
+   ],
+   "thinking_modes": [
+    "off"
+   ],
+   "seeds": {
+    "public": [
+     1,
+     2,
+     3
+    ]
+   },
+   "comparisons": [
+    {
+     "id": "C1"
+    },
+    {
+     "id": "C2"
+    }
+   ],
+   "hypotheses": [
+    {
+     "id": "H1",
+     "text": "H1",
+     "check": {
+      "metric": "crucible_score"
+     }
+    }
+   ]
+  },
+  {
+   "name": "_ci_smoke",
+   "title": "CI smoke: two fake models on the mock backend",
+   "models": {
+    "F1": "fake-1",
+    "F2": "fake-2"
+   },
+   "suites": [
+    "s1_coding",
+    "s2_tools",
+    "s3_longctx",
+    "s4_reasoning",
+    "s5_ifeval",
+    "s6_efficiency",
+    "s7_honesty"
+   ],
+   "thinking_modes": [
+    "on",
+    "off"
+   ],
+   "seeds": {
+    "public": [
+     1
+    ]
+   },
+   "comparisons": [
+    {
+     "id": "C1"
+    }
+   ],
+   "hypotheses": [
+    {
+     "id": "H1",
+     "text": "H1",
+     "check": {
+      "metric": "crucible_score"
+     }
+    }
+   ],
+   "last_run": "CI · every push"
+  },
+  {
+   "name": "_template",
+   "title": "Template — copy to start a new study",
+   "models": {},
+   "suites": [
+    "s1_coding",
+    "s2_tools",
+    "s3_longctx",
+    "s4_reasoning",
+    "s5_ifeval",
+    "s6_efficiency",
+    "s7_honesty"
+   ],
+   "thinking_modes": [
+    "on",
+    "off"
+   ],
+   "seeds": {
+    "public": [
+     1,
+     2,
+     3
+    ]
+   },
+   "comparisons": [],
+   "hypotheses": []
+  }
+ ],
+ "runs": [
+  {
+   "run_id": "2026-12-12T09-30Z_private",
+   "study": "quantduel",
+   "seed_set": "private",
+   "status": "running",
+   "started_at": "2026-12-12T09:30:00Z"
+  },
+  {
+   "run_id": "2026-12-08T11-05Z_core",
+   "study": "smallmix5",
+   "seed_set": "public",
+   "status": "done",
+   "started_at": "2026-12-08T11:05:00Z"
+  }
+ ],
+ "ui_inputs": {
+  "s06": {
+   "#new-study-name": "qwen4-quants"
+  }
+ }
+}

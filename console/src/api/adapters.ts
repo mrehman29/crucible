@@ -39,6 +39,13 @@ export interface HostView {
   mode: string | null;
   versions: string | null;
   gpu: string | null;
+  /** G04 extras, shown only when present. */
+  serverVersion: string | null;
+  engineVersion: string | null;
+  loaded: { model: string; ctxLen: number | null } | null;
+  checkedAt: string | null;
+  errorDetail: string | null;
+  engineRuns: { run: string; engine: string }[];
 }
 
 export function toHost(h: Schemas['HostStatus']): HostView {
@@ -67,6 +74,16 @@ export function toHost(h: Schemas['HostStatus']): HostView {
     mode: str(x.mode),
     versions: versions ?? null,
     gpu: gpu ?? null,
+    serverVersion: str(x.server_version),
+    engineVersion: str(x.engine_version),
+    loaded: isObj(x.loaded) && str(x.loaded.model) ? { model: String(x.loaded.model), ctxLen: num(x.loaded.ctx_len) } : null,
+    checkedAt: str(x.checked_at),
+    errorDetail: str(x.error_detail),
+    // engine_history entries are "<run_id> · <engine>" (G04); a bare engine string has no run.
+    engineRuns: (h.engine_history ?? []).map((e) => {
+      const i = e.indexOf(' · ');
+      return i > 0 ? { run: e.slice(0, i), engine: e.slice(i + 3) } : { run: '', engine: e };
+    }),
   };
 }
 

@@ -1,11 +1,16 @@
 import { useState } from 'react';
-import { call, client } from '../../api/client';
+import { call, client, type Schemas } from '../../api/client';
 import { toHost, type HostView } from '../../api/adapters';
 import { usePageMeta, useShellData } from '../../app/shellData';
 import { useApi, useMutation } from '../../lib/useApi';
 import { Banner, Busy, Card, ErrorBanner, SkeletonCard, StateMessage, StatusBadge, useToast } from '../../components/ui';
 import { Icon } from '../../components/Icon';
-import { fmtFixed } from '../../lib/format';
+import { fmtClock, fmtFixed } from '../../lib/format';
+
+type Env = Schemas['EnvStatusResponse'];
+
+const isDown = (h: HostView) => h.state === 'down' || h.state === 'error';
+const modeText = (h: HostView) => `${h.remote ? 'remote' : 'local'}${h.mode ? ` · ${h.mode}` : ''}`;
 
 export function Hosts() {
   usePageMeta([{ label: 'Hosts & backends' }]);
@@ -18,7 +23,7 @@ export function Hosts() {
     q.setData(r);
     shell.refresh();
     const hosts = (r.hosts ?? []).map(toHost);
-    const bad = hosts.filter((h) => h.state === 'down' || h.state === 'error').length;
+    const bad = hosts.filter(isDown).length;
     toast(bad ? `${bad} of ${hosts.length} hosts offline` : `All ${hosts.length} hosts up`, bad ? 'warning' : 'success');
   });
 
@@ -27,174 +32,284 @@ export function Hosts() {
 
   const env = q.data;
   const hosts = (env.hosts ?? []).map(toHost);
-  const offline = hosts.filter((h) => h.state === 'down' || h.state === 'error');
-  const allOffline = hosts.length > 0 && offline.length === hosts.length;
-  const sel = hosts.find((h) => h.endpoint === selected) ?? offline[0] ?? hosts[0];
-
-  return (
+  const errors = (
     <>
-      <div className="page-head">
-        <div>
-          <h1 className="t-h1">Hosts & backends</h1>
-          <span className="t-small t-secondary">
-            GET /api/env · hosts from hosts.yaml and model endpoints. Status is “Not checked” until a re-check probes each endpoint.
-          </span>
-        </div>
-        <button type="button" className="btn" onClick={() => void recheck.run()} disabled={recheck.pending}>
-          <Icon name="refresh" className={recheck.pending ? 'spin' : undefined} /> {recheck.pending ? 'Checking…' : 'Re-check all'}
-        </button>
-      </div>
       {recheck.error ? <ErrorBanner error={recheck.error} onRetry={() => void recheck.run()} what="Re-check" /> : null}
       {q.error ? <ErrorBanner error={q.error} onRetry={q.reload} what="Hosts" /> : null}
-      {allOffline ? (
-        <Banner tone="danger" title="All serving hosts are offline">
-          No configured endpoint answered. The Crucible service itself is running; start the model servers, then Re-check all.
-        </Banner>
-      ) : (
-        offline.map((h) => (
-          <Banner key={h.endpoint} tone="danger" title={`Host ${h.name} is ${h.state === 'down' ? 'offline' : 'returning errors'}`}>
-            {h.backend} at {h.endpoint}
-            {h.error ? ` · ${h.error}` : h.httpStatus ? ` · HTTP ${h.httpStatus}` : ''}. Runs that use it cannot start until it is back.
-          </Banner>
-        ))
-      )}
-      {hosts.length === 0 ? (
+    </>
+  );
+
+  if (hosts.length === 0) {
+    return (
+      <>
+        <h1 className="sr-only">Hosts & backends</h1>
+        {errors}
         <section className="card">
           <StateMessage icon="server" title="No serving hosts">
             Hosts come from model endpoints and the optional hosts.yaml. Add a model to discover its host.
           </StateMessage>
         </section>
-      ) : (
-        <div className="table-wrap">
-          <table className="data">
-            <caption className="sr-only">Serving hosts</caption>
-            <thead>
-              <tr>
-                <th scope="col">Host</th>
-                <th scope="col">Endpoint</th>
-                <th scope="col">Backend</th>
-                <th scope="col">Mode</th>
-                <th scope="col">Reachability</th>
-                <th scope="col" className="num">
-                  Latency
-                </th>
-                <th scope="col">Loaded model</th>
-                <th scope="col">API key env</th>
-              </tr>
-            </thead>
-            <tbody>
-              {hosts.map((h) => (
-                <tr
-                  key={h.endpoint}
-                  className={`clickable${sel?.endpoint === h.endpoint ? ' selected' : ''}`}
-                  onClick={() => setSelected(h.endpoint)}
-                  aria-selected={sel?.endpoint === h.endpoint}
-                >
-                  <td>
-                    <button type="button" className="btn btn-ghost" style={{ padding: 0, height: 'auto', color: 'var(--color-text-primary)' }} onClick={() => setSelected(h.endpoint)}>
-                      {h.name}
-                    </button>
-                  </td>
-                  <td className="mono">{h.endpoint}</td>
-                  <td>{h.backend}</td>
-                  <td>
-                    {h.remote ? 'remote' : 'local'}
-                    {h.mode ? ` · ${h.mode}` : ''}
-                  </td>
-                  <td>
-                    <StatusBadge status={h.state} />
-                  </td>
-                  <td className="num mono">{h.latencyMs !== null ? `${fmtFixed(h.latencyMs, 0)} ms` : '—'}</td>
-                  <td className="mono">{h.loadedModels.join(', ') || '—'}</td>
-                  <td className="mono">{h.apiKeyEnv ?? '—'}</td>
+      </>
+    );
+  }
+
+  // ST05: the default serving host (hosts[0]) is offline. Lead with the failure and keep the
+  // host list to what is needed to recover.
+  if (isDown(hosts[0])) {
+    const h = hosts[0];
+    return (
+      <>
+        <h1 className="sr-only">Hosts & backends</h1>
+        {errors}
+        <Banner
+          tone="danger"
+          title={`${h.name} is not reachable`}
+          action={
+            <button type="button" className="btn" onClick={() => void recheck.run()} disabled={recheck.pending}>
+              {recheck.pending ? 'Checking…' : 'Check again'}
+            </button>
+          }
+        >
+          {h.endpoint} {h.errorDetail ?? h.error ?? (h.httpStatus ? `returned HTTP ${h.httpStatus}` : 'did not answer')}. Runs that need {h.name} wait until it is back.
+        </Banner>
+        <Card title="Hosts" sub={`GET /api/env${h.checkedAt ? ` · checked ${fmtClock(h.checkedAt)}` : ''}`}>
+          <div className="table-wrap">
+            <table className="data fixed">
+              <caption className="sr-only">Serving hosts</caption>
+              <colgroup>
+                <col style={{ width: 140 }} />
+                <col />
+                <col style={{ width: 120 }} />
+                <col style={{ width: 260 }} />
+              </colgroup>
+              <thead>
+                <tr>
+                  <th scope="col">Host</th>
+                  <th scope="col">Backend · URL</th>
+                  <th scope="col">Status</th>
+                  <th scope="col">Detail</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-      <div className="grid grid-2 stack-md">
-        {sel ? <HostDetail h={sel} /> : <div />}
-        <div className="grid">
-          <Card title="API keys and secrets" sub="Env-var names only; values are never sent to the browser.">
-            {env.env_vars && env.env_vars.length ? (
-              <div className="table-wrap">
-                <table className="data">
-                  <thead>
-                    <tr>
-                      <th scope="col">Variable</th>
-                      <th scope="col">Used by</th>
-                      <th scope="col">Status</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {env.env_vars.map((v) => (
-                      <tr key={v.name}>
-                        <td className="mono">{v.name}</td>
-                        <td className="t-small">{(v.used_by ?? []).join(', ') || '—'}</td>
-                        <td>
-                          <StatusBadge status={v.is_set ? 'set' : 'notset'} label={v.is_set ? (v.count != null ? `Set · ${v.count} values` : 'Set') : 'Not set'} />
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            ) : (
-              <p className="t-secondary" style={{ margin: 0 }}>
-                No env vars referenced.
-              </p>
-            )}
-          </Card>
-          <Card title="GPU lock">
-            <div className="list-row">
-              <div>
-                <span className="t-strong">CRUCIBLE_GPU_LOCK</span>
-                <span className="t-small t-secondary">{env.gpu_lock.configured ? 'Configured (path not shown)' : 'Not configured: runs do not take a GPU lock'}</span>
-              </div>
-              <StatusBadge
-                status={!env.gpu_lock.configured ? 'unknown' : env.gpu_lock.locked ? 'warn' : 'pass'}
-                label={!env.gpu_lock.configured ? 'n/a' : env.gpu_lock.locked ? 'Held' : 'Free'}
-              />
-            </div>
-          </Card>
-        </div>
+              </thead>
+              <tbody>
+                {hosts.map((x) => (
+                  <tr key={x.endpoint}>
+                    <td className="t-strong">{x.name}</td>
+                    <td className="ellipsis mono">
+                      {x.backend} · {x.endpoint}
+                    </td>
+                    <td>
+                      <StatusBadge status={x.state} />
+                    </td>
+                    <td className="ellipsis">{hostDetail(x, env)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+      </>
+    );
+  }
+
+  const sel = hosts.find((h) => h.endpoint === selected) ?? hosts[0];
+  const selIndex = hosts.indexOf(sel);
+
+  return (
+    <>
+      <h1 className="sr-only">Hosts & backends</h1>
+      <div className="page-head">
+        <p className="page-lede">Endpoints come from model serving blocks. Crucible manages local llama.cpp / vLLM / LM Studio servers and only verifies remote ones.</p>
+        <button type="button" className="btn" onClick={() => void recheck.run()} disabled={recheck.pending}>
+          <Icon name="refresh" className={recheck.pending ? 'spin' : undefined} /> {recheck.pending ? 'Checking…' : 'Re-check all'}
+        </button>
+      </div>
+      {errors}
+      <div className="table-wrap">
+        <table className="data fixed">
+          <caption className="sr-only">Serving hosts</caption>
+          <colgroup>
+            <col style={{ width: 130 }} />
+            <col style={{ width: 120 }} />
+            <col />
+            <col style={{ width: 170 }} />
+            <col style={{ width: 130 }} />
+            <col style={{ width: 210 }} />
+            <col style={{ width: 220 }} />
+          </colgroup>
+          <thead>
+            <tr>
+              <th scope="col">Host</th>
+              <th scope="col">Backend</th>
+              <th scope="col">Endpoint</th>
+              <th scope="col">Mode</th>
+              <th scope="col">Reachability</th>
+              <th scope="col">Loaded model</th>
+              <th scope="col">API key env var</th>
+            </tr>
+          </thead>
+          <tbody>
+            {hosts.map((h) => (
+              <tr
+                key={h.endpoint}
+                className={`clickable${sel.endpoint === h.endpoint ? ' selected' : ''}`}
+                onClick={() => setSelected(h.endpoint)}
+                aria-selected={sel.endpoint === h.endpoint}
+              >
+                <td className="clip">
+                  <button type="button" className="cell-icon-text t-strong" onClick={() => setSelected(h.endpoint)}>
+                    <Icon name="server" />
+                    {h.name}
+                  </button>
+                </td>
+                <td className="mono">{h.backend}</td>
+                <td className="ellipsis mono">{h.endpoint}</td>
+                <td className="ellipsis">{modeText(h)}</td>
+                <td className="clip">
+                  <StatusBadge status={h.state} label={h.state === 'up' && h.latencyMs !== null ? `Up · ${fmtFixed(h.latencyMs, 0)} ms` : undefined} />
+                </td>
+                <td className="ellipsis mono">{h.loaded?.model ?? (h.loadedModels.length ? `${h.loadedModels.length} models listed` : '—')}</td>
+                <td className="clip">
+                  {h.apiKeyEnv ? (
+                    <span className="cell-icon-text mono">
+                      <Icon name="key" />
+                      {h.apiKeyEnv}
+                    </span>
+                  ) : (
+                    <span className="t-secondary">—</span>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div className="hosts-detail">
+        <HostDetail h={sel} index={selIndex} env={env} />
+        <EngineHistory h={sel} />
+        <ApiKeys env={env} />
       </div>
     </>
   );
 }
 
-function HostDetail({ h }: { h: HostView }) {
+function hostDetail(h: HostView, env: Env): string {
+  if (isDown(h)) return h.error ?? (h.httpStatus ? `HTTP ${h.httpStatus}` : 'no answer');
+  if (h.apiKeyEnv) {
+    const v = (env.env_vars ?? []).find((e) => e.name === h.apiKeyEnv);
+    return `key env ${h.apiKeyEnv} · ${v?.is_set ? 'set' : 'not set'}`;
+  }
+  return h.latencyMs !== null ? `${fmtFixed(h.latencyMs, 0)} ms` : '—';
+}
+
+function HostDetail({ h, index, env }: { h: HostView; index: number; env: Env }) {
+  const lock = env.gpu_lock as Env['gpu_lock'] & { holder?: unknown };
+  const lockText = !lock.configured
+    ? 'not configured'
+    : lock.locked
+      ? typeof lock.holder === 'string'
+        ? `held by run ${lock.holder}`
+        : 'held'
+      : 'free';
+  const onServer = h.loadedModels.length
+    ? h.loadedModels.map((m) => (h.loaded?.model === m ? `${m} — loaded${h.loaded.ctxLen ? `, ctx ${h.loaded.ctxLen}` : ''}` : `${m} — available`))
+    : [h.state === 'unknown' ? 'not checked' : 'none'];
+  const rows: [string, string][] = [
+    ['backend', [h.backend, h.serverVersion].filter(Boolean).join(' · ')],
+    ['engine', h.engineVersion ?? h.versions ?? 'not reported'],
+    ['gpu', h.gpu ?? 'not reported'],
+    ['mode', `${modeText(h)}${h.mode === 'verify-only' ? ' — load models by hand when prompted' : h.mode === 'managed' ? ' — Crucible starts and stops the server' : ''}`],
+    ['GPU lock', lockText],
+    ...onServer.map((m, i): [string, string] => [i === 0 ? 'on server' : '​', m]),
+  ];
   return (
-    <Card title={`Host detail · ${h.name}`} sub={h.endpoint}>
-      <dl className="kv">
-        <dt>backend</dt>
-        <dd>{h.backend}</dd>
-        <dt>mode</dt>
-        <dd>{h.mode ?? `${h.remote ? 'remote' : 'local'} (managed/verify-only mode not reported by API)`}</dd>
-        <dt>status</dt>
-        <dd>
-          <StatusBadge status={h.state} />
-        </dd>
-        <dt>versions</dt>
-        <dd>{h.versions ?? 'not reported by API'}</dd>
-        <dt>GPU</dt>
-        <dd>{h.gpu ?? 'not reported by API'}</dd>
-        <dt>models on server</dt>
-        <dd>{h.loadedModels.join(', ') || (h.state === 'unknown' ? 'not checked' : 'none')}</dd>
-        <dt>configured models</dt>
-        <dd>{h.configuredModels.join(', ') || '—'}</dd>
-        <dt>engine history</dt>
-        <dd>{h.engineHistory.length ? h.engineHistory.join(' → ') : 'no results recorded on this host yet'}</dd>
-        {h.engineHistory.length > 1 ? (
-          <>
-            <dt>drift</dt>
-            <dd>
-              <StatusBadge status="warn" label="Engine version drift" />
-            </dd>
-          </>
-        ) : null}
-      </dl>
+    <Card className="host-card" title={h.name} sub={`GET /api/env → hosts[${index}]${h.checkedAt ? ` · last checked ${fmtClock(h.checkedAt)}` : ''}`}>
+      {rows.map(([k, v], i) => (
+        <div className="kv-row" key={i}>
+          <span className="kv-key">{k}</span>
+          <span className="kv-val mono">{v}</span>
+        </div>
+      ))}
+    </Card>
+  );
+}
+
+function EngineHistory({ h }: { h: HostView }) {
+  const runs = h.engineRuns;
+  const current = runs[0]?.engine;
+  return (
+    <Card className="engine-card" title="Engine history" sub="Engine version seen per run. fairness.same_engine_required compares these before any speed comparison.">
+      {runs.length ? (
+        <div className="table-wrap">
+          <table className="data fixed">
+            <caption className="sr-only">Engine version per run</caption>
+            <colgroup>
+              <col style={{ width: 206 }} />
+              <col style={{ width: 134 }} />
+              <col style={{ width: 100 }} />
+            </colgroup>
+            <thead>
+              <tr>
+                <th scope="col">Run</th>
+                <th scope="col">Engine</th>
+                <th scope="col" className="ellipsis">
+                  Speed comparable
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {runs.map((r, i) => (
+                <tr key={`${r.run}-${i}`}>
+                  <td className="mono">{r.run || '—'}</td>
+                  <td className="ellipsis">{r.engine}</td>
+                  <td className="clip">
+                    {i === 0 ? (
+                      <StatusBadge status="current" />
+                    ) : r.engine === current ? (
+                      <StatusBadge status="pass" label="Yes" />
+                    ) : (
+                      <StatusBadge status="warn" label="No · drift" />
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <p className="t-secondary" style={{ margin: 0 }}>
+          No results recorded on this host yet.
+        </p>
+      )}
+    </Card>
+  );
+}
+
+// A consumer is a host name or a "<study> · <field>" reference.
+function usedBy(list: string[]): string {
+  if (!list.length) return 'not referenced';
+  return list.map((u) => (u.includes(' · ') ? u : `used by ${u}`)).join(', ');
+}
+
+function ApiKeys({ env }: { env: Env }) {
+  const vars = env.env_vars ?? [];
+  return (
+    <Card className="keys-card" title="API keys" sub="Only env-var names are stored or shown. Values never leave the server.">
+      {vars.length ? (
+        vars.map((v) => (
+          <div className="key-row" key={v.name}>
+            <Icon name="key" />
+            <div className="key-text">
+              <span className="mono">{v.name}</span>
+              <span className="t-small t-secondary">{usedBy(v.used_by ?? [])}</span>
+            </div>
+            <StatusBadge status={v.is_set ? 'set' : 'notset'} label={v.is_set ? (v.count != null ? `Set · ${v.count}` : 'Set') : 'Not set'} />
+          </div>
+        ))
+      ) : (
+        <p className="t-secondary" style={{ margin: 0 }}>
+          No env vars referenced.
+        </p>
+      )}
     </Card>
   );
 }

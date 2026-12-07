@@ -55,13 +55,15 @@ const STATUS: Record<string, { tone: Tone; icon: IconName; word: string; spin?: 
   unreachable: { tone: 'danger', icon: 'xCircle', word: 'Unreachable' },
   sha: { tone: 'warning', icon: 'alert', word: 'sha256 not set' },
   checking: { tone: 'info', icon: 'loader', word: 'Checking', spin: true },
+  current: { tone: 'info', icon: 'info', word: 'Current' },
+  template: { tone: 'neutral', icon: 'clock', word: 'Template' },
 };
 
 export function StatusBadge({ status, label, tone, icon }: { status: string; label?: string; tone?: Tone; icon?: IconName }) {
   const s = STATUS[status] ?? { tone: 'neutral' as Tone, icon: 'circle' as IconName, word: status || 'Unknown' };
   return (
     <span className={`badge badge-${tone ?? s.tone}`} data-status={status}>
-      <Icon name={icon ?? s.icon} size={14} className={s.spin ? 'spin' : undefined} />
+      <Icon name={icon ?? s.icon} size={12} className={s.spin ? 'spin' : undefined} />
       {label ?? s.word}
     </span>
   );
@@ -86,7 +88,7 @@ export function Banner({
 }) {
   return (
     <div className={`banner banner-${tone}`} role={role ?? (tone === 'danger' ? 'alert' : 'status')}>
-      <Icon name={BANNER_ICON[tone]} size={18} />
+      <Icon name={BANNER_ICON[tone]} size={16} />
       <div className="banner-body">
         <div className="banner-title">{title}</div>
         {children ? <div className="banner-text">{children}</div> : null}
@@ -124,7 +126,7 @@ export function StateMessage({ icon, title, children, action }: { icon: IconName
   return (
     <div className="state-msg">
       <span className="state-icon">
-        <Icon name={icon} size={22} />
+        <Icon name={icon} size={20} />
       </span>
       <h2 className="t-h3">{title}</h2>
       {children ? <p className="t-secondary">{children}</p> : null}

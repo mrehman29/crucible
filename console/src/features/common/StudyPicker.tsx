@@ -17,8 +17,9 @@ export function StudyPicker({ area }: { area: string }) {
   usePageMeta([{ label: TITLES[area] ?? area }]);
   if (studies === null) return <SkeletonCard />;
   const list = studies.map(toStudy);
-  const recent = runs?.find((r) => r.study)?.study ?? list[0]?.name;
-  if (list.length === 1 && recent) return <Navigate to={`/${area}/${encodeURIComponent(recent)}`} replace />;
+  const fromRun = runs?.find((r) => r.study && list.some((s) => s.name === r.study))?.study;
+  const recent = fromRun ?? (list.length === 1 ? list[0].name : undefined);
+  if (recent) return <Navigate to={`/${area}/${encodeURIComponent(recent)}`} replace />;
   if (!list.length)
     return (
       <StateMessage icon="flask" title="No studies yet" action={<Link className="btn btn-primary" to="/studies">Create a study</Link>}>

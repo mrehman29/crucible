@@ -1,4 +1,4 @@
-import { FIVE_STUDY, SAMPLE_MODEL, SAMPLE_RUN, SAMPLE_STUDY, expect, test } from './fixtures';
+import { FIVE_STUDY, SAMPLE_MODEL, SAMPLE_RUN, SAMPLE_STUDY, UI_INPUTS, expect, test } from './fixtures';
 import { readdirSync } from 'node:fs';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -62,7 +62,9 @@ async function prepareState(page: Page, state: string | undefined) {
 // remain an upstream fixture concern; this harness never embeds a model or study identifier.
 test('capture the Console reference harness', async ({ page }) => {
   test.setTimeout(120_000);
-  const frames = readdirSync(framesDir).filter((name) => name.endsWith('.png')).sort();
+  const frames = readdirSync(framesDir).filter((name) => name.endsWith('.png'))
+    .filter((name) => !process.env.FRAMES || process.env.FRAMES.split(',').some((f) => name.includes(f)))
+    .sort();
   for (const name of frames) {
     console.log(`capturing ${name}`);
     const dark = name.endsWith('-dark.png');
@@ -70,6 +72,8 @@ test('capture the Console reference harness', async ({ page }) => {
     await page.setViewportSize({ width, height });
     const frame = name.replace(/\.png$/, '');
     const query = fixtureFor(frame);
+    // Fresh document per frame: hash-only navigation would reuse the previous frame's data.
+    await page.goto('about:blank');
     await page.goto(`/#${routeFor(frame)}${query ? `?${query}` : ''}`);
     console.log(`route ${page.url()}`);
     await page.evaluate((mode) => {
@@ -77,8 +81,13 @@ test('capture the Console reference harness', async ({ page }) => {
       localStorage.setItem('crucible-theme', mode);
     }, dark ? 'dark' : 'light');
     const state = frame.match(/st\d+/)?.[0];
-    if (state !== 'st03' && state !== 'st06') await page.waitForTimeout(600);
+    if (state !== 'st06') await page.waitForTimeout(600);
     await prepareState(page, state);
+    // Values the design shows as typed by the user.
+    for (const [sel, value] of Object.entries(UI_INPUTS[frame.match(/s\d+/)?.[0] ?? ''] ?? {})) {
+      await page.fill(sel, value);
+      await page.locator(sel).blur();
+    }
     await expect(page.locator('.reference-board, .shell, .offline-page').first()).toBeVisible();
     await page.screenshot({ path: `test-results/${name}`, clip: { x: 0, y: 0, width, height } });
   }

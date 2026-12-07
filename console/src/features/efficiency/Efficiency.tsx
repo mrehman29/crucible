@@ -27,7 +27,7 @@ export function Efficiency() {
     <div className="row-between">
       <div className="row">
         <RunSelect study={study} value={runId} onChange={(v) => set('run', v)} />
-        <ModeSegment modes={modes} value={mode} onChange={(m) => set('thinking', m)} />
+            <ModeSegment modes={modes} value={mode} onChange={(m) => set('thinking', m)} />
         {engines.length ? <span className="tag">engine: {engines.join(' · ')}</span> : null}
       </div>
       <button
@@ -88,9 +88,10 @@ export function Efficiency() {
         </section>
       ) : (
         <>
-          <div className="grid grid-3">
+          <div className="grid grid-4">
             <Stat label="Fastest generation" value={fastest ? `${fmtFixed(fastest.genTokS, 1)} tok/s` : '—'} sub={fastest ? fastest.label : 'not in payload'} />
             <Stat label="Lowest TTFT" value={quickest ? `${fmtFixed(quickest.ttftS, 2)} s` : '—'} sub={quickest ? quickest.label : 'not in payload'} />
+            <Stat label="Fewest tokens per correct" value={smallest ? fmtInt(rows.reduce((p, q) => (q.tokensPerCorrect !== null && (p === null || q.tokensPerCorrect < p) ? q.tokensPerCorrect : p), null as number | null)) : '—'} sub="completion + reasoning tokens" />
             <Stat label="Smallest peak VRAM" value={smallest ? `${fmtFixed(smallest.peakVramGb, 1)} GB` : '—'} sub={smallest ? smallest.label : 'needs an efficiency suite'} />
           </div>
           <Card title="Per model" sub="From the analysis efficiency block">
@@ -136,8 +137,25 @@ export function Efficiency() {
               </table>
             </div>
           </Card>
+          <div className="grid grid-2">
+            <EfficiencyChart title="Generation speed" subtitle="median tok/s · S6" rows={rows} value={(r) => r.genTokS} unit="tok/s" />
+            <EfficiencyChart title="Tokens per correct answer" subtitle="completion + reasoning tokens · passed tasks" rows={rows} value={(r) => r.tokensPerCorrect} unit="" reverse />
+          </div>
         </>
       )}
     </>
   );
+}
+
+function EfficiencyChart({ title, subtitle, rows, value, unit, reverse = false }: { title: string; subtitle: string; rows: ReturnType<typeof analysisEfficiency>; value: (r: ReturnType<typeof analysisEfficiency>[number]) => number | null; unit: string; reverse?: boolean }) {
+  const values = rows.map(value).filter((v): v is number => v !== null);
+  const max = Math.max(...values, 1);
+  return <Card title={title} sub={subtitle}>
+    <div className="eff-chart" aria-label={title}>
+      {rows.map((r) => {
+        const n = value(r) ?? 0;
+        return <div className="eff-chart-row" key={r.label}><span className="mono">{r.label}</span><span className={`eff-bar${reverse ? ' eff-bar-alt' : ''}`} style={{ width: `${(n / max) * 100}%` }} /><span className="mono">{fmtFixed(n, reverse ? 0 : 1)}{unit ? ` ${unit}` : ''}</span></div>;
+      })}
+    </div>
+  </Card>;
 }

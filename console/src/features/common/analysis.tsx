@@ -73,6 +73,8 @@ export function ModeSegment({ modes, value, onChange }: { modes: string[]; value
 }
 
 /** Tag filter chips from the union of tag keys over the given rows. Click cycles the values. */
+const TAG_ORDER = ['family', 'arch', 'source', 'quant'];
+
 export function TagFilters({
   tagRows,
   value,
@@ -85,11 +87,13 @@ export function TagFilters({
   const keys = useMemo(() => {
     const m = new Map<string, Set<string>>();
     for (const t of tagRows) for (const [k, v] of Object.entries(t)) (m.get(k) ?? m.set(k, new Set()).get(k)!).add(v);
-    return [...m.entries()].map(([k, vs]) => [k, [...vs].sort()] as const);
+    // A5.1 tag keys first in schema order, then other tag keys, then the serving backend.
+    const rank = (k: string) => (TAG_ORDER.includes(k) ? TAG_ORDER.indexOf(k) : k === 'backend' ? 99 : 50);
+    return [...m.entries()].sort((a, b) => rank(a[0]) - rank(b[0])).map(([k, vs]) => [k, [...vs].sort()] as const);
   }, [tagRows]);
   if (!keys.length) return null;
   return (
-    <div className="row" role="group" aria-label="Filter by tag">
+    <div className="row tag-filters" role="group" aria-label="Filter by tag">
       <Icon name="filter" />
       <span className="t-small t-secondary">Filter by tag</span>
       {keys.map(([k, vs]) => {
@@ -104,7 +108,9 @@ export function TagFilters({
             aria-label={`${k}: ${cur ?? 'any'}. Activate to show ${next ?? 'any'}`}
             onClick={() => onChange(k, next)}
           >
-            {k} <strong>{cur ?? 'any'}</strong> <Icon name={cur ? 'x' : 'plus'} size={12} />
+            <span className="chip-key">{k}</span>
+            <span>{cur ?? 'any'}</span>
+            <Icon name={cur ? 'x' : 'plus'} size={12} />
           </button>
         );
       })}
