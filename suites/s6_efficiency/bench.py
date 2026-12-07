@@ -86,20 +86,20 @@ def summarize(
     for row in rows:
         if row.get("suite") != "s6_efficiency":
             continue
-        if row.get("meta", {}).get("bucket") == "warmup" or row.get("error"):
+        if (row.get("meta") or {}).get("bucket") == "warmup" or row.get("error"):
             continue
         groups[
             (
                 str(row.get("model_id", "")),
                 str(row.get("model_label", "")),
                 str(row.get("thinking", False)),
-                str(row.get("meta", {}).get("bucket", "")),
+                str((row.get("meta") or {}).get("bucket", "")),
             )
         ].append(row)
     measurements: list[dict[str, Any]] = []
     for (model_id, label, thinking, bucket), items in groups.items():
         gen = [
-            float((x.get("server_stats") or {}).get("tok_per_s", x.get("tok_per_s", 0)))
+            float((x.get("server_stats") or {}).get("tok_per_s") or x.get("tok_per_s") or 0)
             for x in items
             if bucket.startswith("gen")
         ]
@@ -112,7 +112,7 @@ def summarize(
             if not item.get("server_stats"):
                 ttft_value -= baseline
             if ttft_value > 0:
-                pp.append(float(item.get("prompt_tokens", 0)) / ttft_value)
+                pp.append(float(item.get("prompt_tokens") or 0) / ttft_value)
         ttft = [_ttft(x) for x in items]
         generation_stats = stats(gen)
         generation_cv = generation_stats["cv"]
@@ -133,7 +133,7 @@ def summarize(
                     "few_repeats": len(items) < 3,
                     "client_side_timing": not any(x.get("server_stats") for x in items),
                     "cpu_offload": any(
-                        x.get("env", {}).get("offload_layers", 0) > 0 for x in items
+                        ((x.get("env") or {}).get("offload_layers") or 0) > 0 for x in items
                     ),
                 },
             }
@@ -150,7 +150,7 @@ def summarize(
 
 
 def _ttft(row: dict[str, Any]) -> float:
-    return float((row.get("server_stats") or {}).get("ttft_s", row.get("ttft_s", 0)))
+    return float((row.get("server_stats") or {}).get("ttft_s") or row.get("ttft_s") or 0)
 
 
 def _memory_summary(records: list[dict[str, Any]]) -> list[dict[str, Any]]:

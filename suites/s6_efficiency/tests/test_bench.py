@@ -45,6 +45,12 @@ def test_small_samples_have_no_cv() -> None:
     assert stats([1])["cv"] is None
 
 
+def test_summary_handles_null_result_record_environment_values() -> None:
+    result = summarize([{**row("gen256", 77), "env": {"offload_layers": None}}])
+
+    assert result["measurements"][0]["flags"]["cpu_offload"] is False
+
+
 def test_summary_uses_server_stats_baseline_and_memory_peaks(tmp_path) -> None:
     import json
 
