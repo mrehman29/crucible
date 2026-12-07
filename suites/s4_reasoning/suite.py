@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import functools
 import json
+import math
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -15,7 +16,15 @@ if _SUITES_DIR not in sys.path:
 
 from crucible.registry import register_suite  # noqa: E402
 from crucible.schema import Completion, Grade, Task  # noqa: E402
-from s4_reasoning._common import derived_rng, parse_answer_line, validate_unknown_options  # noqa: E402
+from s4_reasoning._common import derived_rng, validate_unknown_options  # noqa: E402
+from s4_reasoning.families import (  # noqa: E402
+    arithmetic,
+    graph,
+    logic_grid,
+    scheduling,
+    symbolic,
+)
+from s4_reasoning.grader import grade_task  # noqa: E402
 
 GEN_VERSION = 1
 SUITE_NAME = "s4_reasoning"
@@ -40,7 +49,11 @@ def _resolve_options(options: dict[str, Any]) -> S4Options:
     levels = tuple(int(x) for x in options.get("levels", DEFAULT_LEVELS))
     per_level = int(options.get("per_level", 8))
     infeasible_ratio = float(options.get("infeasible_ratio", 0.2))
-    n_tasks = int(options["n_tasks"]) if "n_tasks" in options and options["n_tasks"] is not None else None
+    n_tasks = (
+        int(options["n_tasks"])
+        if "n_tasks" in options and options["n_tasks"] is not None
+        else None
+    )
     if not families or any(f not in DEFAULT_FAMILIES for f in families):
         raise ValueError(f"s4_reasoning: families must be subset of {DEFAULT_FAMILIES}")
     if not levels or any(lv not in DEFAULT_LEVELS for lv in levels):
@@ -60,17 +73,47 @@ def _resolve_options(options: dict[str, Any]) -> S4Options:
     )
 
 
+def _infeasible_indices(per_level: int, ratio: float) -> set[int]:
+    """Deterministically space `ceil(ratio * per_level)` infeasible indices across `0..per_level-1`."""
+    k = math.ceil(ratio * per_level)
+    if k <= 0:
+        return set()
+    if k >= per_level:
+        return set(range(per_level))
+    return {((i * per_level) + (per_level // 2)) // k for i in range(k)}
+
+
+def _generate_one(
+    seed: int, fam: str, lv: int, idx: int, *, feasible: bool
+) -> tuple[str, dict[str, Any], str, str, float]:
+    rng = derived_rng(SUITE_NAME, GEN_VERSION, seed, fam, lv, idx)
+    if fam == "symbolic":
+        inst = symbolic.generate(rng, lv)
+    elif fam == "arithmetic":
+        inst = arithmetic.generate(rng, lv)
+    elif fam == "graph":
+        inst = graph.generate(rng, lv, subtype_idx=idx)
+    elif fam == "scheduling":
+        inst = scheduling.generate(rng, lv, feasible=feasible)
+    elif fam == "logic_grid":
+        inst = logic_grid.generate(rng, lv)
+    else:
+        raise ValueError(f"unknown family: {fam}")
+    return inst.prompt_body, inst.spec, inst.answer, inst.answer_kind, inst.difficulty_metric
+
+
 @functools.lru_cache(maxsize=8)
 def _generate_cached(seed: int, options_json: str) -> tuple[dict[str, Any], ...]:
     opts = _resolve_options(json.loads(options_json))
     cells = [(fam, lv) for fam in opts.families for lv in opts.levels]
+    infeas_idxs = _infeasible_indices(opts.per_level, opts.infeasible_ratio)
     rows: list[dict[str, Any]] = []
     for idx in range(opts.per_level):
         for fam, lv in cells:
-            r = derived_rng(SUITE_NAME, GEN_VERSION, seed, fam, lv, idx)
-            a = r.randint(10, 99)
-            b = r.randint(10, 99)
-            ans = str(a + b)
+            feasible = not (fam == "scheduling" and idx in infeas_idxs)
+            prompt_body, spec, ans, ans_kind, diff = _generate_one(
+                seed, fam, lv, idx, feasible=feasible
+            )
             task_id = f"s4v{GEN_VERSION}-{fam}-l{lv}-{idx:03d}"
             rows.append(
                 {
@@ -79,14 +122,16 @@ def _generate_cached(seed: int, options_json: str) -> tuple[dict[str, Any], ...]
                     "seed_set": "public",
                     "seed": seed,
                     "bucket": f"l{lv}",
-                    "prompt": f"Solve ({fam}, level {lv}): compute {a} + {b}.\nEnd with ANSWER: <value>.",
+                    "prompt": f"{prompt_body}\n\nEnd with a final line: ANSWER: <value>",
                     "meta": {
                         "gen_version": GEN_VERSION,
                         "family": fam,
                         "level": lv,
                         "answer": ans,
-                        "answer_kind": "int",
-                        "feasible": True,
+                        "answer_kind": ans_kind,
+                        "feasible": feasible,
+                        "difficulty_metric": diff,
+                        "spec": spec,
                     },
                 }
             )
@@ -120,27 +165,13 @@ class S4ReasoningSuite:
     def build_messages(self, task: Task) -> dict[str, Any]:
         return {
             "messages": [
-                {"role": "system", "content": "Solve the puzzle carefully. End with a final line: ANSWER: <value>."},
+                {
+                    "role": "system",
+                    "content": "Solve the puzzle carefully. End with a final line: ANSWER: <value>.",
+                },
                 {"role": "user", "content": task.prompt or ""},
             ]
         }
 
     def grade(self, task: Task, completion: Completion) -> Grade:
-        if completion.error is not None:
-            return Grade(score=0.0, passed=False, reason=f"completion error: {completion.error}")
-        val, found = parse_answer_line(completion.text)
-        expected = str(task.meta.get("answer", ""))
-        ok = found and val == expected
-        return Grade(
-            score=1.0 if ok else 0.0,
-            passed=ok,
-            reason="exact match" if ok else "mismatch",
-            detail={
-                "family": task.meta.get("family"),
-                "level": task.meta.get("level"),
-                "expected": expected,
-                "got": val,
-                "format_miss": not found,
-                "facets": {"family": task.meta.get("family"), "level": task.meta.get("level")},
-            },
-        )
+        return grade_task(task, completion)
