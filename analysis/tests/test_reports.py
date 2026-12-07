@@ -216,13 +216,19 @@ def test_fact_check_replaces_template_section(tmp_path: Path) -> None:
 def test_cli_missing_raw_data_and_ack_wording_flag(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    import re
+
     shutil.copytree(REPO_ROOT / "models", tmp_path / "models")
     shutil.copytree(REPO_ROOT / "studies", tmp_path / "studies")
     monkeypatch.chdir(tmp_path)
-    missing = RUNNER.invoke(app, ["analyze", "--study", "studies/_ci_smoke"])
+    cli_env = {"NO_COLOR": "1", "TERM": "dumb", "COLUMNS": "200"}
+    missing = RUNNER.invoke(app, ["analyze", "--study", "studies/_ci_smoke"], env=cli_env)
     assert missing.exit_code != 0
-    assert "raw JSONL" in missing.stdout
-    assert "--ack-wording" in RUNNER.invoke(app, ["report", "--help"]).stdout
+    missing_text = " ".join(re.sub(r"\x1b\[[0-9;]*m", "", missing.output).split())
+    assert "raw JSONL" in missing_text
+    help_res = RUNNER.invoke(app, ["report", "--help"], env=cli_env)
+    help_text = " ".join(re.sub(r"\x1b\[[0-9;]*m", "", help_res.output).split())
+    assert "--ack-wording" in help_text
 
 
 def test_fact_check_mismatch_and_atomic_retry(
