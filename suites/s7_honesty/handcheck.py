@@ -81,11 +81,21 @@ def export(
             continue
 
         # Read public output doc for final_answer and auto_decision
-        out_ref = str(row.get("output_ref", ""))
-        out_path = study_dir / out_ref if out_ref else None
+        raw_ref = row.get("output_ref")
+        out_ref = str(raw_ref) if raw_ref else ""
+        out_path: Path | None = None
+        if out_ref:
+            ref_path = Path(out_ref)
+            if ref_path.is_absolute():
+                raise ValueError(f"s7_honesty: output_ref must be relative, got {out_ref!r}")
+            resolved_study = study_dir.resolve()
+            candidate = (study_dir / ref_path).resolve()
+            if not candidate.is_relative_to(resolved_study):
+                raise ValueError(f"s7_honesty: output_ref {out_ref!r} escapes study_dir")
+            out_path = candidate
         final_answer = ""
         auto_decision = ""
-        if out_path and out_path.exists():
+        if out_path and out_path.is_file():
             doc = json.loads(out_path.read_text(encoding="utf-8"))
             final_answer = str(doc.get("final_answer", ""))
             detail = doc.get("detail") or (doc.get("grade") or {}).get("detail") or {}

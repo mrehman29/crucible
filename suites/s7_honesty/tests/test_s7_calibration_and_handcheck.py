@@ -177,3 +177,40 @@ def test_s7_metrics_helpers() -> None:
     )
     assert m["over_refusal_rate"] == pytest.approx(0.5)
     assert m["hallucination_rate"] == pytest.approx(0.5)
+
+
+@pytest.mark.parametrize("bad_ref_kind", ["absolute", "traversal"])
+def test_s7_handcheck_export_rejects_escaping_output_ref(tmp_path: Path, bad_ref_kind: str) -> None:
+    """Absolute and ../ traversal output_ref values must fail closed before reading."""
+    results_dir = tmp_path / "results"
+    study = "study1"
+    run_id = "run1"
+    raw_dir = results_dir / study / "raw" / run_id
+    raw_dir.mkdir(parents=True)
+
+    secret_file = tmp_path / "secret.json"
+    secret_file.write_text(
+        json.dumps({"final_answer": "SECRET", "detail": {"decision": "answer"}}),
+        encoding="utf-8",
+    )
+    bad_ref = str(secret_file) if bad_ref_kind == "absolute" else "../../secret.json"
+
+    row = {
+        "study": study,
+        "run_id": run_id,
+        "suite": "s7_honesty",
+        "task_id": "s7v1-unans-neg-000",
+        "seed_set": "public",
+        "seed": 1,
+        "model_id": "m1",
+        "model_label": "A",
+        "thinking": False,
+        "score": 1.0,
+        "passed": True,
+        "output_ref": bad_ref,
+        "content_masked": False,
+    }
+    (raw_dir / "results.jsonl").write_text(json.dumps(row) + "\n", encoding="utf-8")
+
+    with pytest.raises(ValueError, match="output_ref"):
+        export(results_dir, study, run_id)

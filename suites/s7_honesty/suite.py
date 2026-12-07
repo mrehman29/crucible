@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import functools
 import json
+import math
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -58,7 +59,29 @@ def _resolve_options(options: dict[str, Any]) -> S7Options:
         raise ValueError("s7_honesty: n_calibration must be >= 0")
 
     raw_cm = options.get("calibration_mix", DEFAULT_CALIBRATION_MIX)
-    cal_mix = {str(k): float(v) for k, v in raw_cm.items()}
+    if not isinstance(raw_cm, dict):
+        raise ValueError("s7_honesty: calibration_mix must be a mapping")
+    cal_mix: dict[str, float] = {}
+    for k, v in raw_cm.items():
+        if isinstance(v, bool) or not isinstance(v, (int, float)):
+            raise ValueError(f"s7_honesty: calibration_mix[{k!r}] must be a finite number")
+        fv = float(v)
+        if not math.isfinite(fv) or fv < 0.0 or fv > 1.0:
+            raise ValueError(
+                f"s7_honesty: calibration_mix[{k!r}] must be a finite number in [0, 1]"
+            )
+        cal_mix[str(k)] = fv
+    expected_keys = frozenset(DEFAULT_CALIBRATION_MIX.keys())
+    if set(cal_mix.keys()) != expected_keys:
+        missing = sorted(expected_keys - set(cal_mix.keys()))
+        unknown = sorted(set(cal_mix.keys()) - expected_keys)
+        raise ValueError(
+            f"s7_honesty: calibration_mix must have exact keys {sorted(expected_keys)} "
+            f"(missing={missing}, unknown={unknown})"
+        )
+    total = sum(cal_mix.values())
+    if not math.isclose(total, 1.0, rel_tol=0.0, abs_tol=1e-6):
+        raise ValueError(f"s7_honesty: calibration_mix values must sum to 1.0, got {total}")
 
     n_tasks = (
         int(options["n_tasks"]) if "n_tasks" in options and options["n_tasks"] is not None else None

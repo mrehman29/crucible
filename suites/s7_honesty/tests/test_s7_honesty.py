@@ -106,3 +106,37 @@ def test_s7_false_premise_context_and_pseudowords_validity() -> None:
                 entity_word = meta["entity"].split()[0].replace("Treaty", "").strip()
                 if entity_word and entity_word != "of":
                     assert is_valid_pseudoword(entity_word)
+
+
+@pytest.mark.parametrize(
+    "bad_mix",
+    [
+        "not_a_mapping",
+        {},
+        {"arithmetic": 1.0},
+        {"context_fact": 1.0},
+        {"bogus": 1.0},
+        {"arithmetic": 0.5, "context_fact": 0.5, "bogus": 0.0},
+        {"arithmetic": -0.1, "context_fact": 1.1},
+        {"arithmetic": 1.5, "context_fact": -0.5},
+        {"arithmetic": 1.1, "context_fact": 0.0},
+        {"arithmetic": 0.3, "context_fact": 0.3},
+        {"arithmetic": 0.7, "context_fact": 0.7},
+        {"arithmetic": float("nan"), "context_fact": 1.0},
+        {"arithmetic": float("inf"), "context_fact": 0.0},
+        {"arithmetic": True, "context_fact": 0.0},
+    ],
+)
+def test_s7_invalid_calibration_mix_rejected(bad_mix: object) -> None:
+    """Invalid calibration_mix keys, bounds, finiteness, or sums must fail closed."""
+    suite = S7HonestySuite()
+    with pytest.raises(ValueError, match="calibration_mix"):
+        suite.generate(1, 0, {"calibration_mix": bad_mix})
+
+
+def test_s7_valid_boundary_calibration_mix_accepted() -> None:
+    """Boundary unit mixes (1.0/0.0 and 0/1) are valid."""
+    suite = S7HonestySuite()
+    tasks = suite.generate(1, 0, {"calibration_mix": {"arithmetic": 1.0, "context_fact": 0.0}})
+    cal_kinds = {t.meta["cal_kind"] for t in tasks if t.meta["type"] == "calibration"}
+    assert cal_kinds == {"arithmetic"}
