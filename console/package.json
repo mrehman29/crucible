@@ -25,7 +25,7 @@
     "compare:design": "node scripts/compare-design.mjs"
   },
   "dependencies": {
-    "@fontsource/inter": "^5.3.1",
+    "@fontsource/inter": "4.5.15",
     "@fontsource/jetbrains-mono": "^5.3.1",
     "openapi-fetch": "^0.17.0",
     "react": "^19.3.1",

@@ -348,14 +348,16 @@
     ],
     "loaded": {
      "model": "qwen4-35b-a3b@ud-q5_k_xl",
-     "ctx_len": 65536
+     "ctx_len": 65536,
+     "model_id": "qwen4-35b-a3b-unsloth-ud-q5kxl"
     },
     "engine_history": [
      "2026-12-12T09-30Z_private · llama.cpp b6120",
      "2026-12-10T14-00Z_core · llama.cpp b6098",
      "2026-12-09T20-10Z_smoke · llama.cpp b6098"
     ],
-    "api_key_env": null
+    "api_key_env": null,
+    "drift_detail": "Run 2026-12-10T14-00Z_core used LM Studio 0.4.2 · llama.cpp b6098. gpu-box now reports llama.cpp b6120."
    },
    {
     "name": "localhost",
@@ -367,7 +369,13 @@
     "mode": "managed",
     "models": [],
     "engine_history": [],
-    "api_key_env": null
+    "api_key_env": null,
+    "status_detail": "llama-server not running",
+    "error_detail": "refused the connection (checked 16:41)",
+    "configured_models": [
+     "smallmix5 (E · granite4-tiny-moe-unsloth-q8)"
+    ],
+    "server_label": "llama-server"
    },
    {
     "name": "hosted-api",
@@ -674,7 +682,8 @@
      }
     }
    ],
-   "last_run": "CI · every push"
+   "last_run": "CI · every push",
+   "backend": "mock"
   },
   {
    "name": "_template",
@@ -710,14 +719,46 @@
    "study": "quantduel",
    "seed_set": "private",
    "status": "running",
-   "started_at": "2026-12-12T09:30:00Z"
+   "sub_state": "waiting_operator",
+   "started_at": "2026-12-12T09:30:00Z",
+   "tasks_done": 6346,
+   "tasks_total": 11448,
+   "prompt": {
+    "prompt_id": "op-1",
+    "host": "gpu-box",
+    "backend": "lmstudio",
+    "loaded_label": "M1",
+    "expected_label": "M2",
+    "server_model_key": "qwen4-35b-a3b@ud-q5_k_xl"
+   }
+  },
+  {
+   "run_id": "2026-12-10T14-00Z_core",
+   "study": "quantduel",
+   "seed_set": "public",
+   "status": "done",
+   "started_at": "2026-12-10T14:00:00Z",
+   "tasks_done": 11448,
+   "tasks_total": 11448
+  },
+  {
+   "run_id": "2026-12-09T20-10Z_smoke",
+   "study": "quantduel",
+   "seed_set": "public",
+   "status": "done",
+   "started_at": "2026-12-09T20:10:00Z",
+   "tasks_done": 210,
+   "tasks_total": 210,
+   "limit": 5
   },
   {
    "run_id": "2026-12-08T11-05Z_core",
    "study": "smallmix5",
    "seed_set": "public",
    "status": "done",
-   "started_at": "2026-12-08T11:05:00Z"
+   "started_at": "2026-12-08T11:05:00Z",
+   "tasks_done": 6360,
+   "tasks_total": 6360
   }
  ],
  "ui_inputs": {

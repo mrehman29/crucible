@@ -43,18 +43,24 @@ export function Home() {
   const running = runs.filter((r) => ['running', 'queued', 'preflight'].includes(r.status ?? '')).length;
   const done = runs.filter((r) => r.status === 'done').length;
   const recent = runs.slice(0, 10);
+  const listed = studyViews.filter((s) => s.name !== '_template');
+
+  // "Last 7 days" is measured from the newest run start, so the tile does not depend on the viewer's clock.
+  const starts = runs.map((r) => Date.parse(runField<string>(r, 'started_at') ?? '')).filter((t) => !Number.isNaN(t));
+  const newest = starts.length ? Math.max(...starts) : null;
+  const week = newest === null ? runs : runs.filter((r) => newest - Date.parse(runField<string>(r, 'started_at') ?? '') <= 7 * 86400_000);
 
   // Warnings derived only from /api/env and run state; never invented.
-  const drift = hosts.filter((h) => h.engineHistory.length > 1);
+  const drift = hosts.filter((h) => h.driftDetail || new Set(h.engineRuns.map((e) => e.engine)).size > 1);
   const waiting = runs.filter((r) => r.sub_state === 'waiting_operator');
 
   return (
     <>
       <h1 className="sr-only">Home</h1>
-      <div className="grid grid-4">
-        <Stat label="Studies" value={studyViews.length} sub={studyViews.map((s) => s.name).join(' · ') || 'none yet'} />
+      <div className="kpi-row">
+        <Stat label="Studies" value={listed.length} sub={listed.map((s) => s.name).join(' · ') || 'none yet'} />
         <Stat label="Models in registry" value={models.length} sub={`${families.size} families · ${backends.size} backends`} />
-        <Stat label="Runs" value={runs.length} sub={`${running} running · ${done} done`} />
+        <Stat label={newest === null ? 'Runs' : 'Runs · last 7 days'} value={week.length} sub={`${running} running · ${done} done`} />
         <Stat
           label="Serving hosts"
           value={`${up} / ${hosts.length} up`}
@@ -62,7 +68,7 @@ export function Home() {
         />
       </div>
 
-      <Card title="Warnings" sub="From GET /api/env and run state. Warnings return while the condition holds.">
+      <Card title="Warnings" sub="From GET /api/env and the latest preflight. Dismissed warnings return when the condition changes.">
         {drift.length === 0 && offline.length === 0 && waiting.length === 0 ? (
           <Banner tone="success" title="No warnings">
             All checked hosts are reachable and no run is waiting for the operator.
@@ -79,8 +85,8 @@ export function Home() {
               </Link>
             }
           >
-            Results on this host were produced with more than one engine version: {h.engineHistory.join(' · ')}. Speed comparisons across these runs are refused when
-            fairness.same_engine_required is set.
+            {h.driftDetail ?? `Results on this host were produced with more than one engine version: ${[...new Set(h.engineRuns.map((e) => e.engine))].join(' · ')}.`} Speed comparisons across these
+            runs are refused (fairness.same_engine_required).
           </Banner>
         ))}
         {offline.map((h) => (
@@ -90,40 +96,45 @@ export function Home() {
             title={`Host ${h.name} is ${h.state === 'down' ? 'offline' : 'returning errors'}`}
             action={
               <button type="button" className="btn" onClick={() => void recheck.run()} disabled={recheck.pending}>
-                <Icon name="refresh" className={recheck.pending ? 'spin' : undefined} /> Retry
+                {recheck.pending ? 'Checking…' : 'Retry'}
               </button>
             }
           >
-            {h.backend} at {h.endpoint}
-            {h.error ? ` · ${h.error}` : h.httpStatus ? ` · HTTP ${h.httpStatus}` : ''}
-            {h.configuredModels.length ? ` · used by ${h.configuredModels.join(', ')}` : ''}. Runs on this host cannot start until it is back.
+            {h.serverLabel ?? h.backend} at {h.endpoint} {h.errorDetail ?? h.error ?? (h.httpStatus ? `returned HTTP ${h.httpStatus}` : 'did not answer')}.
+            {h.configuredModels.length ? ` Used by ${h.configuredModels.join(', ')}; its runs cannot start until the host is back.` : ' Runs on this host cannot start until it is back.'}
           </Banner>
         ))}
         {waiting.map((r) => {
-          const p = r.prompt as Record<string, unknown> | null;
+          const p = (r.prompt ?? {}) as Record<string, unknown>;
+          const host = typeof p.host === 'string' ? p.host : 'The host';
+          const loaded = typeof p.loaded_label === 'string' ? p.loaded_label : null;
+          const expected = typeof p.expected_label === 'string' ? p.expected_label : typeof p.server_model_key === 'string' ? p.server_model_key : 'the expected model';
+          const title = loaded ? `${host} has ${loaded} loaded; next run step expects ${expected}` : `Run ${r.run_id} is waiting for the operator`;
+          const app = p.backend === 'lmstudio' ? ' in LM Studio' : '';
           return (
             <Banner
               key={`w-${r.run_id}`}
               tone="warning"
-              title={`Run ${r.run_id} is waiting for the operator`}
+              title={title}
               action={
                 <Link className="btn" to={`/runs/${encodeURIComponent(r.run_id)}`}>
                   View run
                 </Link>
               }
             >
-              {p?.server_model_key ? `Expected model ${String(p.server_model_key)} at ${String(p.host ?? '')}. ` : ''}
-              {p?.reason ? `Found: ${String(p.reason)}. ` : ''}Load the expected model, then Continue from the run monitor.
+              {title} · View run ({r.run_id}). Load {expected}
+              {app}, then Retry/View.
             </Banner>
           );
         })}
         {recheck.error ? <Banner tone="danger" title="Re-check failed">{recheck.error.message}</Banner> : null}
       </Card>
 
-      <div className="grid grid-main-side">
+      <div className="home-lower">
         <Card
+          className="home-runs"
           title="Recent runs"
-          sub="GET /api/runs"
+          sub="GET /api/runs?limit=10"
           actions={
             <Link className="btn" to="/runs/new">
               <Icon name="play" /> New run
@@ -136,7 +147,15 @@ export function Home() {
             </StateMessage>
           ) : (
             <div className="table-wrap">
-              <table className="data">
+              <table className="data fixed">
+                <caption className="sr-only">Recent runs</caption>
+                <colgroup>
+                  <col style={{ width: 236 }} />
+                  <col style={{ width: 96 }} />
+                  <col style={{ width: 84 }} />
+                  <col style={{ width: 132 }} />
+                  <col />
+                </colgroup>
                 <thead>
                   <tr>
                     <th scope="col">Run</th>
@@ -149,56 +168,63 @@ export function Home() {
                   </tr>
                 </thead>
                 <tbody>
-                  {recent.map((r) => (
-                    <tr key={r.run_id} className="clickable" onClick={() => nav(`/runs/${encodeURIComponent(r.run_id)}`)}>
-                      <td>
-                        <Link className="mono" to={`/runs/${encodeURIComponent(r.run_id)}`} onClick={(e) => e.stopPropagation()}>
-                          {r.run_id}
-                        </Link>
-                      </td>
-                      <td>{runStudy(r)}</td>
-                      <td>
-                        {r.seed_set === 'private' ? (
-                          <span className="row t-secondary">
-                            <Icon name="lock" size={14} /> private
-                          </span>
-                        ) : (
-                          r.seed_set
-                        )}
-                      </td>
-                      <td>
-                        <StatusBadge status={r.sub_state === 'waiting_operator' ? 'waiting_operator' : (r.status ?? '')} />
-                      </td>
-                      <td className="num">
-                        {fmtInt(runField<number>(r, 'tasks_done'))} / {fmtInt(runField<number>(r, 'tasks_total'))}
-                      </td>
-                    </tr>
-                  ))}
+                  {recent.map((r) => {
+                    const limit = runField<number>(r, 'limit');
+                    return (
+                      <tr key={r.run_id} className="clickable" onClick={() => nav(`/runs/${encodeURIComponent(r.run_id)}`)}>
+                        <td className="ellipsis">
+                          <Link className="mono link-plain" to={`/runs/${encodeURIComponent(r.run_id)}`} onClick={(e) => e.stopPropagation()}>
+                            {r.run_id}
+                          </Link>
+                        </td>
+                        <td className="ellipsis">{runStudy(r)}</td>
+                        <td className="clip">
+                          {r.seed_set === 'private' ? (
+                            <span className="cell-icon-text t-secondary">
+                              <Icon name="lock" />
+                              <span className="t-small">private</span>
+                            </span>
+                          ) : (
+                            r.seed_set
+                          )}
+                        </td>
+                        <td className="clip">
+                          <StatusBadge status={r.status ?? ''} />
+                        </td>
+                        <td className="ellipsis">
+                          {fmtInt(runField<number>(r, 'tasks_done'))} / {fmtInt(runField<number>(r, 'tasks_total'))}
+                          {limit ? ` · limit ${limit}` : ''}
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
           )}
         </Card>
-        <div className="grid">
+        <div className="home-side">
           <Card title="Studies" sub="GET /api/studies">
-            {studyViews.length === 0 ? (
+            {listed.length === 0 ? (
               <StateMessage icon="flask" title="No studies" action={<Link className="btn" to="/studies">New study</Link>} />
             ) : (
-              <ul className="plain-list">
-                {studyViews.map((s) => (
-                  <li key={s.name} className="list-row">
+              listed.map((s) => {
+                const n = s.labels.length;
+                const kind = s.backend === 'mock' ? `${n} mock model${n === 1 ? '' : 's'}` : `${n} model${n === 1 ? '' : 's'}`;
+                return (
+                  <div key={s.name} className="list-row">
                     <div>
-                      <Link to={`/studies/${encodeURIComponent(s.name)}/edit`} className="t-strong">
+                      <Link to={`/studies/${encodeURIComponent(s.name)}/edit`} className="t-strong link-plain">
                         {s.name}
                       </Link>
                       <span className="t-small t-secondary">
-                        {s.labels.length} models · {s.suites.length} suites · {s.comparisons} comparisons
+                        {kind} · {s.suites.length} suites · {s.comparisons} comparison{s.comparisons === 1 ? '' : 's'}
                       </span>
                     </div>
                     <StatusBadge status={s.error ? 'invalid' : 'valid'} />
-                  </li>
-                ))}
-              </ul>
+                  </div>
+                );
+              })
             )}
           </Card>
           <Card title="Serving hosts" sub="GET /api/env">
@@ -213,22 +239,30 @@ export function Home() {
 function HostList({ hosts }: { hosts: HostView[] }) {
   if (!hosts.length) return <p className="t-secondary">No hosts discovered. Add a model or a hosts.yaml entry.</p>;
   return (
-    <ul className="plain-list">
-      {hosts.map((h) => (
-        <li key={h.endpoint} className="list-row">
-          <Icon name="server" />
-          <div style={{ flex: 1 }}>
-            <span className="t-strong">{h.name}</span>
-            <span className="t-small t-secondary">
-              {h.backend} · {h.remote ? 'remote' : 'local'}
-              {h.loadedModels.length ? ` · loaded: ${h.loadedModels.join(', ')}` : ''}
-              {h.apiKeyEnv ? ` · key env: ${h.apiKeyEnv}` : ''}
-            </span>
+    <>
+      {hosts.map((h) => {
+        const extra = h.statusDetail
+          ? h.statusDetail
+          : h.loaded
+            ? `loaded: ${h.loaded.modelId ?? h.loaded.model}`
+            : h.apiKeyEnv
+              ? `key env: ${h.apiKeyEnv}`
+              : null;
+        return (
+          <div key={h.endpoint} className="list-row">
+            <Icon name="server" />
+            <div style={{ flex: 1 }}>
+              <span className="t-strong">{h.name}</span>
+              <span className="t-small t-secondary">
+                {h.backend} · {h.remote ? 'remote' : 'local'}
+                {extra ? ` · ${extra}` : ''}
+              </span>
+            </div>
+            <StatusBadge status={h.state} />
           </div>
-          <StatusBadge status={h.state} />
-        </li>
-      ))}
-    </ul>
+        );
+      })}
+    </>
   );
 }
 

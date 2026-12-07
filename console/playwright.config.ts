@@ -22,7 +22,7 @@ export default defineConfig({
       name: 'screens',
       testMatch: /screens\.spec\.ts/,
       // Grayscale, unhinted text matches the Figma raster exports used by compare:design.
-      use: { launchOptions: { args: ['--disable-lcd-text', '--font-render-hinting=none'] } },
+      use: { contextOptions: { reducedMotion: 'reduce' }, launchOptions: { args: ['--disable-lcd-text', '--font-render-hinting=none'] } },
     },
   ],
   webServer: {

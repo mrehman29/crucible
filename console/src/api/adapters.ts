@@ -42,9 +42,12 @@ export interface HostView {
   /** G04 extras, shown only when present. */
   serverVersion: string | null;
   engineVersion: string | null;
-  loaded: { model: string; ctxLen: number | null } | null;
+  loaded: { model: string; ctxLen: number | null; modelId: string | null } | null;
   checkedAt: string | null;
   errorDetail: string | null;
+  statusDetail: string | null;
+  driftDetail: string | null;
+  serverLabel: string | null;
   engineRuns: { run: string; engine: string }[];
 }
 
@@ -76,7 +79,10 @@ export function toHost(h: Schemas['HostStatus']): HostView {
     gpu: gpu ?? null,
     serverVersion: str(x.server_version),
     engineVersion: str(x.engine_version),
-    loaded: isObj(x.loaded) && str(x.loaded.model) ? { model: String(x.loaded.model), ctxLen: num(x.loaded.ctx_len) } : null,
+    loaded: isObj(x.loaded) && str(x.loaded.model) ? { model: String(x.loaded.model), ctxLen: num(x.loaded.ctx_len), modelId: str(x.loaded.model_id) } : null,
+    statusDetail: str(x.status_detail),
+    driftDetail: str(x.drift_detail),
+    serverLabel: str(x.server_label),
     checkedAt: str(x.checked_at),
     errorDetail: str(x.error_detail),
     // engine_history entries are "<run_id> · <engine>" (G04); a bare engine string has no run.
@@ -129,6 +135,8 @@ export interface StudyView {
   publicSeeds: number[];
   privateEnv: string | null;
   error: string | null;
+  /** Study-level backend override (e.g. mock for CI smoke studies). */
+  backend: string | null;
 }
 
 export function toStudy(s: StudyItem | Record<string, unknown>): StudyView {
@@ -149,6 +157,7 @@ export function toStudy(s: StudyItem | Record<string, unknown>): StudyView {
     publicSeeds: Array.isArray(seeds.public) ? seeds.public.filter((n): n is number => typeof n === 'number') : [],
     privateEnv: str(seeds.private_env),
     error: str(x.error),
+    backend: str(x.backend),
   };
 }
 
