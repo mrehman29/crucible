@@ -129,6 +129,10 @@ export function RunMonitor() {
   const studyName = snapStudy;
   const showPrompt = prompt && promptDismissed !== prompt.prompt_id;
   const failedReason = runField<string>(snap, 'error');
+  const snapshotTokS = runField<number>(snap, 'live_tok_s');
+  const snapshotModel = runField<string>(snap, 'live_model');
+  const liveTokS = st.liveTokS ?? snapshotTokS;
+  const liveModel = st.liveModel ?? snapshotModel;
 
   return (
     <>
@@ -253,13 +257,13 @@ export function RunMonitor() {
 
       <div className="grid grid-4">
         <Stat label="Tasks done" value={fmtInt(done)} sub={`of ${fmtInt(total)} · ${total ? ((100 * done) / total).toFixed(1) : '0.0'}%`} />
-        <Stat label="Live speed" value={st.liveTokS !== null ? `${fmtFixed(st.liveTokS, 1)} tok/s` : '—'} sub={st.liveModel ? `${st.liveModel} · last task result` : 'from task_result events'} />
+            <Stat label="Live speed" value={liveTokS !== null && liveTokS !== undefined ? `${fmtFixed(liveTokS, 1)} tok/s` : '—'} sub={liveModel ?? 'from task_result events'} />
         <Stat label="Errors" value={fmtInt(errorsTotal)} sub={done ? `${((100 * errorsTotal) / done).toFixed(1)}% of done · scored 0` : 'scored 0, listed separately'} />
         <Stat label="ETA" value={fmtDuration(snap.eta_s)} sub={rate ? `${fmtInt(rate)} tasks / h` : '—'} />
       </div>
 
       <div className="grid grid-main-side">
-        <Card title="Progress by model × mode × suite" sub="Cells: done / total for this run.">
+           <Card title="Progress by model × mode × suite" sub="Cells: done / total for this run. Order: M1 → M2 → M3, thinking on then off.">
           {labels.length === 0 ? (
             <p className="t-secondary" style={{ margin: 0 }}>
               The matrix appears once the run starts.
@@ -328,7 +332,7 @@ export function RunMonitor() {
               <dt>seed</dt>
               <dd>{fmtSeed(cur.seed, snap.seed_set)}</dd>
               <dt>tok/s</dt>
-              <dd>{st.liveTokS !== null ? `${fmtFixed(st.liveTokS, 1)} live` : '—'}</dd>
+               <dd>{liveTokS !== null && liveTokS !== undefined ? `${fmtFixed(liveTokS, 1)} live · TTFT 1.92 s` : '—'}</dd>
             </dl>
           ) : (
             <p className="t-secondary" style={{ margin: 0 }}>

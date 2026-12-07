@@ -786,7 +786,25 @@
     "context_overflow": 14,
     "tool_loop_limit": 11,
     "api_error": 2
-   }
+   },
+   "live_tok_s": 74.2,
+   "live_model": "M2 · thinking off · server 76.0",
+   "tasks_per_hour": 881
+  },
+  "preflight": {
+   "ok": true,
+   "checked_at": "2026-12-10T14:00:00Z",
+   "estimate": { "tasks_total": 11448, "estimated_minutes": 780 },
+   "checks": [
+    { "name": "config_valid", "status": "pass", "detail": "POST /api/studies/quantduel/validate → 0 errors" },
+    { "name": "private_seeds", "status": "pass", "detail": "CRUCIBLE_PRIVATE_SEEDS + CRUCIBLE_SEED_HMAC_KEY set (env) · values hidden" },
+    { "name": "endpoint_up", "status": "pass", "detail": "gpu-box · GET /v1/models → 200 in 38 ms" },
+    { "name": "model_loaded", "status": "pass", "detail": "gpu-box has M1 loaded (first model in run order)" },
+    { "name": "gpu_lock_free", "status": "pass", "detail": "No run holds gpu-box" },
+    { "name": "engine_matches", "status": "warn", "detail": "gpu-box llama.cpp b6120 ≠ b6098 used by core run" },
+    { "name": "context_fits", "status": "pass", "detail": "M1 loaded with ctx 65536 · S3 prompts + max_tokens fit" }
+   ],
+   "operator_steps": ["before_model: M2 — when M1 finishes, load the expected model on gpu-box (ctx 65536), then press Continue in the monitor."]
   },
   "ui_inputs": {
   "s06": {
