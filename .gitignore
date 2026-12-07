@@ -221,3 +221,8 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Crucible runtime outputs
+results/
+report/*/
+!report/templates/

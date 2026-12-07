@@ -1,0 +1,42 @@
+id: qwen3.8-27b-official-q4km
+display_name: "Qwen3.8-27B · Official Q4_K_M"
+tags:
+  family: qwen3.8
+  vendor: qwen
+  arch: dense
+  params_total: 27B
+  params_active: 27B
+  source: official
+  quant: Q4_K_M
+  bits: 4
+artifact:
+  format: gguf
+  hf_repo: <VERIFY>
+  hf_file: <VERIFY>
+  sha256: <VERIFY>
+serving:
+  backend: lmstudio
+  engine: llama.cpp
+  server_model_key: <VERIFY>
+  endpoint: ${CRUCIBLE_ENDPOINT:-http://localhost:1234/v1}
+  api_key_env: null
+  ctx_len: 65536
+  timeout_s: 600
+reasoning:
+  supports_thinking: true
+  toggle: chat_template_kwargs
+  "on":
+    chat_template_kwargs:
+      enable_thinking: true
+  "off":
+    chat_template_kwargs:
+      enable_thinking: false
+  output: auto
+sampling:
+  default:
+    temperature: 0.6
+    top_p: 0.95
+    top_k: 20
+    min_p: 0.0
+  thinking_off: null
+license: <VERIFY>
