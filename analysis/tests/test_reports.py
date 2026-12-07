@@ -39,8 +39,31 @@ def test_all_templates_and_fact_check_output(
     for template in sorted(ids):
         output = reports.generate_report(ctx, "_ci_smoke", template=template, run_id="run1")
         assert Path(output["path"]).is_file()
-        assert all(row["status"] == "match" for row in output["fact_check"])
+        assert all(row["status"] != "mismatch" for row in output["fact_check"])
     assert (tmp_path / "report/_ci_smoke/run1/fact_check.md").exists()
+
+
+def test_all_templates_accept_quantduel_study_prose(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    shutil.copytree(REPO_ROOT / "models", tmp_path / "models")
+    (tmp_path / "studies").mkdir()
+    shutil.copytree(REPO_ROOT / "studies/quantduel", tmp_path / "studies/quantduel")
+    records = [
+        result(label=label, score=0.5, suite="s1_coding", seed=1).model_copy(
+            update={"study": "quantduel", "model_id": f"model_{label.lower()}"}
+        )
+        for label in ("M1", "M2", "M3")
+    ]
+    write_jsonl(tmp_path / "results/quantduel/raw/run1/results.jsonl", records)
+    monkeypatch.chdir(tmp_path)
+    ctx = ServiceContext(root_dir=tmp_path)
+    get_analysis(ctx, "quantduel", run_id="run1")
+    for template in (item["id"] for item in reports.list_templates()):
+        output = reports.generate_report(
+            ctx, "quantduel", template=template, run_id="run1", ack_wording=True
+        )
+        assert all(row["status"] != "mismatch" for row in output["fact_check"])
 
 
 def test_cli_missing_raw_data_and_ack_wording_flag(

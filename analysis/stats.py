@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import random
 import re
 from collections import Counter, defaultdict
@@ -133,8 +134,6 @@ def _mcnemar_p(discordant: dict[str, int]) -> float:
     if n == 0:
         return 1.0
     smaller = min(b, c)
-    import math
-
     probability = sum(math.comb(n, k) for k in range(smaller + 1)) / (2**n)
     return float(min(1.0, 2.0 * probability))
 
@@ -169,6 +168,82 @@ def _holm(p_values: list[float]) -> list[float]:
         previous = max(previous, value)
         adjusted[index] = previous
     return adjusted
+
+
+def _score_weights(dataset: Dataset) -> dict[str, float]:
+    suites = [suite for suite in dataset.study.suites if suite != "s6_efficiency"]
+    if dataset.study.score_weights == "default":
+        return {suite: 1.0 for suite in suites}
+    return {str(key): float(value) for key, value in dataset.study.score_weights.items()}
+
+
+def _weighted_score(rows: list[dict[str, Any]], dataset: Dataset) -> float | None:
+    weights = _score_weights(dataset)
+    values: list[tuple[float, float]] = []
+    for suite in weights:
+        suite_rows = [row for row in rows if row.get("suite") == suite]
+        if suite_rows and weights[suite] > 0:
+            values.append(
+                (
+                    100.0 * sum(float(row["score"]) for row in suite_rows) / len(suite_rows),
+                    weights[suite],
+                )
+            )
+    if not values:
+        return None
+    return sum(value * weight for value, weight in values) / sum(weight for _, weight in values)
+
+
+def _cluster_score_differences(
+    left: list[dict[str, Any]], right: list[dict[str, Any]], dataset: Dataset
+) -> tuple[float | None, list[float], list[str]]:
+    def keys(row: dict[str, Any]) -> tuple[Any, ...]:
+        return (
+            row["suite"],
+            row["task_id"],
+            row["thinking"],
+            row["seed_set"],
+            row.get("pairing_seed"),
+        )
+
+    lm = {keys(row): row for row in left}
+    rm = {keys(row): row for row in right}
+    common = sorted(set(lm) & set(rm), key=str)
+    pairs = [(lm[key], rm[key]) for key in common]
+    observed_left = _weighted_score([pair[0] for pair in pairs], dataset)
+    observed_right = _weighted_score([pair[1] for pair in pairs], dataset)
+    observed = (
+        observed_left - observed_right
+        if observed_left is not None and observed_right is not None
+        else None
+    )
+    by_suite_task: dict[str, dict[str, list[tuple[dict[str, Any], dict[str, Any]]]]] = defaultdict(
+        lambda: defaultdict(list)
+    )
+    for pair in pairs:
+        by_suite_task[str(pair[0]["suite"])][str(pair[0]["task_id"])].append(pair)
+    if not by_suite_task:
+        return observed, [], []
+    rng = random.Random(BOOTSTRAP_SEED)
+    estimates: list[float] = []
+    for _ in range(BOOTSTRAP_RESAMPLES):
+        sampled: list[tuple[dict[str, Any], dict[str, Any]]] = []
+        for tasks in by_suite_task.values():
+            task_values = list(tasks.values())
+            sampled.extend(
+                sum((task_values[rng.randrange(len(task_values))] for _ in task_values), [])
+            )
+        a_score = _weighted_score([pair[0] for pair in sampled], dataset)
+        b_score = _weighted_score([pair[1] for pair in sampled], dataset)
+        if a_score is not None and b_score is not None:
+            estimates.append(a_score - b_score)
+    estimates.sort()
+    ci = (
+        [estimates[int(0.025 * len(estimates))], estimates[int(0.975 * len(estimates)) - 1]]
+        if estimates
+        else [None, None]
+    )
+    return observed, cast(list[float], ci), [str(pair[0]["task_id"]) for pair in pairs]
 
 
 def _efficiency(rows: list[dict[str, Any]]) -> dict[str, Any]:
@@ -231,7 +306,7 @@ def _fairness(dataset: Dataset, label_a: str, label_b: str) -> dict[str, Any]:
     return {"comparable": True, "reason": "environment identity matches"}
 
 
-def _hypotheses(dataset: Dataset, models: dict[str, Any]) -> list[dict[str, Any]]:
+def _hypotheses(dataset: Dataset) -> list[dict[str, Any]]:
     output: list[dict[str, Any]] = []
     for hypothesis in dataset.study.hypotheses:
         if hypothesis.check is None:
@@ -277,18 +352,12 @@ def _hypotheses(dataset: Dataset, models: dict[str, Any]) -> list[dict[str, Any]
 
         metric = check.metric
 
-        def metric_value(row: dict[str, Any], *, metric_check: str = metric) -> float:
-            if metric_check == "crucible_score":
-                return 100.0 * float(row["score"])
-            if metric_check == "gen_tok_per_s":
-                return float(row.get("tok_per_s", 0.0))
-            raise ValueError(f"unsupported hypothesis metric {metric_check!r}")
-
         def paired_values(
             left_rows: list[dict[str, Any]],
             right_rows: list[dict[str, Any]],
             *,
             ratio_check: bool = ratio,
+            metric_check: str = metric,
         ) -> tuple[list[float], list[str]]:
             def keyed(rows: list[dict[str, Any]]) -> dict[tuple[Any, ...], dict[str, Any]]:
                 return {
@@ -307,14 +376,29 @@ def _hypotheses(dataset: Dataset, models: dict[str, Any]) -> list[dict[str, Any]
             samples: list[float] = []
             task_ids: list[str] = []
             for key in sorted(set(left_by_key) & set(right_by_key), key=str):
-                left_value = metric_value(left_by_key[key])
-                right_value = metric_value(right_by_key[key])
-                if ratio_check:
-                    if right_value <= 0:
-                        continue
-                    samples.append(left_value / right_value)
-                else:
-                    samples.append(left_value - right_value)
+                left_row, right_row = left_by_key[key], right_by_key[key]
+                if metric_check == "gen_tok_per_s" and (
+                    left_row.get("error") is not None
+                    or right_row.get("error") is not None
+                    or float(left_row.get("tok_per_s", 0)) <= 0
+                    or float(right_row.get("tok_per_s", 0)) <= 0
+                ):
+                    continue
+                left_value = (
+                    float(left_row.get("tok_per_s", 0))
+                    if metric_check == "gen_tok_per_s"
+                    else 100.0 * float(left_row["score"])
+                )
+                right_value = (
+                    float(right_row.get("tok_per_s", 0))
+                    if metric_check == "gen_tok_per_s"
+                    else 100.0 * float(right_row["score"])
+                )
+                if ratio_check and right_value <= 0:
+                    continue
+                samples.append(
+                    left_value / right_value if ratio_check else left_value - right_value
+                )
                 task_ids.append(str(key[1]))
             return samples, task_ids
 
@@ -333,16 +417,41 @@ def _hypotheses(dataset: Dataset, models: dict[str, Any]) -> list[dict[str, Any]
         left_pairs = pair_map(pooled_left)
         right_pairs = pair_map(pooled_right)
         common_keys = sorted(set(left_pairs) & set(right_pairs), key=str)
-        values_left = [metric_value(left_pairs[key]) for key in common_keys]
-        values_right = [metric_value(right_pairs[key]) for key in common_keys]
-        if ratio:
-            valid = [index for index, value in enumerate(values_right) if value > 0]
-            values_left = [values_left[index] for index in valid]
-            values_right = [values_right[index] for index in valid]
-        values = [
-            sum(values_left) / len(values_left) if values_left else None,
-            sum(values_right) / len(values_right) if values_right else None,
-        ]
+        valid_pairs: list[tuple[dict[str, Any], dict[str, Any]]] = []
+        excluded_pairs = 0
+        for key in common_keys:
+            lrow, rrow = left_pairs[key], right_pairs[key]
+            if metric == "gen_tok_per_s" and (
+                lrow.get("error") is not None
+                or rrow.get("error") is not None
+                or float(lrow.get("tok_per_s", 0)) <= 0
+                or float(rrow.get("tok_per_s", 0)) <= 0
+            ):
+                excluded_pairs += 1
+                continue
+            valid_pairs.append((lrow, rrow))
+
+        def value(row: dict[str, Any], metric_check: str = metric) -> float:
+            return (
+                float(row.get("tok_per_s", 0))
+                if metric_check == "gen_tok_per_s"
+                else 100.0 * float(row["score"])
+            )
+
+        values = (
+            [
+                sum(value(pair[0]) for pair in valid_pairs) / len(valid_pairs),
+                sum(value(pair[1]) for pair in valid_pairs) / len(valid_pairs),
+            ]
+            if valid_pairs and not ratio
+            else [
+                sum(value(pair[0]) for pair in valid_pairs)
+                / sum(value(pair[1]) for pair in valid_pairs),
+                1.0,
+            ]
+            if valid_pairs and ratio and sum(value(pair[1]) for pair in valid_pairs) > 0
+            else [None, None]
+        )
 
         for mode in common_modes:
             left = [
@@ -367,7 +476,43 @@ def _hypotheses(dataset: Dataset, models: dict[str, Any]) -> list[dict[str, Any]
             )
         diffs, task_ids = paired_values(pooled_left, pooled_right)
         observed_diffs = diffs
-        ci = bootstrap_ci(diffs, task_ids=task_ids)
+        if metric == "crucible_score":
+            score_left = [p[0] for p in valid_pairs] if valid_pairs else pooled_left
+            score_right = [p[1] for p in valid_pairs] if valid_pairs else pooled_right
+            observed, ci, task_ids = _cluster_score_differences(score_left, score_right, dataset)
+        elif ratio and valid_pairs:
+            rng = random.Random(BOOTSTRAP_SEED)
+            clusters: dict[str, list[tuple[dict[str, Any], dict[str, Any]]]] = defaultdict(list)
+            for pair in valid_pairs:
+                clusters[str(pair[0]["task_id"])].append(pair)
+            estimates = []
+            for _ in range(BOOTSTRAP_RESAMPLES):
+                sampled = sum(
+                    (
+                        [clusters[key][rng.randrange(len(clusters[key]))] for _ in range(1)]
+                        for key in sorted(clusters)
+                    ),
+                    [],
+                )
+                denom = sum(value(p[1]) for p in sampled)
+                if denom > 0:
+                    estimates.append(sum(value(p[0]) for p in sampled) / denom)
+            estimates.sort()
+            ci = (
+                [estimates[int(0.025 * len(estimates))], estimates[int(0.975 * len(estimates)) - 1]]
+                if estimates
+                else cast(list[float], [None, None])
+            )
+            observed = (
+                sum(value(p[0]) for p in valid_pairs) / sum(value(p[1]) for p in valid_pairs)
+                if sum(value(p[1]) for p in valid_pairs)
+                else None
+            )
+        else:
+            ci = bootstrap_ci(diffs, task_ids=task_ids)
+            observed = (
+                values[0] - values[1] if values[0] is not None and values[1] is not None else None
+            )
         if (
             values[0] is None
             or values[1] is None
@@ -382,13 +527,13 @@ def _hypotheses(dataset: Dataset, models: dict[str, Any]) -> list[dict[str, Any]
             )
             observed = None
         else:
-            observed = values[0] / values[1] if ratio else values[0] - values[1]
             crosses = ci[0] is None or ci[1] is None or ci[0] <= threshold <= ci[1]
-            verdict = (
-                "inconclusive"
-                if crosses
-                else ("supported" if _passes(observed, op, threshold) else "rejected")
+            ci_side = (
+                _passes(ci[0], op, threshold)
+                if ci[0] is not None and ci[1] is not None and not crosses
+                else None
             )
+            verdict = "inconclusive" if crosses else ("supported" if ci_side else "rejected")
             reason = "confidence interval crosses threshold" if crosses else "threshold comparison"
         output.append(
             {
@@ -404,6 +549,7 @@ def _hypotheses(dataset: Dataset, models: dict[str, Any]) -> list[dict[str, Any]
                 "evidence": [{"label": "pooled", "n": len(observed_diffs), "ci": ci}] + mode_rows,
                 "verdict": verdict,
                 "reason": reason,
+                "excluded_pairs": excluded_pairs,
             }
         )
     return output
@@ -481,43 +627,70 @@ def analyze_dataset(dataset: Dataset) -> dict[str, Any]:
     comparisons: list[dict[str, Any]] = []
     raw_ps: list[float] = []
     for comparison in dataset.study.comparisons:
+        comparison_records: list[dict[str, Any]] = []
         for suite in dataset.study.suites:
-            diffs, discordant = _paired(
-                [
-                    row
-                    for row in records
-                    if row["model_label"] == comparison.a and row["suite"] == suite
-                ],
-                [
-                    row
-                    for row in records
-                    if row["model_label"] == comparison.b and row["suite"] == suite
-                ],
-            )
-            ci = bootstrap_ci(diffs)
+            left_rows = [
+                row
+                for row in records
+                if row["model_label"] == comparison.a and row["suite"] == suite
+            ]
+            right_rows = [
+                row
+                for row in records
+                if row["model_label"] == comparison.b and row["suite"] == suite
+            ]
+            diffs, discordant = _paired(left_rows, right_rows)
+            task_ids = []
+
+            def by_key(row: dict[str, Any]) -> tuple[Any, ...]:
+                return (
+                    row["suite"],
+                    row["task_id"],
+                    row["thinking"],
+                    row["seed_set"],
+                    row.get("pairing_seed"),
+                )
+
+            left_keys = {by_key(row) for row in left_rows}
+            right_keys = {by_key(row) for row in right_rows}
+            task_ids = [str(key[1]) for key in sorted(left_keys & right_keys, key=str)]
+            ci = bootstrap_ci(diffs, task_ids=task_ids)
             p = _mcnemar_p(discordant)
-            raw_ps.append(p)
-            comparisons.append(
-                {
-                    "id": comparison.id,
-                    "a": comparison.a,
-                    "b": comparison.b,
-                    "question": comparison.question,
-                    "suite": suite,
-                    "diff": sum(diffs) / len(diffs) if diffs else None,
-                    "ci": ci,
-                    "p": p,
-                    "mcnemar_p": p,
-                    "discordant": discordant,
-                    "n": len(diffs),
-                    "verdict": "no_significant_difference"
-                    if not diffs or (ci[0] <= 0 <= ci[1])
-                    else "supported",
-                    "fairness": _fairness(dataset, comparison.a, comparison.b),
-                }
-            )
-    for comp_record, p_holm in zip(comparisons, _holm(raw_ps), strict=True):
+            item = {
+                "id": comparison.id,
+                "a": comparison.a,
+                "b": comparison.b,
+                "question": comparison.question,
+                "suite": suite,
+                "diff": sum(diffs) / len(diffs) if diffs else None,
+                "ci": ci,
+                "p": p,
+                "mcnemar_p": p,
+                "discordant": discordant,
+                "n": len(diffs),
+                "verdict": "no_significant_difference",
+                "fairness": _fairness(dataset, comparison.a, comparison.b),
+            }
+            comparison_records.append(item)
+        comparisons.extend(comparison_records)
+        eligible = [item for item in comparison_records if item["n"] > 0]
+        raw_ps.extend(item["p"] for item in eligible)
+    eligible_comparisons = [item for item in comparisons if item["n"] > 0]
+    for comp_record, p_holm in zip(eligible_comparisons, _holm(raw_ps), strict=True):
         comp_record["p_holm"] = p_holm
+        if comp_record["n"] < 2:
+            comp_record["verdict"] = "insufficient_data"
+        elif (
+            comp_record["ci"][0] is not None
+            and comp_record["ci"][1] is not None
+            and not (comp_record["ci"][0] <= 0 <= comp_record["ci"][1])
+            and p_holm < 0.05
+        ):
+            comp_record["verdict"] = "a_higher" if comp_record["diff"] > 0 else "b_higher"
+        else:
+            comp_record["verdict"] = "no_significant_difference"
+    for comp_record in comparisons:
+        comp_record.setdefault("p_holm", None)
     errors = dict(sorted(Counter(str(row["error"]) for row in records if row.get("error")).items()))
     thinking_effect: dict[str, Any] = {}
     for label in sorted(dataset.models):
@@ -538,8 +711,8 @@ def analyze_dataset(dataset: Dataset) -> dict[str, Any]:
             for key in keys
         ]
         format_deltas = [
-            float(on_by_key[key].get("error") is not None)
-            - float(off_by_key[key].get("error") is not None)
+            float(on_by_key[key].get("error") == "parse_error")
+            - float(off_by_key[key].get("error") == "parse_error")
             for key in keys
         ]
         thinking_effect[label] = {
@@ -561,7 +734,8 @@ def analyze_dataset(dataset: Dataset) -> dict[str, Any]:
     for row in model_rows:
         tags = dataset.models.get(str(row["label"]), {}).get("tags", {})
         for key, value in tags.items():
-            tag_scores[f"{key}={value}"].append(float(row["score"] or 0.0))
+            if row.get("score") is not None:
+                tag_scores[f"{key}={value}"].append(float(row["score"]))
     tradeoff_points: list[dict[str, Any]] = []
     mode_groups: dict[tuple[str, bool], list[dict[str, Any]]] = defaultdict(list)
     for (label, mode, suite), mode_rows in groups.items():
@@ -574,10 +748,11 @@ def analyze_dataset(dataset: Dataset) -> dict[str, Any]:
                 {
                     "label": f"{label} / {'on' if mode else 'off'}",
                     "thinking": mode,
-                    "score": _group_stats(mode_rows)["score"],
+                    "score": _weighted_score(mode_rows, dataset),
                     "efficiency": telemetry,
                 }
             )
+    warnings = list(dataset.warnings)
     long_context: dict[tuple[str, int], list[dict[str, Any]]] = defaultdict(list)
     for row in records:
         if row.get("suite") != "s3_longctx":
@@ -586,7 +761,18 @@ def analyze_dataset(dataset: Dataset) -> dict[str, Any]:
         if raw_length is None:
             raw_length = row.get("meta", {}).get("length")
         if raw_length is not None:
-            long_context[(str(row["model_label"]), int(raw_length))].append(row)
+            try:
+                length = int(raw_length)
+            except (TypeError, ValueError):
+                warnings.append(
+                    {
+                        "code": "invalid_context_length",
+                        "message": "Skipped non-integer context length",
+                        "source": str(row["task_id"]),
+                    }
+                )
+                continue
+            long_context[(str(row["model_label"]), length)].append(row)
     long_context_points = [
         {
             "model": model,
@@ -669,13 +855,13 @@ def analyze_dataset(dataset: Dataset) -> dict[str, Any]:
         "tradeoff_points": tradeoff_points,
         "charts": [],
         "source_files": list(dataset.source_files),
-        "warnings": list(dataset.warnings),
+        "warnings": warnings,
         "surprises": _surprises(records),
         "long_context": long_context_points,
         "format_failures": format_failures,
         "reliability": reliability,
     }
-    summary["hypotheses"] = _hypotheses(dataset, models)
+    summary["hypotheses"] = _hypotheses(dataset)
     directory = dataset.analysis_dir
     directory.mkdir(parents=True, exist_ok=True)
     atomic_write_text(directory / "leaderboard.md", _leaderboard_markdown(summary))

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+from importlib import resources
 from pathlib import Path
 from typing import Any
 
@@ -30,12 +31,18 @@ def list_templates() -> list[dict[str, str]]:
 
 def _template_dir(ctx: ServiceContext) -> Path:
     local = ctx.root_dir / "report" / "templates"
-    return local if local.is_dir() else Path(__file__).resolve().parents[2] / "report" / "templates"
+    if local.is_dir():
+        return local
+    packaged = resources.files("crucible").joinpath("_report_templates")
+    if packaged.is_dir():
+        return Path(str(packaged))
+    return Path(__file__).resolve().parents[2] / "report" / "templates"
 
 
 def _pointer(summary: dict[str, Any], pointer: str) -> Any:
     current: Any = summary
     for part in pointer.strip("/").split("/"):
+        part = part.replace("~1", "/").replace("~0", "~")
         if isinstance(current, list):
             if part.isdigit():
                 current = current[int(part)]
@@ -109,6 +116,11 @@ def generate_report(
     }
     if not isinstance(summary, dict) or not required <= set(summary) or summary.get("stub"):
         raise ServiceError("Analysis summary is incomplete", status_code=409)
+    if run_id is not None and summary.get("run_id") != effective_run:
+        raise ServiceError(
+            "Requested run_id does not match persisted analysis; re-analyse with --run-id",
+            status_code=409,
+        )
     _, study_yaml = load_raw_yaml(study_dir / "study.yaml")
     claims: list[dict[str, Any]] = []
     wording_terms = re.compile(r"\b(better|wins|outperforms|faster)\b", re.I)
@@ -117,9 +129,36 @@ def generate_report(
         claims.append({"claim": claim, "source": pointer, "value": value})
         return value
 
+    def text(value: Any) -> str:
+        return f'<span data-study-prose="true">{value}</span>'
+
+    def claim_higher(index: int, winner: str) -> str:
+        comparisons = summary.get("comparisons", [])
+        if not isinstance(index, int) or index < 0 or index >= len(comparisons):
+            return ""
+        item = comparisons[index]
+        winner_side = "a" if item.get("a") == winner else "b" if item.get("b") == winner else ""
+        ci = item.get("ci") or [None, None]
+        valid = (
+            item.get("p_holm") is not None
+            and item.get("p_holm") < 0.05
+            and ci[0] is not None
+            and ci[1] is not None
+            and ((winner_side == "a" and ci[0] > 0) or (winner_side == "b" and ci[1] < 0))
+        )
+        if item.get("fairness", {}).get("comparable") is False:
+            valid = False
+        if not valid:
+            return winner
+        claims.append(
+            {"claim": f"{winner} is higher", "source": f"/comparisons/{index}/ci", "value": ci}
+        )
+        return winner
+
     env = Environment(
         loader=FileSystemLoader(_template_dir(ctx)), undefined=StrictUndefined, autoescape=False
     )
+    env.filters["text"] = text
 
     def include_file(identifier: str) -> str:
         if identifier in {"leaderboard", "limitations", "hypotheses"}:
@@ -129,38 +168,31 @@ def generate_report(
                 analysis=summary,
                 fact=fact,
                 include_file=include_file,
+                text=text,
+                claim_higher=claim_higher,
             )
         return ""
 
     template_obj = env.get_template(f"{template}.md.j2")
 
-    content = template_obj.render(
+    raw_content = template_obj.render(
         study=study_yaml,
         summary=summary,
         analysis=summary,
         fact=fact,
         include_file=include_file,
+        text=text,
+        claim_higher=claim_higher,
     )
+    content = re.sub(r'<span data-study-prose="true">(.*?)</span>', r"\1", raw_content, flags=re.S)
     facts = _fact_rows(summary, claims)
-    if wording_terms.search(content):
-        comparable_issue = any(
-            item.get("verdict") in {"no_significant_difference", "inconclusive"}
-            or item.get("fairness", {}).get("comparable") is False
-            for item in summary.get("comparisons", [])
+    prose_stripped = re.sub(
+        r'<span data-study-prose="true">.*?</span>', "", raw_content, flags=re.S
+    )
+    if wording_terms.search(content) and not any("is higher" in row["claim"] for row in claims):
+        facts.append(
+            {"claim": "Comparative wording", "source": "", "value": "", "status": "wording"}
         )
-        for row in facts:
-            if row["status"] == "match" and comparable_issue:
-                row["status"] = "wording"
-                break
-        if comparable_issue and not facts:
-            facts.append(
-                {
-                    "claim": "Comparative wording",
-                    "source": "",
-                    "value": "",
-                    "status": "wording",
-                }
-            )
 
     def numeric_values(value: Any) -> set[str]:
         if isinstance(value, (int, float)) and not isinstance(value, bool):
@@ -174,7 +206,7 @@ def generate_report(
     tracked_numbers = numeric_values(summary)
     untracked = [
         token
-        for token in re.findall(r"(?<![A-Za-z])[0-9]+(?:\.[0-9]+)?", content)
+        for token in re.findall(r"(?<![A-Za-z])[0-9]+(?:\.[0-9]+)?", prose_stripped)
         if token not in tracked_numbers and token not in {"0", "1", "95"}
     ]
     if untracked:
@@ -197,15 +229,17 @@ def generate_report(
     except PathContainmentError as exc:
         raise ServiceError("Invalid report output path", status_code=403) from exc
     atomic_write_text(out_path, content if content.endswith("\n") else content + "\n")
-    fact_text = "# Fact Check\n\n| Claim | Source | Value | Status |\n|---|---|---:|---|\n"
-    fact_text += (
+    fact_path = out_path.parent / "fact_check.md"
+    existing = fact_path.read_text(encoding="utf-8") if fact_path.exists() else "# Fact Check\n"
+    section = f"\n## {template}\n\n| Claim | Source | Value | Status |\n|---|---|---:|---|\n"
+    section += (
         "\n".join(
             f"| {row['claim']} | `{row['source']}` | {row['value']} | {row['status']} |"
             for row in facts
         )
         + "\n"
     )
-    atomic_write_text(out_path.parent / "fact_check.md", fact_text)
+    atomic_write_text(fact_path, existing.rstrip() + "\n" + section)
     return {
         "study": study_dir.name,
         "run_id": effective_run,

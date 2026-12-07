@@ -161,14 +161,6 @@ def atomic_write_text(path: Path, text: str) -> None:
     os.replace(tmp_path, path)
 
 
-def atomic_write_bytes(path: Path, data: bytes) -> None:
-    """Atomically write binary data to ``path``."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp_path = path.with_name(f".{path.name}.tmp.{os.getpid()}")
-    tmp_path.write_bytes(data)
-    os.replace(tmp_path, path)
-
-
 def atomic_write_json(path: Path, data: Any) -> None:
     """Atomically write JSON to ``path``."""
     atomic_write_text(path, json.dumps(data, indent=2, sort_keys=False) + "\n")

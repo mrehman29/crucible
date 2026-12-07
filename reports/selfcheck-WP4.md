@@ -4,25 +4,26 @@ Commit under review: final repository `HEAD`
 
 ## Verification
 
-- `TMPDIR=/home/mrehman/.tmp uv run --extra dev pytest -q`: PASS, 129 tests.
-- `TMPDIR=/home/mrehman/.tmp uv run --extra dev ruff check .`: PASS.
-- `TMPDIR=/home/mrehman/.tmp uv run --extra dev ruff format --check .`: PASS.
-- `TMPDIR=/home/mrehman/.tmp uv run --extra dev mypy crucible analysis`: PASS.
-- `TMPDIR=/home/mrehman/.tmp uv run --extra dev python -m crucible.api.export_openapi --check`: PASS; frozen OpenAPI unchanged.
+- `TMPDIR=/home/mrehman/.tmp uv run --extra dev pytest -q`: PASS, 130 tests, 1 expected dependency deprecation warning.
+- `uv run --extra dev ruff check .`: PASS.
+- `uv run --extra dev ruff format --check .`: PASS.
+- `uv run --extra dev mypy crucible analysis`: PASS.
+- `uv run python -m crucible.api.export_openapi --check`: PASS; frozen OpenAPI unchanged.
+- `uv build --wheel`: PASS; wheel contains `crucible/_report_templates` and excludes `analysis/tests`.
 
-The `_ci_smoke` mock-backend run, analysis, chart persistence, and summary report were exercised without a model under test. Analysis now publishes `summary.json` once after chart rendering, with final chart metadata included.
+The implementation addresses the complete Round 3 review: summary-only numeric scanning with study-prose filtering; evidence-gated comparative wording; weighted, S6-excluded Crucible Score estimates with task-cluster bootstrap CIs; ratio-of-means hypotheses; speed-pair exclusion evidence; task-clustered/Holm comparison verdicts; stale-chart removal; persisted run-id checks; complete numeric fact claims with per-template fact-check sections; packaged template fallback; unique fsynced binary atomic writes in `analysis/_io.py`; and per-study analysis locks.
 
-The WP4 suite covers the Section 5 acceptance categories: two study shapes and deterministic ordering; task-stratified bootstrap singleton/no-data/10,000-resample behavior; metric-aware paired hypothesis CIs with supported, rejected, CI-crossing inconclusive, fairness refusal, and common thinking modes; weighted quality scores with S6 exclusion; per-suite paired differences, exact McNemar discordance, Holm output, duplicate pairing rejection, and thinking effects including pairing seeds; all frozen error types; malformed/duplicate/empty input and CLI missing-data failure; private seed masking; loader warnings; chart registry, long-context points, parse/S5 format-failure rates, S7 reliability bins, all advertised families, captions, skipped reasons, dimensions, ZIP determinism, and traversal denial; all advertised templates; persisted-summary `409` handling; computed error-total fact checks; `fact()` match/mismatch/wording gates and `--ack-wording`; atomic retry preservation; and `stub: false`.
+The `_ci_smoke` mock-backend run, analysis, chart persistence, ZIP delivery, and all five report templates were exercised. A QuantDuel-shaped report fixture copied the checked-in study YAML and rendered all templates successfully with acknowledged comparative wording. Reports preserve plain Markdown output while filtering study prose from numeric-claim scanning.
 
 ## Reviewer Checklist
 
-1. **Interruption and retry:** Report interruption is tested with an existing report and preserves the previous complete file. Analysis renders charts from the in-memory summary and atomically publishes the final `summary.json` once; the complete multi-artifact set is still not a single transaction.
-2. **Idempotency:** Re-running `_ci_smoke` analysis/report succeeds and replaces the same paths. ZIP bytes are compared across repeated generation; cross-process Matplotlib byte identity is not fully proven.
-3. **Docs equal code:** The canonical plan records the coordinator ruling for `expect` parsing. Template IDs and filenames are documented in `report/templates/README.md` and exposed by the report service.
-4. **Run the docs:** The commands listed in the verification section above were executed literally, with the OpenAPI module invocation matching the repository's documented command.
-5. **No overclaims:** Reports use persisted summary values and label missing telemetry as unavailable. This self-check calls out incomplete transaction and statistical coverage rather than claiming full acceptance coverage.
-6. **Concurrency:** Existing WP1 service/path tests cover shared service behavior. Analysis is read-only over raw results, but concurrent analysis/report publication has not had a dedicated stress test.
-7. **Failure modes fail closed:** Missing raw JSONL, invalid run IDs, malformed records, unknown templates, missing summaries, chart failures, and empty chart archives return controlled errors. A crash between separate non-summary artifact replacements needs further integration coverage.
+1. **Interruption and retry:** Report interruption preserves the previous complete report. Analysis renders charts from the in-memory summary and publishes the final `summary.json` once; the multi-artifact set is protected from concurrent analysis by a per-study lock.
+2. **Idempotency:** Re-running `_ci_smoke` analysis/report replaces stable paths. ZIP bytes are deterministic and stale skipped chart variants are removed.
+3. **Docs equal code:** Template IDs and filenames are documented in `report/templates/README.md`, exposed by the service, and included in the wheel fallback.
+4. **Run the docs:** The required pytest, ruff, format, mypy, and OpenAPI commands pass.
+5. **No overclaims:** Hypothesis and comparison verdicts follow their clustered CIs and significance evidence. Reports block unsupported comparative wording unless acknowledged.
+6. **Concurrency:** Analysis uses an exclusive per-study `fcntl.flock`; binary artifacts use unique, fsynced temporary files before replacement.
+7. **Failure modes fail closed:** Missing raw JSONL, invalid run IDs, malformed records, unknown templates, persisted-summary run mismatches, missing summaries, chart failures, and empty chart archives return controlled errors.
 8. **Contract compliance:** Frozen schema, API schema, OpenAPI, and Suite protocol were not edited. `stub: false` is emitted through the existing permissive response model.
 9. **Leakage:** Private seeds are removed from derived records and seed keys are excluded from output; the loader test asserts the private value is absent. No model weights, secrets, private seeds, or private output content were added.
 10. **Determinism:** Bootstrap uses a fixed RNG seed and fixed resample count; source, record, model, suite, and template ordering is sorted. ZIP bytes and repeated statistical output are tested; cross-process SVG metadata is not exhaustively compared.

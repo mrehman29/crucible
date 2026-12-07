@@ -35,6 +35,10 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["crucible", "analysis"]
+exclude = ["analysis/tests"]
+
+[tool.hatch.build.targets.wheel.force-include]
+"report/templates" = "crucible/_report_templates"
 
 [tool.ruff]
 target-version = "py311"

@@ -1,9 +1,9 @@
-# Crucible Report: {{ study.name }}
+# Crucible Report: {{ study.name | text }}
 
-## {{ study.title }}
+## {{ study.title | text }}
 
-**Question:** {{ study.title }}  
-**Run:** `{{ summary.run_id }}`  
+**Question:** {{ study.title | text }}
+**Run:** `{{ fact('Run id', '/run_id', summary.run_id) }}`
 **Results:** {{ fact('Total results', '/total_results', summary.total_results) }}
 
 ## Findings
@@ -12,7 +12,7 @@
 
 ## Comparisons
 {% for row in summary.comparisons -%}
-- {{ row.a }} vs {{ row.b }} ({{ row.suite }}): {{ row.verdict }}; difference {{ fact(row.id ~ ' ' ~ row.suite ~ ' difference', '/comparisons/' ~ loop.index0 ~ '/diff', row.diff) }}.
+- {{ row.a }} vs {{ row.b }} ({{ row.suite }}): {{ row.verdict }}; {{ row.question | text }}; difference {{ fact(row.id ~ ' ' ~ row.suite ~ ' difference', '/comparisons/' ~ loop.index0 ~ '/diff', row.diff) }}.
 {% endfor %}
 
 ## Hypotheses

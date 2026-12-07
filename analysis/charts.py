@@ -12,9 +12,11 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from crucible.registry import register_chart
-from crucible.runner import atomic_write_bytes, atomic_write_text
+from crucible.runner import atomic_write_text
 from crucible.security import resolve_contained_path
 from matplotlib.figure import Figure
+
+from ._io import atomic_write_bytes
 
 CHART_IDS = (
     "suite_scores",
@@ -27,6 +29,7 @@ CHART_IDS = (
     "format_failures",
     "tag_groups",
 )
+PALETTE = ("#165DFF", "#E35D6A", "#16A085", "#8E6BBE", "#F39C12", "#34495E")
 
 
 def _summary(results_dir: Path, study: str) -> dict[str, Any]:
@@ -54,6 +57,11 @@ def _caption(summary: dict[str, Any]) -> str:
 
 def _figure(summary: dict[str, Any], chart_id: str, *, social: bool = False) -> Figure:
     fig, ax = plt.subplots(figsize=(10.8, 10.8) if social else (16, 9), dpi=100)
+    labels = sorted(
+        {str(row.get("label")) for row in summary.get("leaderboard", [])}
+        | {str(row.get("model")) for row in summary.get("long_context", [])}
+    )
+    ax.set_prop_cycle(color=[PALETTE[index % len(PALETTE)] for index in range(len(labels))])
     if chart_id == "suite_scores":
         labels = [str(row["label"]) for row in summary.get("leaderboard", [])]
         suites = sorted({key.rsplit("|", 1)[-1] for key in summary.get("suite_stats", {})})
@@ -302,6 +310,8 @@ def render_all(
                 ),
             )
         except (FileNotFoundError, ValueError) as exc:
+            for suffix in (".png", ".svg", "_1080.png"):
+                (chart_dir / f"{chart_id}{suffix}").unlink(missing_ok=True)
             skipped.append({"id": chart_id, "status": "not_applicable", "reason": str(exc)})
             continue
         applicable.append(chart_id)

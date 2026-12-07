@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import fcntl
 import io
 import zipfile
 from typing import Any
@@ -17,15 +18,22 @@ def get_analysis(ctx: ServiceContext, study: str, *, run_id: str | None = None) 
         from analysis import analyze_study
         from analysis.load import AnalysisError
 
-        return dict(
-            analyze_study(
-                study=study,
-                run_id=run_id,
-                results_dir=ctx.resolved_results_dir(),
-                studies_dir=ctx.resolved_studies_dir(),
-                models_dir=ctx.resolved_models_dir(),
-            )
-        )
+        lock = resolve_contained_path(ctx.resolved_results_dir(), f"{study}/analysis/.lock")
+        lock.parent.mkdir(parents=True, exist_ok=True)
+        with lock.open("a+") as handle:
+            fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+            try:
+                return dict(
+                    analyze_study(
+                        study=study,
+                        run_id=run_id,
+                        results_dir=ctx.resolved_results_dir(),
+                        studies_dir=ctx.resolved_studies_dir(),
+                        models_dir=ctx.resolved_models_dir(),
+                    )
+                )
+            finally:
+                fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
     except PathContainmentError as exc:
         raise ServiceError("Invalid study path", status_code=403) from exc
     except AnalysisError as exc:
@@ -71,12 +79,25 @@ def get_charts_zip(ctx: ServiceContext, study: str) -> bytes:
         raise ServiceError("Invalid study path", status_code=403) from exc
     if not chart_dir.is_dir():
         raise ServiceError("Analysis charts are not available; run analyze first", status_code=404)
+    manifest = chart_dir / "manifest.json"
+    allowed = None
+    if manifest.exists():
+        loaded = __import__("json").loads(manifest.read_text(encoding="utf-8"))
+        allowed = {
+            f"{item['id']}.{ext}"
+            for item in loaded.get("charts", [])
+            if item.get("status") == "ok"
+            for ext in ("png", "svg", "_1080.png")
+        }
     files = sorted(
-        path for path in chart_dir.iterdir() if path.is_file() and path.name != "manifest.json"
+        path
+        for path in chart_dir.iterdir()
+        if path.is_file()
+        and path.name != "manifest.json"
+        and (allowed is None or path.name in allowed)
     )
     if not files:
         raise ServiceError("Analysis produced no chart files", status_code=500)
-    manifest = chart_dir / "manifest.json"
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as archive:
         for path in files:

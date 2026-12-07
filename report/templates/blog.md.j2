@@ -1,12 +1,12 @@
-# {{ study.title }}
+# {{ study.title | text }}
 
 ## Question
 
-{{ study.title }}
+{{ study.title | text }}
 
 ## Method
 
-The analysis uses the persisted, schema-validated result records for run `{{ summary.run_id }}`.
+The analysis uses the persisted, schema-validated result records for run `{{ fact('Run id', '/run_id', summary.run_id) }}`.
 
 ## Findings
 
@@ -14,11 +14,11 @@ The analysis uses the persisted, schema-validated result records for run `{{ sum
 
 {{ include_file('hypotheses') }}
 
-Errors are reported separately: {{ summary.errors }}.
+Errors are reported separately: {{ fact('Errors', '/errors', summary.errors) }}.
 
 ## Surprises
 
-{{ summary.surprises }}
+{{ fact('Surprises', '/surprises', summary.surprises) }}
 
 ## Limitations
 
