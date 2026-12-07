@@ -533,13 +533,15 @@ def _hypotheses(dataset: Dataset) -> list[dict[str, Any]]:
             ]
         elif ratio and valid_pairs:
             rng = random.Random(BOOTSTRAP_SEED)
-            clusters: dict[str, list[tuple[dict[str, Any], dict[str, Any]]]] = defaultdict(list)
+            clusters: dict[tuple[str, str], list[tuple[dict[str, Any], dict[str, Any]]]] = (
+                defaultdict(list)
+            )
             for pair in valid_pairs:
-                clusters[str(pair[0]["task_id"])].append(pair)
+                clusters[(str(pair[0]["suite"]), str(pair[0]["task_id"]))].append(pair)
+            cluster_keys = sorted(clusters)
+            n_clusters = len(cluster_keys)
             estimates = []
             for _ in range(BOOTSTRAP_RESAMPLES):
-                cluster_keys = sorted(clusters)
-                n_clusters = len(cluster_keys)
                 sampled = [
                     pair
                     for _ in range(n_clusters)
@@ -578,7 +580,11 @@ def _hypotheses(dataset: Dataset) -> list[dict[str, Any]]:
             reason = (
                 fairness.get("reason", "insufficient data or non-positive ratio denominator")
                 if not fairness.get("comparable", True)
-                else "insufficient data or non-positive ratio denominator"
+                else (
+                    "insufficient data or non-positive ratio denominator"
+                    if ratio
+                    else "insufficient data"
+                )
             )
             observed = None
         else:
@@ -610,7 +616,7 @@ def _hypotheses(dataset: Dataset) -> list[dict[str, Any]]:
     return output
 
 
-def analyze_dataset(dataset: Dataset) -> dict[str, Any]:
+def analyze_dataset(dataset: Dataset, *, inputs_fingerprint: str | None = None) -> dict[str, Any]:
     """Compute and persist the complete deterministic summary and Markdown artifacts."""
     records = list(dataset.records)
     groups: dict[tuple[str, bool, str], list[dict[str, Any]]] = defaultdict(list)
@@ -904,6 +910,8 @@ def analyze_dataset(dataset: Dataset) -> dict[str, Any]:
         "format_failures": format_failures,
         "reliability": reliability,
     }
+    if inputs_fingerprint is not None:
+        summary["inputs_fingerprint"] = inputs_fingerprint
     summary["hypotheses"] = _hypotheses(dataset)
     directory = dataset.analysis_dir
     directory.mkdir(parents=True, exist_ok=True)

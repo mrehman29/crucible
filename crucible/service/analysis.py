@@ -17,7 +17,13 @@ from crucible.service import ServiceContext, ServiceError
 
 @contextmanager
 def analysis_lock(ctx: ServiceContext, study: str, *, exclusive: bool) -> Iterator[None]:
-    lock = resolve_contained_path(ctx.resolved_results_dir(), f"{study}/analysis/.lock")
+    try:
+        lock = resolve_contained_path(ctx.resolved_results_dir(), f"{study}/analysis/.lock")
+    except PathContainmentError as exc:
+        raise ServiceError("Invalid study path", status_code=403) from exc
+    if not exclusive and not lock.parent.is_dir():
+        yield
+        return
     lock.parent.mkdir(parents=True, exist_ok=True)
     with lock.open("a+") as handle:
         fcntl.flock(handle.fileno(), fcntl.LOCK_EX if exclusive else fcntl.LOCK_SH)
@@ -27,13 +33,22 @@ def analysis_lock(ctx: ServiceContext, study: str, *, exclusive: bool) -> Iterat
             fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
 
 
-def get_analysis(ctx: ServiceContext, study: str, *, run_id: str | None = None) -> dict[str, Any]:
+def get_analysis(
+    ctx: ServiceContext,
+    study: str,
+    *,
+    run_id: str | None = None,
+    force: bool = False,
+) -> dict[str, Any]:
     """Run or load the generic WP4 analysis for a study."""
     try:
         from analysis import analyze_study
         from analysis.load import AnalysisError
 
-        with analysis_lock(ctx, study, exclusive=True):
+        from crucible.service.studies import _resolve_study_dir
+
+        study_dir = _resolve_study_dir(ctx.resolved_studies_dir(), study, field="study")
+        with analysis_lock(ctx, study_dir.name, exclusive=True):
             return dict(
                 analyze_study(
                     study=study,
@@ -41,6 +56,7 @@ def get_analysis(ctx: ServiceContext, study: str, *, run_id: str | None = None) 
                     results_dir=ctx.resolved_results_dir(),
                     studies_dir=ctx.resolved_studies_dir(),
                     models_dir=ctx.resolved_models_dir(),
+                    force=force,
                 )
             )
     except PathContainmentError as exc:

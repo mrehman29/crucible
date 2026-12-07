@@ -8,7 +8,6 @@ from importlib import resources
 from pathlib import Path
 from typing import Any
 
-from analysis._io import atomic_write_text
 from jinja2 import Environment, FileSystemLoader, StrictUndefined
 
 from crucible.config import load_raw_yaml
@@ -81,7 +80,11 @@ def generate_report(
     run_id: str | None = None,
     ack_wording: bool = False,
 ) -> dict[str, Any]:
-    with analysis_lock(ctx, study, exclusive=False):
+    selected = next((item for item in _TEMPLATES if item["id"] == template), None)
+    if selected is None:
+        raise ServiceError(f"Unknown report template {template!r}", status_code=422)
+    study_dir = _resolve_study_dir(ctx.resolved_studies_dir(), study, field="study")
+    with analysis_lock(ctx, study_dir.name, exclusive=False):
         return _generate_report(
             ctx, study, template=template, run_id=run_id, ack_wording=ack_wording
         )
@@ -182,7 +185,7 @@ def _generate_report(
     prose_stripped = re.sub(
         re.escape(prose_sentinel) + r".*?" + re.escape(prose_sentinel), "", raw_content, flags=re.S
     )
-    if wording_terms.search(content) and not any("is higher" in row["claim"] for row in claims):
+    if wording_terms.search(content):
         facts.append(
             {"claim": "Comparative wording", "source": "", "value": "", "status": "wording"}
         )
@@ -221,6 +224,8 @@ def _generate_report(
         )
     except PathContainmentError as exc:
         raise ServiceError("Invalid report output path", status_code=403) from exc
+    from analysis._io import atomic_write_text
+
     atomic_write_text(out_path, content if content.endswith("\n") else content + "\n")
     fact_path = out_path.parent / "fact_check.md"
     existing = fact_path.read_text(encoding="utf-8") if fact_path.exists() else "# Fact Check\n"

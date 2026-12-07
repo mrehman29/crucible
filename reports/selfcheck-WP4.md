@@ -4,21 +4,21 @@ Commit under review: final repository `HEAD`
 
 ## Verification
 
-- `TMPDIR=/home/mrehman/.tmp uv run --extra dev pytest -q`: PASS, 138 tests, 1 expected dependency deprecation warning.
+- `TMPDIR=/home/mrehman/.tmp uv run --extra dev pytest -q`: PASS, including cache invalidation, force recomputation, and report path validation regressions; 1 expected dependency deprecation warning.
 - `uv run --extra dev ruff check .`: PASS.
 - `uv run --extra dev ruff format --check .`: PASS.
 - `uv run --extra dev mypy crucible analysis`: PASS.
 - `uv run python -m crucible.api.export_openapi --check`: PASS; frozen OpenAPI unchanged.
 - `uv build --wheel`: PASS; wheel contains `crucible/_report_templates` and excludes `analysis/tests`.
 
-The implementation addresses the Round 4 review: summary-only numeric scanning with study-prose filtering for prose and identifiers; comparative wording acknowledgement; weighted, S6-excluded Crucible Score estimates with task-cluster bootstrap CIs; ratio-of-means hypotheses with task-cluster resampling; speed-pair exclusion evidence; task-clustered/Holm comparison verdicts; stale-chart removal; persisted run-id checks; complete numeric fact claims with replacement per-template fact-check sections; packaged template fallback; unique fsynced text and binary atomic writes in `analysis/_io.py`; shared reader locks; and persisted-summary reuse when raw inputs are unchanged.
+The implementation addresses the Round 5 review: summary cache fingerprints raw inputs, study/model YAML, and analysis version, verifies persisted charts, and supports forced recomputation; report validation precedes shared locking; plus the Round 4 analysis/reporting fixes.
 
 The `_ci_smoke` mock-backend run, analysis, chart persistence, ZIP delivery, and all five report templates were exercised. A QuantDuel-shaped report fixture copied the checked-in study YAML and rendered all templates successfully with acknowledged comparative wording. Reports preserve plain Markdown output while filtering study prose from numeric-claim scanning.
 
 ## Reviewer Checklist
 
 1. **Interruption and retry:** Report interruption preserves the previous complete report. Analysis renders charts from the in-memory summary and publishes the final `summary.json`; the multi-artifact set is protected from concurrent analysis by a per-study lock, and readers use shared locks.
-2. **Idempotency:** Re-running `_ci_smoke` analysis/report replaces stable paths and fact-check sections. ZIP bytes are deterministic, include manifest-approved social variants, and stale skipped chart variants are removed.
+2. **Idempotency:** Re-running `_ci_smoke` analysis/report replaces stable paths and fact-check sections. Unchanged summaries reuse only when the input fingerprint and all manifest-approved chart files match; study/model/code changes, missing charts, and `--force` recompute. ZIP bytes are deterministic, include manifest-approved social variants, and stale skipped chart variants are removed.
 3. **Docs equal code:** Template IDs and filenames are documented in `report/templates/README.md`, exposed by the service, and included in the wheel fallback.
 4. **Run the docs:** The required pytest, ruff, format, mypy, and OpenAPI commands pass.
 5. **No overclaims:** Hypothesis and comparison verdicts follow their clustered CIs and significance evidence, including ratio hypotheses. Reports block unsupported comparative wording unless acknowledged.

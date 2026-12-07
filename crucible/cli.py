@@ -228,11 +228,12 @@ def validate_results(path: Path) -> None:
 def analyze_study(
     study: str = typer.Option(..., "--study", help="Study path or name"),
     run_id: str | None = typer.Option(None, "--run-id"),
+    force: bool = typer.Option(False, "--force", help="Recompute even when cached inputs match"),
 ) -> None:
     """Run deterministic analysis on validated study results."""
     name = _study_name_from_arg(study)
     try:
-        out = svc_analysis.get_analysis(_ctx(), name, run_id=run_id)
+        out = svc_analysis.get_analysis(_ctx(), name, run_id=run_id, force=force)
     except ServiceError as exc:
         console.print(f"[red]{exc.message}[/red]")
         raise typer.Exit(code=1) from exc

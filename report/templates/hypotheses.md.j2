@@ -4,7 +4,7 @@
 {% set hypothesis_index = loop.index0 %}
 ## {{ hypothesis.id | text }}: {{ hypothesis.text | text }}
 
-**Verdict:** {{ hypothesis.verdict | text }}
+**Verdict:** {{ hypothesis.verdict | text }}  
 {{ hypothesis.reason | text }}
 
 {% for evidence in hypothesis.evidence | default([]) -%}

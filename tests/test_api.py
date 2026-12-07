@@ -116,6 +116,12 @@ def test_studies_crud_and_validate(tmp_path: Path) -> None:
         assert r_bad_from.status_code in {403, 422}
 
 
+def test_report_rejects_traversal_without_server_error(tmp_path: Path) -> None:
+    client, _, _ = _make_client(tmp_path)
+    response = client.post("/api/reports/%2E%2E")
+    assert response.status_code in {403, 422}
+
+
 def test_api_results_never_exposes_private_seed_key(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

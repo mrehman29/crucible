@@ -4,12 +4,17 @@ from __future__ import annotations
 
 import shutil
 from pathlib import Path
+from typing import Any
 
 import pytest
 from crucible.cli import app
 from crucible.service import ServiceContext, ServiceError, reports
 from crucible.service.analysis import get_analysis
 from typer.testing import CliRunner
+
+import analysis
+from analysis import _io
+from analysis.load import Dataset
 
 from .conftest import result, write_jsonl
 
@@ -89,7 +94,80 @@ def test_summary_accepts_digit_model_labels(
     monkeypatch.chdir(tmp_path)
     ctx = ServiceContext(root_dir=tmp_path)
     get_analysis(ctx, "_ci_smoke", run_id="run1")
-    reports.generate_report(ctx, "_ci_smoke", run_id="run1")
+    output = reports.generate_report(ctx, "_ci_smoke", run_id="run1")
+    assert all(row["status"] == "match" for row in output["fact_check"])
+    for template in (item["id"] for item in reports.list_templates()):
+        output = reports.generate_report(ctx, "_ci_smoke", template=template, run_id="run1")
+        assert all(row["status"] == "match" for row in output["fact_check"])
+
+
+def test_analysis_cache_recomputes_for_study_changes_and_missing_charts(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _fixture_root(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    first = analysis.analyze_study(
+        study="_ci_smoke",
+        run_id="run1",
+        results_dir=tmp_path / "results",
+        studies_dir=tmp_path / "studies",
+        models_dir=tmp_path / "models",
+    )
+    study_yaml = tmp_path / "studies/_ci_smoke/study.yaml"
+    study_yaml.write_text(
+        study_yaml.read_text(encoding="utf-8").replace("id: C1", "id: C9"), encoding="utf-8"
+    )
+    changed = analysis.analyze_study(
+        study="_ci_smoke",
+        run_id="run1",
+        results_dir=tmp_path / "results",
+        studies_dir=tmp_path / "studies",
+        models_dir=tmp_path / "models",
+    )
+    assert changed["inputs_fingerprint"] != first["inputs_fingerprint"]
+    assert {item["id"] for item in changed["comparisons"]} == {"C9"}
+    shutil.rmtree(tmp_path / "results/_ci_smoke/analysis/charts")
+    recomputed = analysis.analyze_study(
+        study="_ci_smoke",
+        run_id="run1",
+        results_dir=tmp_path / "results",
+        studies_dir=tmp_path / "studies",
+        models_dir=tmp_path / "models",
+    )
+    assert (tmp_path / "results/_ci_smoke/analysis/charts/manifest.json").is_file()
+    assert recomputed["inputs_fingerprint"] == changed["inputs_fingerprint"]
+
+
+def test_analysis_cache_reuses_unchanged_summary_and_force_recomputes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _fixture_root(tmp_path)
+    monkeypatch.chdir(tmp_path)
+
+    def run_analysis(*, force: bool = False) -> dict[str, Any]:
+        return analysis.analyze_study(
+            study="_ci_smoke",
+            run_id="run1",
+            results_dir=tmp_path / "results",
+            studies_dir=tmp_path / "studies",
+            models_dir=tmp_path / "models",
+            force=force,
+        )
+
+    run_analysis()
+    original = analysis.analyze_dataset
+    calls = 0
+
+    def counted(dataset: Dataset, **options: Any) -> dict[str, Any]:
+        nonlocal calls
+        calls += 1
+        return original(dataset, **options)
+
+    monkeypatch.setattr(analysis, "analyze_dataset", counted)
+    run_analysis()
+    assert calls == 0
+    run_analysis(force=True)
+    assert calls == 1
 
 
 def test_fact_check_replaces_template_section(tmp_path: Path) -> None:
@@ -123,7 +201,7 @@ def test_fact_check_mismatch_and_atomic_retry(
     reports.generate_report(ctx, "_ci_smoke", run_id="run1")
     original = (tmp_path / "report/_ci_smoke/run1/summary.md").read_text(encoding="utf-8")
     monkeypatch.setattr(
-        reports,
+        _io,
         "atomic_write_text",
         lambda *_args, **_kwargs: (_ for _ in ()).throw(OSError("interrupt")),
     )
@@ -137,6 +215,14 @@ def test_report_requires_persisted_analysis(tmp_path: Path) -> None:
     with pytest.raises(ServiceError) as exc:
         reports.generate_report(ServiceContext(root_dir=tmp_path), "_ci_smoke", run_id="run1")
     assert exc.value.status_code == 409
+
+
+def test_report_invalid_name_does_not_create_analysis_lock(tmp_path: Path) -> None:
+    _fixture_root(tmp_path)
+    with pytest.raises(ServiceError) as exc:
+        reports.generate_report(ServiceContext(root_dir=tmp_path), "Bad_Name")
+    assert exc.value.status_code == 422
+    assert not (tmp_path / "results/Bad_Name/analysis/.lock").exists()
 
 
 def test_report_rejects_run_id_mismatch(tmp_path: Path) -> None:
