@@ -28,8 +28,9 @@ class TrustedLocal:
         mem_mb: int = 1024,
     ) -> SandboxResult:
         try:
+            command = list(argv)
             proc = subprocess.run(
-                argv, cwd=work_dir, capture_output=True, text=True, timeout=timeout_s
+                command, cwd=work_dir, capture_output=True, text=True, timeout=timeout_s
             )
         except subprocess.TimeoutExpired as exc:
             return SandboxResult(-1, str(exc.stdout or ""), str(exc.stderr or ""), True)
@@ -58,9 +59,94 @@ class BwrapSandbox(TrustedLocal):
         except (OSError, subprocess.SubprocessError):
             return False
 
+    def run(
+        self,
+        argv: list[str],
+        *,
+        work_dir: Path,
+        ro_mounts: dict[Path, Path] | None = None,
+        timeout_s: float = 60,
+        cpu: int = 2,
+        mem_mb: int = 1024,
+    ) -> SandboxResult:
+        command = [
+            "bwrap",
+            "--die-with-parent",
+            "--unshare-all",
+            "--unshare-net",
+            "--proc",
+            "/proc",
+            "--dev",
+            "/dev",
+            "--tmpfs",
+            "/tmp",
+            "--bind",
+            str(work_dir),
+            "/workspace",
+            "--chdir",
+            "/workspace",
+        ]
+        for source, target in (ro_mounts or {}).items():
+            command.extend(["--ro-bind", str(source), str(target)])
+        command.extend(argv)
+        return super().run(
+            command,
+            work_dir=work_dir,
+            timeout_s=timeout_s,
+            cpu=cpu,
+            mem_mb=mem_mb,
+        )
+
 
 class DockerSandbox(TrustedLocal):
-    pass
+    image = "python:3.12-slim"
+
+    def run(
+        self,
+        argv: list[str],
+        *,
+        work_dir: Path,
+        ro_mounts: dict[Path, Path] | None = None,
+        timeout_s: float = 60,
+        cpu: int = 2,
+        mem_mb: int = 1024,
+    ) -> SandboxResult:
+        command = [
+            "docker",
+            "run",
+            "--rm",
+            "--network",
+            "none",
+            "--read-only",
+            "--cap-drop",
+            "ALL",
+            "--user",
+            "65532:65532",
+            "--memory",
+            f"{mem_mb}m",
+            "--cpus",
+            str(cpu),
+            "--tmpfs",
+            "/tmp:rw,noexec,nosuid,size=64m",
+            "--mount",
+            f"type=bind,src={work_dir},dst=/workspace,rw",
+            "-w",
+            "/workspace",
+            self.image,
+        ]
+        for source, target in (ro_mounts or {}).items():
+            command[command.index(self.image) : command.index(self.image)] = [
+                "--mount",
+                f"type=bind,src={source},dst={target},readonly",
+            ]
+        command.extend(argv)
+        return super().run(
+            command,
+            work_dir=work_dir,
+            timeout_s=timeout_s,
+            cpu=cpu,
+            mem_mb=mem_mb,
+        )
 
 
 def preflight(kind: str = "auto") -> str:

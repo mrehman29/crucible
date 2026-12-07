@@ -1,7 +1,5 @@
 id: s1-cross_file-ferry-cross-file-38
 category: cross_file
 difficulty: hard
-title: Deterministic cross_file tally repair
-files_touched: [app.py, rules.py]
-visible_tests: true
+files_touched: [rules.py]
 hidden_timeout_s: 10

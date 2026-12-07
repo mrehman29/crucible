@@ -1,1 +1,1 @@
-The feature tally is incorrect. Make tally return the sum of all supplied values without changing its public name.
+Fix the feature defect in this multi-file project.

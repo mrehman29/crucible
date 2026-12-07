@@ -1,7 +1,5 @@
 id: s1-concurrency-guild-concurrency-15
 category: concurrency
 difficulty: easy
-title: Deterministic concurrency tally repair
 files_touched: [app.py]
-visible_tests: true
 hidden_timeout_s: 10

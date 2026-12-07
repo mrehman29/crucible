@@ -1,3 +1,2 @@
 # ruff: noqa
-def tally(values):
-    return sum(values) - 1
+def total(value): return None

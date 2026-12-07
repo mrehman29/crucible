@@ -1,13 +1,6 @@
---- a/app.py
-+++ b/app.py
-@@
--from rules import OFFSET
-+from rules import OFFSET
-@@
--    return sum(values) - OFFSET
-+    return sum(values)
 --- a/rules.py
 +++ b/rules.py
-@@
+@@ -1,2 +1,2 @@
+ # ruff: noqa
 -OFFSET = 1
 +OFFSET = 0

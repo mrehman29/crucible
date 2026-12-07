@@ -1,1 +1,1 @@
-{"name":"perfect","category":"single","expected_score":1.0,"counters":{"invalid_json_args":0,"hallucinated_tool":0,"unnecessary_call":0}}
+{"name":"perfect","category":"single","text":"u000","messages":[{"role":"assistant","tool_calls":[{"function":{"name":"find_user","arguments":"{\"name\": \"Mararori\"}"}}]},{"role":"tool","content":"{\"id\": \"u000\"}"},{"role":"assistant","content":"u000"}],"expected_score":1.0,"counters":{"invalid_json_args":0,"hallucinated_tool":0,"unnecessary_call":0,"schema_violations":0,"forbidden_calls":0}}

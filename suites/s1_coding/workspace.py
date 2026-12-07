@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import shutil
-import subprocess
 import tempfile
 import time
 from pathlib import Path
@@ -13,6 +12,7 @@ from typing import Any
 from crucible.schema import Task
 from crucible.security import resolve_contained_path
 from suites.s1_coding.patch import apply
+from suites.s1_coding.sandbox import BwrapSandbox, DockerSandbox, TrustedLocal
 
 
 class Workspace:
@@ -25,10 +25,26 @@ class Workspace:
         self.started = time.monotonic()
         self.finished = False
         self.counts: dict[str, int] = {}
+        kind = str(task.meta.get("sandbox", "auto"))
+        if kind == "trusted_local":
+            self.sandbox: TrustedLocal = TrustedLocal()
+        elif kind == "docker":
+            self.sandbox = DockerSandbox()
+        else:
+            self.sandbox = BwrapSandbox() if BwrapSandbox.available() else DockerSandbox()
 
     @classmethod
     def from_task(cls, task: Task) -> Workspace:
         return cls(task)
+
+    def cleanup(self) -> None:
+        shutil.rmtree(self.root, ignore_errors=True)
+
+    def __enter__(self) -> Workspace:
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        self.cleanup()
 
     @staticmethod
     def tool_schemas() -> list[dict[str, Any]]:
@@ -104,15 +120,15 @@ class Workspace:
                 tests = self.root / "tests"
                 if not tests.exists():
                     return "OK: no visible tests in this repository"
-                proc = subprocess.run(
+                result = self.sandbox.run(
                     ["python3", "-I", "-m", "unittest", "discover", "-s", "tests"],
-                    cwd=self.root,
-                    capture_output=True,
-                    text=True,
-                    timeout=float(self.task.meta.get("test_timeout_s", 60)),
+                    work_dir=self.root,
+                    timeout_s=float(self.task.meta.get("test_timeout_s", 60)),
                 )
-                return ("OK: " if proc.returncode == 0 else "ERROR: ") + (
-                    proc.stdout + proc.stderr
+                if result.infra_error:
+                    return "ERROR: test runner unavailable"
+                return ("OK: " if result.exit_code == 0 else "ERROR: ") + (
+                    result.stdout + result.stderr
                 )[-4000:]
             return f"ERROR: unknown tool {name}"
         except Exception as exc:

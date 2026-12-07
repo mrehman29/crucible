@@ -8,6 +8,8 @@ from collections import defaultdict
 from pathlib import Path
 from typing import Any
 
+from suites.s6_efficiency.token_efficiency import compute as compute_token_efficiency
+
 
 def plan(
     seed: int,
@@ -69,6 +71,16 @@ def summarize(
     hw_profile: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     groups: dict[tuple[str, str, str, str], list[dict[str, Any]]] = defaultdict(list)
+    baseline_groups: dict[tuple[str, str, str], list[float]] = defaultdict(list)
+    for row in rows:
+        meta = row.get("meta") or {}
+        if meta.get("bucket") == "baseline" and not row.get("error"):
+            key = (
+                str(row.get("model_id", "")),
+                str(row.get("model_label", "")),
+                str(row.get("thinking", False)),
+            )
+            baseline_groups[key].append(_ttft(row))
     for row in rows:
         if row.get("meta", {}).get("bucket") == "warmup" or row.get("error"):
             continue
@@ -87,12 +99,17 @@ def summarize(
             for x in items
             if bucket.startswith("gen")
         ]
-        pp = [
-            float(x.get("meta", {}).get("derived", {}).get("pp_tok_per_s", 0))
-            for x in items
-            if bucket.startswith("pp")
-        ]
-        ttft = [float(x.get("ttft_s", 0)) for x in items]
+        baseline = percentile(baseline_groups.get((model_id, label, thinking), []), 0.5)
+        pp = []
+        for item in items:
+            if not bucket.startswith("pp"):
+                continue
+            ttft_value = _ttft(item)
+            if not item.get("server_stats"):
+                ttft_value -= baseline
+            if ttft_value > 0:
+                pp.append(float(item.get("prompt_tokens", 0)) / ttft_value)
+        ttft = [_ttft(x) for x in items]
         generation_stats = stats(gen)
         generation_cv = generation_stats["cv"]
         measurements.append(
@@ -120,18 +137,52 @@ def summarize(
     return {
         "schema": "crucible.s6_summary/1",
         "measurements": measurements,
-        "memory": vram or [],
+        "memory": _memory_summary(vram or []),
         "hw_profile": hw_profile or {},
-        "tokens_per_correct": {},
+        "tokens_per_correct": {
+            "|".join(map(str, key)): value for key, value in compute_token_efficiency(rows).items()
+        },
     }
+
+
+def _ttft(row: dict[str, Any]) -> float:
+    return float((row.get("server_stats") or {}).get("ttft_s", row.get("ttft_s", 0)))
+
+
+def _memory_summary(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    peaks: dict[tuple[str, str], dict[str, Any]] = {}
+    current: tuple[str, str] | None = None
+    for record in records:
+        if record.get("kind") == "header":
+            current = (str(record.get("label", "")), str(record.get("ctx", "")))
+            continue
+        if record.get("kind") != "sample":
+            continue
+        key = (
+            str(record.get("label", current[0] if current else "")),
+            str(record.get("ctx", current[1] if current else "")),
+        )
+        item = peaks.setdefault(key, {"model_label": key[0], "ctx": key[1], "samples": 0})
+        item["samples"] += 1
+        used = [float(g["used_mb"]) for g in record.get("gpu", []) if "used_mb" in g]
+        if used:
+            item["peak_gpu_used_mb"] = max(item.get("peak_gpu_used_mb", 0.0), max(used))
+        if record.get("sys_used_mb") is not None:
+            item["peak_sys_used_mb"] = max(
+                item.get("peak_sys_used_mb", 0.0), float(record["sys_used_mb"])
+            )
+    return list(peaks.values())
 
 
 def summarize_file(
     results: Path, out: Path, vram: Path | None = None, hw_profile: Path | None = None
 ) -> None:
     rows = [json.loads(line) for line in results.read_text().splitlines() if line.strip()]
-    memory = [json.loads(line) for line in vram.read_text().splitlines()] if vram else []
+    memory = (
+        [json.loads(line) for line in vram.read_text().splitlines() if line.strip()] if vram else []
+    )
     profile = json.loads(hw_profile.read_text()) if hw_profile else None
+    out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(summarize(rows, memory, profile), indent=2, sort_keys=True) + "\n")
 
 

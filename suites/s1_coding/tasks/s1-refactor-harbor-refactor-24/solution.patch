@@ -1,6 +1,12 @@
 --- a/app.py
 +++ b/app.py
-@@
- def tally(values):
--    return sum(values) - 1
-+    return sum(values)
+@@ -1,2 +1,2 @@
+ # ruff: noqa
+-def total(value): return None
++from helpers import total
+--- a/helpers.py
++++ b/helpers.py
+@@ -1,2 +1,2 @@
+ # ruff: noqa
+-def total(value): return 0
++def total(values): return sum(values)

@@ -1,7 +1,5 @@
 id: s1-concurrency-sensor-concurrency-16
 category: concurrency
 difficulty: med
-title: Deterministic concurrency tally repair
 files_touched: [app.py]
-visible_tests: true
 hidden_timeout_s: 10

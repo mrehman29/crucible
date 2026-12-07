@@ -1,3 +1,3 @@
 # ruff: noqa
-def tally(values):
-    return sum(values) - 1
+def value(values):
+    return [v for v in values if v in values]

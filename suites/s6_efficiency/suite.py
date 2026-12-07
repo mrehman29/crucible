@@ -31,14 +31,46 @@ class S6EfficiencySuite:
 
     def generate(self, seed: int, n: int, options: dict[str, object]) -> list[Task]:
         count = int(cast(int, options.get("n_tasks", n)))
-        entries = plan(
+        all_entries = plan(
             seed,
             int(cast(int, options.get("repeats", 3))),
             options.get("prompt_lengths")  # type: ignore[arg-type]
             if isinstance(options.get("prompt_lengths"), list)
             else None,
             options.get("gen_lengths") if isinstance(options.get("gen_lengths"), list) else None,  # type: ignore[arg-type]
-        )[:count]
+        )
+        if count >= len(all_entries):
+            entries = all_entries
+        else:
+            # Keep a warmup, baseline, prompt, and generation measurement in
+            # short smoke runs instead of taking a prefix of the plan.
+            buckets: dict[str, list[dict[str, object]]] = {
+                "warmup": [],
+                "baseline": [],
+                "pp": [],
+                "gen": [],
+            }
+            for entry in all_entries:
+                bucket = str(entry["bucket"])
+                category = (
+                    "warmup"
+                    if bucket == "warmup"
+                    else "baseline"
+                    if bucket == "baseline"
+                    else bucket[:2]
+                    if bucket.startswith("pp")
+                    else "gen"
+                )
+                buckets[category].append(entry)
+            entries = []
+            while len(entries) < count:
+                added = False
+                for category in ("warmup", "baseline", "pp", "gen"):
+                    if buckets[category] and len(entries) < count:
+                        entries.append(buckets[category].pop(0))
+                        added = True
+                if not added:
+                    break
         tasks: list[Task] = []
         for index, entry in enumerate(entries):
             bucket = str(entry["bucket"])
@@ -89,19 +121,25 @@ class S6EfficiencySuite:
         bucket = str(task.bucket)
         valid = completion.error is None
         reason = ""
+        measured_ttft = float((completion.server_stats or {}).get("ttft_s", completion.ttft_s))
         if bucket.startswith("pp"):
             target = int(task.meta["target_tokens"])
             valid = valid and 0.6 * target <= completion.prompt_tokens <= 1.6 * target
-            if completion.ttft_s <= 0:
+            if measured_ttft <= 0:
+                valid = False
                 reason = "non-positive ttft"
         elif bucket.startswith("gen"):
             valid = valid and completion.completion_tokens >= 0.5 * int(task.meta["target_tokens"])
+            if measured_ttft <= 0:
+                valid = False
+                reason = "non-positive ttft"
+        elif bucket == "baseline" and measured_ttft <= 0:
+            valid = False
+            reason = "non-positive ttft"
         derived = {
-            "pp_tok_per_s": completion.prompt_tokens / completion.ttft_s
-            if completion.ttft_s > 0
-            else None,
+            "pp_tok_per_s": completion.prompt_tokens / measured_ttft if measured_ttft > 0 else None,
             "gen_tok_per_s": (completion.server_stats or {}).get("tok_per_s", completion.tok_per_s),
-            "ttft_s": completion.ttft_s,
+            "ttft_s": measured_ttft,
             "ttft_source": "server"
             if completion.server_stats and "ttft_s" in completion.server_stats
             else "client",

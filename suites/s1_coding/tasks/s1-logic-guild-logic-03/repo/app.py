@@ -1,3 +1,3 @@
 # ruff: noqa
-def tally(values):
-    return sum(values) - 1
+def unique(values):
+    return list(dict.fromkeys(values))[1:]

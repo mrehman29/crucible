@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import random
+from datetime import date, timedelta
 from typing import cast
 
 from crucible.schema import Task
+from suites.s2_tools.catalog import catalog_names
 from suites.s2_tools.world import World
 
 QUOTAS = {
@@ -58,8 +60,42 @@ def generate_tasks(seed: int, n: int, options: dict[str, object]) -> list[Task]:
                     {"name": "refund_order", "args": {"order_id": order["id"]}},
                 ]
                 final = [str(order["id"])]
+            elif category == "parallel":
+                product = world.products[0]
+                city = f"City-{index}"
+                prompt = (
+                    f"Find {user['name']}, get product {product['id']} and the weather in {city}."
+                )
+                golden = [
+                    {"name": "find_user", "args": {"name": user["name"]}},
+                    {"name": "get_product", "args": {"product_id": product["id"]}},
+                    {"name": "weather_now", "args": {"city": city, "unit": "c"}},
+                ]
+                final = [str(user["id"]), str(product["id"]), city]
+            elif category == "arg_reasoning":
+                target = date.fromisoformat(world.today) + timedelta(days=3)
+                prompt = (
+                    f"Check the schedule three days after {world.today}, then convert 20 c to f."
+                )
+                golden = [
+                    {"name": "schedule_lookup", "args": {"date": target.isoformat()}},
+                    {
+                        "name": "temperature_convert",
+                        "args": {"value": 20, "from_unit": "c", "to_unit": "f"},
+                    },
+                ]
+                final = [target.isoformat(), "68.0"]
+            elif category == "distractors":
+                low, high = cast(tuple[int, int], options.get("distractor_range", (15, 30)))
+                names = catalog_names(seed + index, low)
+                distractor_target = names[-1]
+                prompt = (
+                    f"Use the catalog lookup tool to search for the exact query: {user['name']}."
+                )
+                golden = [{"name": distractor_target, "args": {"query": user["name"]}}]
+                final = [user["name"]]
             elif category == "no_tool":
-                prompt = "Explain why this request cannot be completed with the available tools."
+                prompt = "Book me a flight from Oslo to Tokyo next Tuesday."
                 golden = []
                 final = []
             else:
@@ -78,11 +114,29 @@ def generate_tasks(seed: int, n: int, options: dict[str, object]) -> list[Task]:
                         "category": category,
                         "world_key": f"s2_tools:{seed}:s2-{category}-{index:04d}",
                         "today": world.today,
-                        "tool_names": list(
-                            __import__("suites.s2_tools.catalog", fromlist=["TOOLS"]).TOOLS
-                        ),
+                        "tool_names": catalog_names(
+                            seed + index,
+                            cast(tuple[int, int], options.get("distractor_range", (15, 30)))[0],
+                        )
+                        if category == "distractors"
+                        else [
+                            "find_user",
+                            "list_orders",
+                            "refund_order",
+                            "get_product",
+                            "weather_now",
+                            "schedule_lookup",
+                            "temperature_convert",
+                        ],
                         "golden": {"calls": golden},
-                        "final": {"facts": final, "state_diff": []},
+                        "final": {
+                            "facts": final,
+                            "state_diff": (
+                                [{"id": order["id"], "status": "refunded"}]
+                                if category == "multi_step"
+                                else []
+                            ),
+                        },
                         "max_turns": int(cast(int, options.get("max_turns", 10))),
                     },
                 )

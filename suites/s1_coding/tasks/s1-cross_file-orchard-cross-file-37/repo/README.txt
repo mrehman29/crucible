@@ -1,1 +1,1 @@
-This tiny standard-library project calculates a tally.
+A cross_file standard-library exercise.

@@ -1,1 +1,1 @@
-{"name":"no_tool","category":"no_tool","expected_score":1.0,"counters":{"forbidden_calls":0}}
+{"name":"no_tool","category":"no_tool","text":"I cannot book flights here.","messages":[{"role":"assistant","content":"I cannot book flights here."}],"expected_score":1.0,"counters":{"forbidden_calls":0,"invalid_json_args":0,"unnecessary_call":0}}

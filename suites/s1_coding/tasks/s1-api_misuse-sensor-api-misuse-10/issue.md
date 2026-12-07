@@ -1,1 +1,1 @@
-The api misuse tally is incorrect. Make tally return the sum of all supplied values without changing its public name.
+Fix the api misuse defect in this multi-file project.

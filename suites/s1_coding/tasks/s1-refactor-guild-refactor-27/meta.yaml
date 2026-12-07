@@ -1,7 +1,5 @@
 id: s1-refactor-guild-refactor-27
 category: refactor
 difficulty: easy
-title: Deterministic refactor tally repair
-files_touched: [app.py]
-visible_tests: true
+files_touched: [app.py, helpers.py]
 hidden_timeout_s: 10

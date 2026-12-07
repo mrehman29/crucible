@@ -1,3 +1,3 @@
 # ruff: noqa
-def tally(values):
-    return sum(values) - 1
+def average(values):
+    return sum(values)/(len(values)-1)

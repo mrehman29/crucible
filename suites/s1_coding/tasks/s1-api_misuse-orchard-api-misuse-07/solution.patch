@@ -1,6 +1,9 @@
 --- a/app.py
 +++ b/app.py
-@@
- def tally(values):
--    return sum(values) - 1
-+    return sum(values)
+@@ -1,4 +1,5 @@
+ # ruff: noqa
+ def median(values):
+     values = sorted(values)
+-    return values[len(values)//2]
++    middle = len(values)//2
++    return values[middle] if len(values)%2 else (values[middle-1]+values[middle])/2

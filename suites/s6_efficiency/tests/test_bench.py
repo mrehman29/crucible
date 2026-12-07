@@ -1,6 +1,6 @@
 from typing import Any
 
-from suites.s6_efficiency.bench import plan, stats, summarize
+from suites.s6_efficiency.bench import plan, stats, summarize, summarize_file
 
 
 def row(bucket: str, speed: float, ttft: float = 0.1) -> dict[str, Any]:
@@ -43,3 +43,38 @@ def test_median_iqr_and_cv_flag() -> None:
 
 def test_small_samples_have_no_cv() -> None:
     assert stats([1])["cv"] is None
+
+
+def test_summary_uses_server_stats_baseline_and_memory_peaks(tmp_path) -> None:
+    import json
+
+    rows = [
+        row("baseline", 0, 0.2),
+        row("baseline", 0, 0.4),
+        {**row("pp512", 0), "prompt_tokens": 100, "server_stats": {"ttft_s": 0.25}},
+        {**row("gen256", 0), "server_stats": {"tok_per_s": 77, "ttft_s": 0.5}},
+        {
+            "suite": "s1_coding",
+            "model_id": "m",
+            "model_label": "M",
+            "thinking": False,
+            "passed": True,
+            "completion_tokens": 20,
+            "reasoning_tokens": 2,
+        },
+    ]
+    memory = [
+        {"kind": "header", "label": "M", "ctx": 4096},
+        {"kind": "sample", "gpu": [{"used_mb": 100}], "sys_used_mb": 300},
+        {"kind": "sample", "gpu": [{"used_mb": 140}], "sys_used_mb": 250},
+    ]
+    summary = summarize(rows, memory)
+    pp = next(item for item in summary["measurements"] if item["bucket"] == "pp512")
+    assert pp["stats"]["pp_tok_per_s"]["median"] == 400
+    assert summary["memory"][0]["peak_gpu_used_mb"] == 140
+    assert summary["tokens_per_correct"]["m|False|s1_coding"]["completion_tokens_per_correct"] == 20
+    results = tmp_path / "results.jsonl"
+    results.write_text("\n".join(json.dumps(value) for value in rows) + "\n\n")
+    out = tmp_path / "derived" / "summary.json"
+    summarize_file(results, out)
+    assert out.exists()

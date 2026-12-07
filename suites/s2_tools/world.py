@@ -71,6 +71,15 @@ class World:
             )
         if tool == "weather_now":
             return {"city": args.get("city"), "unit": args.get("unit", "c"), "temperature": 21.5}
+        if tool == "schedule_lookup":
+            return {"date": args.get("date"), "available": True}
+        if tool == "temperature_convert":
+            value = float(args["value"])
+            if args["from_unit"] != args["to_unit"]:
+                value = value * 9 / 5 + 32 if args["from_unit"] == "c" else (value - 32) * 5 / 9
+            return {"value": round(value, 2), "unit": args["to_unit"]}
+        if tool.startswith("lookup_"):
+            return {"tool": tool, "query": args.get("query"), "value": "catalog result"}
         return {"error": "unknown_tool"}
 
     def state_diff(self) -> list[dict[str, Any]]:

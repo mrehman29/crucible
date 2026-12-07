@@ -1,1 +1,1 @@
-This tiny standard-library project calculates a tally.
+A api_misuse standard-library exercise.

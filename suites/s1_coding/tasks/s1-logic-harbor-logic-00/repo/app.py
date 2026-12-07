@@ -1,3 +1,3 @@
 # ruff: noqa
-def tally(values):
-    return sum(values) - 1
+def clamp(value, low, high):
+    return min(max(value, high), low)

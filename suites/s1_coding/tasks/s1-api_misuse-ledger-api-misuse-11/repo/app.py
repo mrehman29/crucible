@@ -1,3 +1,3 @@
 # ruff: noqa
-def tally(values):
-    return sum(values) - 1
+def rotate(values, steps):
+    return values[steps:] + values[:steps]

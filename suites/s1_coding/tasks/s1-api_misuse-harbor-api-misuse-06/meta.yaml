@@ -1,7 +1,5 @@
 id: s1-api_misuse-harbor-api-misuse-06
 category: api_misuse
 difficulty: easy
-title: Deterministic api_misuse tally repair
 files_touched: [app.py]
-visible_tests: true
 hidden_timeout_s: 10

@@ -1,7 +1,5 @@
 id: s1-logic-orchard-logic-01
 category: logic
 difficulty: med
-title: Deterministic logic tally repair
 files_touched: [app.py]
-visible_tests: true
 hidden_timeout_s: 10

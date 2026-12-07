@@ -1,7 +1,5 @@
 id: s1-perf-sensor-perf-34
 category: perf
 difficulty: med
-title: Deterministic perf tally repair
-files_touched: [app.py]
-visible_tests: true
+files_touched: [app.py, rules.py]
 hidden_timeout_s: 10

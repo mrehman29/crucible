@@ -1,1 +1,1 @@
-This tiny standard-library project calculates a tally.
+A logic standard-library exercise.

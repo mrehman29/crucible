@@ -55,6 +55,10 @@ def generate_tasks(seed: int, n: int, options: dict[str, object]) -> list[Task]:
         else set(_CATEGORIES)
     )
     paths = [p for p in paths if p.name.split("-", 2)[1] in categories]
+    difficulties = opts.get("difficulties")
+    if isinstance(difficulties, (list, tuple, set)):
+        allowed_difficulties = {str(value) for value in difficulties}
+        paths = [p for p in paths if _metadata(p).get("difficulty") in allowed_difficulties]
     count = int(cast(int, opts.get("n_tasks", n)))
     if paths and count < len(paths):
         chosen: list[Path] = []
@@ -68,6 +72,7 @@ def generate_tasks(seed: int, n: int, options: dict[str, object]) -> list[Task]:
     tasks: list[Task] = []
     for path in paths:
         category = path.name.split("-", 2)[1]
+        metadata = _metadata(path)
         issue = (
             (path / "issue.md").read_text()
             if (path / "issue.md").exists()
@@ -84,12 +89,30 @@ def generate_tasks(seed: int, n: int, options: dict[str, object]) -> list[Task]:
                 meta={
                     "task_dir_rel": str(path.relative_to(Path(__file__).parent)),
                     "category": category,
-                    "difficulty": "med",
+                    "difficulty": metadata.get("difficulty", "med"),
                     "max_turns": int(cast(int, opts["max_turns"])),
                     "wall_clock_s": float(cast(float, opts["wall_clock_s"])),
-                    "files_touched_count": 0,
+                    "files_touched_count": len(
+                        cast(list[object], metadata.get("files_touched", []))
+                    ),
                     "variants": bool(opts["variants"]),
                 },
             )
         )
     return tasks
+
+
+def _metadata(path: Path) -> dict[str, object]:
+    values: dict[str, object] = {}
+    for line in (path / "meta.yaml").read_text().splitlines():
+        key, separator, value = line.partition(":")
+        if not separator:
+            continue
+        value = value.strip()
+        if value.startswith("[") and value.endswith("]"):
+            values[key.strip()] = [
+                item.strip().strip("'\"") for item in value[1:-1].split(",") if item.strip()
+            ]
+        else:
+            values[key.strip()] = value.strip("'\"")
+    return values

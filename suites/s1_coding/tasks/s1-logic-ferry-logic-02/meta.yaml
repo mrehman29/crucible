@@ -1,7 +1,5 @@
 id: s1-logic-ferry-logic-02
 category: logic
 difficulty: hard
-title: Deterministic logic tally repair
 files_touched: [app.py]
-visible_tests: true
 hidden_timeout_s: 10

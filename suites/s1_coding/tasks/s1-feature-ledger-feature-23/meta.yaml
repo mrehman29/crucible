@@ -1,7 +1,5 @@
 id: s1-feature-ledger-feature-23
 category: feature
 difficulty: hard
-title: Deterministic feature tally repair
 files_touched: [app.py]
-visible_tests: true
 hidden_timeout_s: 10

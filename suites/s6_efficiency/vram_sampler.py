@@ -6,6 +6,7 @@ import argparse
 import contextlib
 import json
 import platform
+import re
 import signal
 import subprocess
 import time
@@ -23,36 +24,60 @@ def _run(argv: list[str]) -> tuple[int, str]:
 
 
 def sample(runner: Callable[[list[str]], tuple[int, str]] = _run) -> dict[str, Any]:
-    code, output = runner(
-        [
+    source = "unavailable"
+    gpu: list[dict[str, Any]] = []
+    for command, name in (
+        (
+            [
+                "nvidia-smi",
+                "--query-gpu=index,memory.used,memory.total",
+                "--format=csv,noheader,nounits",
+            ],
             "nvidia-smi",
-            "--query-gpu=index,memory.used,memory.total",
-            "--format=csv,noheader,nounits",
-        ]
-    )
-    gpu = []
-    if code == 0:
-        for line in output.splitlines():
-            fields = [part.strip() for part in line.split(",")]
-            if len(fields) >= 3:
-                with contextlib.suppress(ValueError):
-                    gpu.append(
-                        {
-                            "index": int(fields[0]),
-                            "used_mb": float(fields[1]),
-                            "total_mb": float(fields[2]),
-                        }
-                    )
+        ),
+        (["rocm-smi", "--showmeminfo", "vram", "--csv"], "rocm-smi"),
+    ):
+        code, output = runner(command)
+        if code == 0:
+            for line in output.splitlines():
+                fields = [part.strip() for part in line.replace(";", ",").split(",")]
+                if len(fields) >= 3:
+                    with contextlib.suppress(ValueError):
+                        gpu.append(
+                            {
+                                "index": int(fields[0]),
+                                "used_mb": float(fields[1]),
+                                "total_mb": float(fields[2]),
+                            }
+                        )
+            if gpu:
+                source = name
+                break
+    loaded_size_mb = _lms_loaded_size(runner)
     return {
         "kind": "sample",
         "t": time.time(),
         "gpu": gpu,
         "sys_used_mb": _system_memory(),
-        "source": "nvidia-smi" if gpu else "unavailable",
+        "source": source,
+        "loaded_size_mb": loaded_size_mb,
     }
 
 
 def _system_memory() -> float | None:
+    if platform.system() == "Darwin":
+        code, output = _run(["vm_stat"])
+        if code == 0:
+            pages = 0
+            for line in output.splitlines():
+                if "Pages" in line and ":" in line:
+                    with contextlib.suppress(ValueError):
+                        pages += int(line.split(":", 1)[1].strip().rstrip("."))
+            if pages:
+                return pages * 4096 / (1024 * 1024)
+        _run(["memory_pressure"])
+        _run(["powermetrics", "-n", "1", "--show-process-energy"])
+        return None
     try:
         values = {
             line.split(":", 1)[0]: int(line.split()[1])
@@ -62,6 +87,18 @@ def _system_memory() -> float | None:
         return (values["MemTotal"] - values["MemAvailable"]) / 1024
     except (OSError, KeyError, ValueError):
         return None
+
+
+def _lms_loaded_size(runner: Callable[[list[str]], tuple[int, str]]) -> float | None:
+    code, output = runner(["lms", "ps"])
+    if code != 0:
+        return None
+    for line in output.splitlines():
+        match = re.search(r"(\d+(?:\.\d+)?)\s*(GB|MB)\b", line, re.IGNORECASE)
+        if match:
+            value = float(match.group(1))
+            return value * 1024 if match.group(2).lower() == "gb" else value
+    return None
 
 
 def main() -> None:

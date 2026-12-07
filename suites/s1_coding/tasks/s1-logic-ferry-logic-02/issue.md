@@ -1,1 +1,1 @@
-The logic tally is incorrect. Make tally return the sum of all supplied values without changing its public name.
+Fix the logic defect in this multi-file project.

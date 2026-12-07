@@ -52,7 +52,11 @@ class S1CodingSuite:
 
     def tool_executor(self, task: Task) -> object:
         workspace = Workspace.from_task(task)
-        return workspace.execute
+
+        def execute(name: str, args: dict[str, object]) -> str:
+            return workspace.execute(name, args)
+
+        return execute
 
     def grade(self, task: Task, completion: Completion) -> Grade:
         return grade_completion(task, completion)
