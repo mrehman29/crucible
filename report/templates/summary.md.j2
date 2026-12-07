@@ -1,0 +1,28 @@
+# Crucible Report: {{ study.name | text }}
+
+## {{ study.title | text }}
+
+**Question:** {{ study.title | text }}
+**Run:** `{{ fact('Run id', '/run_id', summary.run_id) }}`
+**Results:** {{ fact('Total results', '/total_results', summary.total_results) }}
+
+## Findings
+
+{{ include_file('leaderboard') }}
+
+## Comparisons
+{% for row in summary.comparisons -%}
+- {{ row.a | text }} vs {{ row.b | text }} ({{ row.suite | text }}): {{ row.verdict | text }}; {{ row.question | text }}; difference {{ fact(row.id ~ ' ' ~ row.suite ~ ' difference', '/comparisons/' ~ loop.index0 ~ '/diff', row.diff) }}.
+{% endfor %}
+
+## Hypotheses
+{{ include_file('hypotheses') }}
+
+## Charts
+{% for chart in summary.charts -%}
+- `charts/{{ chart }}.png`
+{% endfor %}
+
+## Limitations
+
+{{ include_file('limitations') }}

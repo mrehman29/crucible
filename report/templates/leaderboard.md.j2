@@ -1,0 +1,7 @@
+### Leaderboard
+
+| Label | Score | 95% CI | Tasks | Pass rate | Errors | Generation tok/s |
+|---|---:|---|---:|---:|---:|---:|
+{% for row in summary.leaderboard -%}
+| {{ row.label | text }} | {{ fact(row.label ~ ' score', '/leaderboard/' ~ loop.index0 ~ '/score', row.score) }} | {{ fact(row.label ~ ' CI low', '/leaderboard/' ~ loop.index0 ~ '/ci/0', row.ci[0]) }}–{{ fact(row.label ~ ' CI high', '/leaderboard/' ~ loop.index0 ~ '/ci/1', row.ci[1]) }} | {{ fact(row.label ~ ' n', '/leaderboard/' ~ loop.index0 ~ '/n', row.n) }} | {{ fact(row.label ~ ' pass rate', '/leaderboard/' ~ loop.index0 ~ '/pass_rate', row.pass_rate) }} | {{ fact(row.label ~ ' errors', '/leaderboard/' ~ loop.index0 ~ '/error_total', row.error_total) }} | {{ fact(row.label ~ ' tok/s', '/leaderboard/' ~ loop.index0 ~ '/efficiency/gen_tok_per_s', row.efficiency.gen_tok_per_s) }} |
+{% endfor %}

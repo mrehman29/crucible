@@ -1,0 +1,14 @@
+# Hypotheses
+
+{% for hypothesis in summary.hypotheses -%}
+{% set hypothesis_index = loop.index0 %}
+## {{ hypothesis.id | text }}: {{ hypothesis.text | text }}
+
+**Verdict:** {{ hypothesis.verdict | text }}  
+{{ hypothesis.reason | text }}
+
+{% for evidence in hypothesis.evidence | default([]) -%}
+- {{ evidence.label | text }} evidence: n={{ fact(hypothesis.id ~ ' ' ~ evidence.label ~ ' n', '/hypotheses/' ~ hypothesis_index ~ '/evidence/' ~ loop.index0 ~ '/n', evidence.n | default('unknown')) }}, CI={{ fact(hypothesis.id ~ ' ' ~ evidence.label ~ ' CI', '/hypotheses/' ~ hypothesis_index ~ '/evidence/' ~ loop.index0 ~ '/ci', evidence.ci | default('unknown')) }}
+{% endfor %}
+
+{% endfor %}

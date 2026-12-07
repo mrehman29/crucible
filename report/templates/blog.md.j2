@@ -1,0 +1,25 @@
+# {{ study.title | text }}
+
+## Question
+
+{{ study.title | text }}
+
+## Method
+
+The analysis uses the persisted, schema-validated result records for run `{{ fact('Run id', '/run_id', summary.run_id) }}`.
+
+## Findings
+
+{{ include_file('leaderboard') }}
+
+{{ include_file('hypotheses') }}
+
+Errors are reported separately: {{ fact('Errors', '/errors', summary.errors) }}.
+
+## Surprises
+
+{{ fact('Surprises', '/surprises', summary.surprises) }}
+
+## Limitations
+
+{{ include_file('limitations') }}

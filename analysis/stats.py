@@ -1,0 +1,958 @@
+"""Deterministic statistics and hypothesis evaluation for analysis datasets."""
+
+from __future__ import annotations
+
+import math
+import random
+import re
+from collections import Counter, defaultdict
+from typing import Any, cast
+
+from crucible.runner import atomic_write_json
+
+from ._io import atomic_write_text
+from .load import AnalysisError, Dataset
+
+BOOTSTRAP_RESAMPLES = 10_000
+BOOTSTRAP_SEED = 7_421
+EXPECT_RE = re.compile(r"^(?P<ratio>ratio)?(?P<op>>=|<=|>|<)(?P<num>[0-9]+(?:\.[0-9]+)?)?$")
+ERRORS = ("timeout", "parse_error", "api_error", "context_overflow", "tool_loop_limit")
+
+
+def bootstrap_ci(
+    values: list[float],
+    *,
+    task_ids: list[str] | None = None,
+    seed: int = BOOTSTRAP_SEED,
+) -> list[float]:
+    """Return a deterministic percentile bootstrap CI clustered by task."""
+    if not values:
+        return [None, None]  # type: ignore[list-item]
+    if len(values) == 1:
+        value = float(values[0])
+        return [value, value]
+    rng = random.Random(seed)
+    if task_ids is not None and len(task_ids) != len(values):
+        raise ValueError("task_ids must have the same length as values")
+    strata: list[list[float]] = []
+    if task_ids is None:
+        strata = [[value] for value in values]
+    else:
+        grouped: dict[str, list[float]] = defaultdict(list)
+        for task_id, value in zip(task_ids, values, strict=True):
+            grouped[str(task_id)].append(value)
+        strata = [grouped[key] for key in sorted(grouped)]
+    n = len(strata)
+    estimates = []
+    for _ in range(BOOTSTRAP_RESAMPLES):
+        sampled = [strata[rng.randrange(n)] for _ in range(n)]
+        estimates.append(sum(sum(group) / len(group) for group in sampled) / n)
+    estimates.sort()
+    return [estimates[int(0.025 * len(estimates))], estimates[int(0.975 * len(estimates)) - 1]]
+
+
+def parse_expect(value: str) -> tuple[bool, str, float]:
+    """Parse coordinator-approved bare, numeric, and ratio expectation syntax."""
+    match = EXPECT_RE.fullmatch(value)
+    if match is None or (match.group("ratio") and match.group("num") is None):
+        raise ValueError("expect must be one of >=, <=, >, <, <op><number>, or ratio<op><number>")
+    return bool(match.group("ratio")), match.group("op"), float(match.group("num") or 0.0)
+
+
+def _passes(value: float, op: str, threshold: float) -> bool:
+    return {
+        ">=": value >= threshold,
+        "<=": value <= threshold,
+        ">": value > threshold,
+        "<": value < threshold,
+    }[op]
+
+
+def _group_stats(rows: list[dict[str, Any]]) -> dict[str, Any]:
+    scores = [float(row["score"]) for row in rows]
+    valid_speed = [
+        float(row["tok_per_s"])
+        for row in rows
+        if row.get("error") is None and float(row.get("tok_per_s", 0)) > 0
+    ]
+    valid_ttft = [
+        float(row["ttft_s"])
+        for row in rows
+        if row.get("error") is None and float(row.get("ttft_s", 0)) > 0
+    ]
+    errors = Counter(str(row["error"]) for row in rows if row.get("error"))
+    return {
+        "n": len(rows),
+        "mean": sum(scores) / len(scores) if scores else None,
+        "score": 100.0 * sum(scores) / len(scores) if scores else None,
+        "ci": [
+            100.0 * x for x in bootstrap_ci(scores, task_ids=[str(row["task_id"]) for row in rows])
+        ]
+        if scores
+        else [None, None],
+        "pass_rate": sum(float(row["score"]) == 1.0 for row in rows) / len(rows) if rows else None,
+        "seed_sets": sorted({str(row["seed_set"]) for row in rows}),
+        "tasks": len({str(row["task_id"]) for row in rows}),
+        "errors": dict(sorted(errors.items())),
+        "gen_tok_per_s": sum(valid_speed) / len(valid_speed) if valid_speed else None,
+        "ttft_s": sum(valid_ttft) / len(valid_ttft) if valid_ttft else None,
+    }
+
+
+def _paired(
+    a: list[dict[str, Any]], b: list[dict[str, Any]]
+) -> tuple[list[float], dict[str, int], list[str]]:
+    by_key: dict[tuple[Any, ...], dict[str, dict[str, Any]]] = defaultdict(dict)
+    for row, label in [(row, "a") for row in a] + [(row, "b") for row in b]:
+        key = (
+            row["suite"],
+            row["task_id"],
+            row["thinking"],
+            row["seed_set"],
+            row.get("pairing_seed"),
+        )
+        if label in by_key[key]:
+            raise AnalysisError(f"duplicate pairing key: {key!r}")
+        by_key[key][label] = row
+    diffs: list[float] = []
+    task_ids: list[str] = []
+    discordant = {"a_pass_b_fail": 0, "a_fail_b_pass": 0}
+    for pair in by_key.values():
+        if set(pair) != {"a", "b"}:
+            continue
+        diffs.append(float(pair["a"]["score"]) - float(pair["b"]["score"]))
+        task_ids.append(str(pair["a"]["task_id"]))
+        a_pass = float(pair["a"]["score"]) == 1.0
+        b_pass = float(pair["b"]["score"]) == 1.0
+        if a_pass and not b_pass:
+            discordant["a_pass_b_fail"] += 1
+        if b_pass and not a_pass:
+            discordant["a_fail_b_pass"] += 1
+    return diffs, discordant, task_ids
+
+
+def _mcnemar_p(discordant: dict[str, int]) -> float:
+    """Exact two-sided McNemar p-value for the discordant pairs."""
+    b = discordant["a_pass_b_fail"]
+    c = discordant["a_fail_b_pass"]
+    n = b + c
+    if n == 0:
+        return 1.0
+    smaller = min(b, c)
+    probability = sum(math.comb(n, k) for k in range(smaller + 1)) / (2**n)
+    return float(min(1.0, 2.0 * probability))
+
+
+def _surprises(records: list[dict[str, Any]]) -> str:
+    eligible = [row for row in records if row.get("output_ref") and row.get("error")]
+    eligible += [row for row in records if row.get("output_ref") and not row.get("error")]
+    eligible = sorted(
+        eligible,
+        key=lambda row: (
+            0 if row.get("error") else 1,
+            float(row.get("score", 0)),
+            str(row.get("model_label", "")),
+            str(row.get("task_id", "")),
+        ),
+    )[:10]
+    if len(eligible) < 5:
+        return "Insufficient data for deterministic surprise selection."
+    return "\n".join(
+        f"- {row['model_label']} / {row['task_id']}: score={row['score']}; "
+        f"error={row.get('error') or 'none'}; output={row['output_ref']}"
+        for row in eligible
+    )
+
+
+def _holm(p_values: list[float]) -> list[float]:
+    order = sorted(range(len(p_values)), key=lambda index: (p_values[index], index))
+    adjusted = [0.0] * len(p_values)
+    previous = 0.0
+    for rank, index in enumerate(order):
+        value = min(1.0, (len(p_values) - rank) * p_values[index])
+        previous = max(previous, value)
+        adjusted[index] = previous
+    return adjusted
+
+
+def _score_weights(dataset: Dataset) -> dict[str, float]:
+    suites = [suite for suite in dataset.study.suites if suite != "s6_efficiency"]
+    if dataset.study.score_weights == "default":
+        return {suite: 1.0 for suite in suites}
+    return {
+        str(key): float(value)
+        for key, value in dataset.study.score_weights.items()
+        if str(key) != "s6_efficiency"
+    }
+
+
+def _weighted_score(rows: list[dict[str, Any]], dataset: Dataset) -> float | None:
+    weights = _score_weights(dataset)
+    values: list[tuple[float, float]] = []
+    for suite in weights:
+        suite_rows = [row for row in rows if row.get("suite") == suite]
+        if suite_rows and weights[suite] > 0:
+            values.append(
+                (
+                    100.0 * sum(float(row["score"]) for row in suite_rows) / len(suite_rows),
+                    weights[suite],
+                )
+            )
+    if not values:
+        return None
+    return sum(value * weight for value, weight in values) / sum(weight for _, weight in values)
+
+
+def _weighted_score_totals(totals: dict[str, tuple[float, int]], dataset: Dataset) -> float | None:
+    weights = _score_weights(dataset)
+    values = [
+        (100.0 * total / count, weights[suite])
+        for suite, (total, count) in totals.items()
+        if suite in weights and count and weights[suite] > 0
+    ]
+    return (
+        sum(value * weight for value, weight in values) / sum(weight for _, weight in values)
+        if values
+        else None
+    )
+
+
+def _cluster_score_differences(
+    left: list[dict[str, Any]], right: list[dict[str, Any]], dataset: Dataset
+) -> tuple[float | None, list[float], list[str]]:
+    def keys(row: dict[str, Any]) -> tuple[Any, ...]:
+        return (
+            row["suite"],
+            row["task_id"],
+            row["thinking"],
+            row["seed_set"],
+            row.get("pairing_seed"),
+        )
+
+    lm = {keys(row): row for row in left}
+    rm = {keys(row): row for row in right}
+    common = sorted(set(lm) & set(rm), key=str)
+    pairs = [(lm[key], rm[key]) for key in common]
+    observed_left = _weighted_score([pair[0] for pair in pairs], dataset)
+    observed_right = _weighted_score([pair[1] for pair in pairs], dataset)
+    observed = (
+        observed_left - observed_right
+        if observed_left is not None and observed_right is not None
+        else None
+    )
+    by_suite_task: dict[str, dict[str, list[tuple[dict[str, Any], dict[str, Any]]]]] = defaultdict(
+        lambda: defaultdict(list)
+    )
+    for pair in pairs:
+        by_suite_task[str(pair[0]["suite"])][str(pair[0]["task_id"])].append(pair)
+    if not by_suite_task:
+        return observed, [], []
+    task_summaries: dict[str, list[tuple[float, int, float, int]]] = {}
+    for suite, tasks in by_suite_task.items():
+        task_summaries[suite] = [
+            (
+                sum(float(pair[0]["score"]) for pair in task_pairs),
+                len(task_pairs),
+                sum(float(pair[1]["score"]) for pair in task_pairs),
+                len(task_pairs),
+            )
+            for task_pairs in tasks.values()
+        ]
+    rng = random.Random(BOOTSTRAP_SEED)
+    estimates: list[float] = []
+    for _ in range(BOOTSTRAP_RESAMPLES):
+        sampled_totals: dict[str, tuple[float, int, float, int]] = {}
+        for suite, task_values in task_summaries.items():
+            sampled = [task_values[rng.randrange(len(task_values))] for _ in task_values]
+            sampled_totals[suite] = (
+                sum(item[0] for item in sampled),
+                sum(item[1] for item in sampled),
+                sum(item[2] for item in sampled),
+                sum(item[3] for item in sampled),
+            )
+        a_score = _weighted_score_totals(
+            {suite: (values[0], values[1]) for suite, values in sampled_totals.items()}, dataset
+        )
+        b_score = _weighted_score_totals(
+            {suite: (values[2], values[3]) for suite, values in sampled_totals.items()}, dataset
+        )
+        if a_score is not None and b_score is not None:
+            estimates.append(a_score - b_score)
+    estimates.sort()
+    ci = (
+        [estimates[int(0.025 * len(estimates))], estimates[int(0.975 * len(estimates)) - 1]]
+        if estimates
+        else [None, None]
+    )
+    return observed, cast(list[float], ci), [str(pair[0]["task_id"]) for pair in pairs]
+
+
+def _efficiency(rows: list[dict[str, Any]]) -> dict[str, Any]:
+    speed = [row for row in rows if row.get("error") is None and float(row.get("tok_per_s", 0)) > 0]
+    ttft = [row for row in rows if row.get("error") is None and float(row.get("ttft_s", 0)) > 0]
+    vram = [
+        row.get("server_stats", {}).get("peak_vram_gb")
+        for row in rows
+        if isinstance(row.get("server_stats"), dict)
+    ]
+    offload = [
+        row.get("server_stats", {}).get("offload_layers")
+        for row in rows
+        if isinstance(row.get("server_stats"), dict)
+    ]
+    graded = [
+        row for row in rows if row.get("suite") != "s6_efficiency" and row.get("error") is None
+    ]
+    correct = [row for row in graded if float(row["score"]) == 1.0]
+    token_total = sum(
+        int(row.get("completion_tokens", 0)) + int(row.get("reasoning_tokens", 0)) for row in graded
+    )
+    return {
+        "gen_tok_per_s": sum(float(row["tok_per_s"]) for row in speed) / len(speed)
+        if speed
+        else None,
+        "ttft_s": sum(float(row["ttft_s"]) for row in ttft) / len(ttft) if ttft else None,
+        "peak_vram_gb": sum(float(x) for x in vram if isinstance(x, (int, float)))
+        / len([x for x in vram if isinstance(x, (int, float))])
+        if any(isinstance(x, (int, float)) for x in vram)
+        else None,
+        "offload_layers": sum(float(x) for x in offload if isinstance(x, (int, float)))
+        / len([x for x in offload if isinstance(x, (int, float))])
+        if any(isinstance(x, (int, float)) for x in offload)
+        else None,
+        "tokens_per_correct": token_total / len(correct) if correct else None,
+        "excluded_speed_records": len(rows) - len(speed),
+    }
+
+
+def _fairness(dataset: Dataset, label_a: str, label_b: str) -> dict[str, Any]:
+    """Check the configured environment identity before speed comparisons."""
+    rows_a = [row for row in dataset.records if row["model_label"] == label_a]
+    rows_b = [row for row in dataset.records if row["model_label"] == label_b]
+    if not dataset.study.fairness.same_engine_required:
+        return {"comparable": True, "reason": "same_engine_required is disabled"}
+    fields = ("engine", "engine_version", "backend_version")
+    identities = [
+        {field: row.get("env", {}).get(field) for field in fields} for row in rows_a + rows_b
+    ]
+    if not identities or any(
+        any(value is None for value in identity.values()) for identity in identities
+    ):
+        return {
+            "comparable": False,
+            "reason": "missing engine, engine_version, or backend_version identity",
+        }
+    if len({tuple(identity.values()) for identity in identities}) != 1:
+        return {"comparable": False, "reason": "engine, engine_version, or backend_version differs"}
+    return {"comparable": True, "reason": "environment identity matches"}
+
+
+def _hypotheses(dataset: Dataset) -> list[dict[str, Any]]:
+    output: list[dict[str, Any]] = []
+    for hypothesis in dataset.study.hypotheses:
+        if hypothesis.check is None:
+            output.append(
+                {
+                    "id": hypothesis.id,
+                    "text": hypothesis.text,
+                    "verdict": "text_only",
+                    "reason": "manual hypothesis",
+                }
+            )
+            continue
+        check = hypothesis.check
+        try:
+            ratio, op, threshold = parse_expect(check.expect)
+        except ValueError as exc:
+            raise ValueError(f"hypothesis {hypothesis.id}: {exc}") from exc
+        a, b = check.compare
+        fairness = (
+            _fairness(dataset, a, b) if check.metric == "gen_tok_per_s" else {"comparable": True}
+        )
+        mode_rows: list[dict[str, Any]] = []
+        common_modes = [
+            mode
+            for mode in (True, False)
+            if any(
+                row["model_label"] == a and bool(row["thinking"]) == mode for row in dataset.records
+            )
+            and any(
+                row["model_label"] == b and bool(row["thinking"]) == mode for row in dataset.records
+            )
+        ]
+        pooled_left = [
+            row
+            for row in dataset.records
+            if row["model_label"] == a and bool(row["thinking"]) in common_modes
+        ]
+        pooled_right = [
+            row
+            for row in dataset.records
+            if row["model_label"] == b and bool(row["thinking"]) in common_modes
+        ]
+
+        metric = check.metric
+
+        def paired_values(
+            left_rows: list[dict[str, Any]],
+            right_rows: list[dict[str, Any]],
+            *,
+            ratio_check: bool = ratio,
+            metric_check: str = metric,
+        ) -> tuple[list[float], list[str]]:
+            def keyed(rows: list[dict[str, Any]]) -> dict[tuple[Any, ...], dict[str, Any]]:
+                return {
+                    (
+                        row["suite"],
+                        row["task_id"],
+                        row["thinking"],
+                        row["seed_set"],
+                        row.get("pairing_seed"),
+                    ): row
+                    for row in rows
+                }
+
+            left_by_key = keyed(left_rows)
+            right_by_key = keyed(right_rows)
+            samples: list[float] = []
+            task_ids: list[str] = []
+            for key in sorted(set(left_by_key) & set(right_by_key), key=str):
+                left_row, right_row = left_by_key[key], right_by_key[key]
+                if metric_check == "gen_tok_per_s" and (
+                    left_row.get("error") is not None
+                    or right_row.get("error") is not None
+                    or float(left_row.get("tok_per_s", 0)) <= 0
+                    or float(right_row.get("tok_per_s", 0)) <= 0
+                ):
+                    continue
+                left_value = (
+                    float(left_row.get("tok_per_s", 0))
+                    if metric_check == "gen_tok_per_s"
+                    else 100.0 * float(left_row["score"])
+                )
+                right_value = (
+                    float(right_row.get("tok_per_s", 0))
+                    if metric_check == "gen_tok_per_s"
+                    else 100.0 * float(right_row["score"])
+                )
+                if ratio_check and right_value <= 0:
+                    continue
+                samples.append(
+                    left_value / right_value if ratio_check else left_value - right_value
+                )
+                task_ids.append(str(key[1]))
+            return samples, task_ids
+
+        def pair_map(rows: list[dict[str, Any]]) -> dict[tuple[Any, ...], dict[str, Any]]:
+            mapped: dict[tuple[Any, ...], dict[str, Any]] = {}
+            for row in rows:
+                key = (
+                    row["suite"],
+                    row["task_id"],
+                    row["thinking"],
+                    row["seed_set"],
+                    row.get("pairing_seed"),
+                )
+                if key in mapped:
+                    raise AnalysisError(f"duplicate pairing key: {key!r}")
+                mapped[key] = row
+            return mapped
+
+        left_pairs = pair_map(pooled_left)
+        right_pairs = pair_map(pooled_right)
+        common_keys = sorted(set(left_pairs) & set(right_pairs), key=str)
+        valid_pairs: list[tuple[dict[str, Any], dict[str, Any]]] = []
+        excluded_pairs = 0
+        for key in common_keys:
+            lrow, rrow = left_pairs[key], right_pairs[key]
+            if metric == "gen_tok_per_s" and (
+                lrow.get("error") is not None
+                or rrow.get("error") is not None
+                or float(lrow.get("tok_per_s", 0)) <= 0
+                or float(rrow.get("tok_per_s", 0)) <= 0
+            ):
+                excluded_pairs += 1
+                continue
+            valid_pairs.append((lrow, rrow))
+
+        def value(row: dict[str, Any], metric_check: str = metric) -> float:
+            return (
+                float(row.get("tok_per_s", 0))
+                if metric_check == "gen_tok_per_s"
+                else 100.0 * float(row["score"])
+            )
+
+        values: list[float | None] = (
+            [
+                sum(value(pair[0]) for pair in valid_pairs) / len(valid_pairs),
+                sum(value(pair[1]) for pair in valid_pairs) / len(valid_pairs),
+            ]
+            if valid_pairs and not ratio
+            else [
+                sum(value(pair[0]) for pair in valid_pairs) / len(valid_pairs),
+                sum(value(pair[1]) for pair in valid_pairs) / len(valid_pairs),
+            ]
+            if valid_pairs and ratio and sum(value(pair[1]) for pair in valid_pairs) > 0
+            else [None, None]
+        )
+
+        for mode in common_modes:
+            left = [
+                row
+                for row in dataset.records
+                if row["model_label"] == a and bool(row["thinking"]) == mode
+            ]
+            right = [
+                row
+                for row in dataset.records
+                if row["model_label"] == b and bool(row["thinking"]) == mode
+            ]
+            diffs, task_ids = paired_values(left, right)
+            mode_ci = bootstrap_ci(diffs, task_ids=task_ids)
+            mode_rows.append(
+                {
+                    "label": "on" if mode else "off",
+                    "n": len(diffs),
+                    "diff": sum(diffs) / len(diffs) if diffs else None,
+                    "ci": mode_ci,
+                }
+            )
+        diffs, task_ids = paired_values(pooled_left, pooled_right)
+        observed_diffs = diffs
+        ci: list[float | None]
+        if metric == "crucible_score":
+            score_left = [p[0] for p in valid_pairs] if valid_pairs else pooled_left
+            score_right = [p[1] for p in valid_pairs] if valid_pairs else pooled_right
+            observed, cluster_ci, task_ids = _cluster_score_differences(
+                score_left, score_right, dataset
+            )
+            ci = cast(list[float | None], cluster_ci)
+            values = [
+                _weighted_score(score_left, dataset),
+                _weighted_score(score_right, dataset),
+            ]
+        elif ratio and valid_pairs:
+            rng = random.Random(BOOTSTRAP_SEED)
+            clusters: dict[tuple[str, str], list[tuple[dict[str, Any], dict[str, Any]]]] = (
+                defaultdict(list)
+            )
+            for pair in valid_pairs:
+                clusters[(str(pair[0]["suite"]), str(pair[0]["task_id"]))].append(pair)
+            cluster_keys = sorted(clusters)
+            n_clusters = len(cluster_keys)
+            estimates = []
+            for _ in range(BOOTSTRAP_RESAMPLES):
+                sampled = [
+                    pair
+                    for _ in range(n_clusters)
+                    for pair in clusters[cluster_keys[rng.randrange(n_clusters)]]
+                ]
+                denom = sum(value(p[1]) for p in sampled)
+                if denom > 0:
+                    estimates.append(sum(value(p[0]) for p in sampled) / denom)
+            estimates.sort()
+            ci = cast(
+                list[float | None],
+                [
+                    estimates[int(0.025 * len(estimates))],
+                    estimates[int(0.975 * len(estimates)) - 1],
+                ]
+                if estimates
+                else [None, None],
+            )
+            observed = (
+                sum(value(p[0]) for p in valid_pairs) / sum(value(p[1]) for p in valid_pairs)
+                if sum(value(p[1]) for p in valid_pairs)
+                else None
+            )
+        else:
+            ci = cast(list[float | None], bootstrap_ci(diffs, task_ids=task_ids))
+            observed = (
+                values[0] - values[1] if values[0] is not None and values[1] is not None else None
+            )
+        if (
+            values[0] is None
+            or values[1] is None
+            or (ratio and values[1] <= 0)
+            or not fairness.get("comparable", True)
+        ):
+            verdict = "inconclusive"
+            reason = (
+                fairness.get("reason", "insufficient data or non-positive ratio denominator")
+                if not fairness.get("comparable", True)
+                else (
+                    "insufficient data or non-positive ratio denominator"
+                    if ratio
+                    else "insufficient data"
+                )
+            )
+            observed = None
+        else:
+            crosses = ci[0] is None or ci[1] is None or ci[0] <= threshold <= ci[1]
+            ci_side = (
+                _passes(ci[0], op, threshold)
+                if ci[0] is not None and ci[1] is not None and not crosses
+                else None
+            )
+            verdict = "inconclusive" if crosses else ("supported" if ci_side else "rejected")
+            reason = "confidence interval crosses threshold" if crosses else "threshold comparison"
+        output.append(
+            {
+                "id": hypothesis.id,
+                "text": hypothesis.text,
+                "metric": check.metric,
+                "compare": [a, b],
+                "expect": check.expect,
+                "observed": observed,
+                "threshold": threshold,
+                "ci": ci,
+                "values": {"a": values[0], "b": values[1]},
+                "evidence": [{"label": "pooled", "n": len(observed_diffs), "ci": ci}] + mode_rows,
+                "verdict": verdict,
+                "reason": reason,
+                "excluded_pairs": excluded_pairs,
+            }
+        )
+    return output
+
+
+def analyze_dataset(dataset: Dataset, *, inputs_fingerprint: str | None = None) -> dict[str, Any]:
+    """Compute and persist the complete deterministic summary and Markdown artifacts."""
+    records = list(dataset.records)
+    groups: dict[tuple[str, bool, str], list[dict[str, Any]]] = defaultdict(list)
+    for row in records:
+        groups[(str(row["model_label"]), bool(row["thinking"]), str(row["suite"]))].append(row)
+    suite_stats = {
+        "|".join([label, str(mode), suite]): _group_stats(rows)
+        for (label, mode, suite), rows in sorted(groups.items())
+    }
+    model_rows: list[dict[str, Any]] = []
+    models: dict[str, Any] = {}
+    quality_suites = [suite for suite in dataset.study.suites if suite != "s6_efficiency"]
+    for label, metadata in sorted(dataset.models.items()):
+        rows = [
+            row for row in records if row["model_label"] == label and row["suite"] in quality_suites
+        ]
+        aggregate = _group_stats(rows)
+        suite_values = {
+            suite: _group_stats(
+                [row for row in records if row["model_label"] == label and row["suite"] == suite]
+            )["score"]
+            for suite in quality_suites
+        }
+        if dataset.study.score_weights == "default":
+            weights = {suite: 1.0 for suite in quality_suites}
+        else:
+            weights = {str(key): float(value) for key, value in dataset.study.score_weights.items()}
+        available = [
+            (float(cast(float, suite_values[suite])), weights.get(suite, 0.0))
+            for suite in quality_suites
+            if suite_values.get(suite) is not None and weights.get(suite, 0.0) > 0
+        ]
+        score = (
+            sum(value * weight for value, weight in available)
+            / sum(weight for _, weight in available)
+            if available
+            else None
+        )
+        metrics = {
+            "crucible_score": score,
+            "gen_tok_per_s": _efficiency([row for row in records if row["model_label"] == label])[
+                "gen_tok_per_s"
+            ],
+        }
+        info = {
+            "model_id": metadata["id"],
+            "display_name": metadata["display_name"],
+            "tags": metadata["tags"],
+            "n_tasks": aggregate["n"],
+            "crucible_score": score,
+            "pass_rate": aggregate["pass_rate"],
+            "mean_tok_per_s": metrics["gen_tok_per_s"],
+            "metrics": metrics,
+        }
+        models[label] = info
+        model_rows.append(
+            {
+                "label": label,
+                "score": score,
+                "ci": aggregate["ci"],
+                "n": aggregate["n"],
+                "pass_rate": aggregate["pass_rate"],
+                "errors": aggregate["errors"],
+                "error_total": sum(aggregate["errors"].values()),
+                "tags": metadata["tags"],
+                "efficiency": _efficiency([row for row in records if row["model_label"] == label]),
+            }
+        )
+    comparisons: list[dict[str, Any]] = []
+    raw_ps: list[float] = []
+    for comparison in dataset.study.comparisons:
+        comparison_records: list[dict[str, Any]] = []
+        for suite in dataset.study.suites:
+            left_rows = [
+                row
+                for row in records
+                if row["model_label"] == comparison.a and row["suite"] == suite
+            ]
+            right_rows = [
+                row
+                for row in records
+                if row["model_label"] == comparison.b and row["suite"] == suite
+            ]
+            diffs, discordant, task_ids = _paired(left_rows, right_rows)
+            ci = bootstrap_ci(diffs, task_ids=task_ids)
+            p = _mcnemar_p(discordant)
+            item = {
+                "id": comparison.id,
+                "a": comparison.a,
+                "b": comparison.b,
+                "question": comparison.question,
+                "suite": suite,
+                "diff": sum(diffs) / len(diffs) if diffs else None,
+                "ci": ci,
+                "p": p,
+                "mcnemar_p": p,
+                "discordant": discordant,
+                "n": len(diffs),
+                "verdict": "no_significant_difference",
+                "fairness": _fairness(dataset, comparison.a, comparison.b),
+            }
+            comparison_records.append(item)
+        comparisons.extend(comparison_records)
+        eligible = [item for item in comparison_records if item["n"] > 0]
+        raw_ps.extend(item["p"] for item in eligible)
+    eligible_comparisons = [item for item in comparisons if item["n"] > 0]
+    for comp_record, p_holm in zip(eligible_comparisons, _holm(raw_ps), strict=True):
+        comp_record["p_holm"] = p_holm
+        if comp_record["n"] < 2:
+            comp_record["verdict"] = "insufficient_data"
+        elif (
+            comp_record["ci"][0] is not None
+            and comp_record["ci"][1] is not None
+            and not (comp_record["ci"][0] <= 0 <= comp_record["ci"][1])
+            and p_holm < 0.05
+        ):
+            comp_record["verdict"] = "a_higher" if comp_record["diff"] > 0 else "b_higher"
+        else:
+            comp_record["verdict"] = "no_significant_difference"
+    for comp_record in comparisons:
+        comp_record.setdefault("p_holm", None)
+        if comp_record["n"] == 0:
+            comp_record["verdict"] = "insufficient_data"
+    errors = dict(sorted(Counter(str(row["error"]) for row in records if row.get("error")).items()))
+    thinking_effect: dict[str, Any] = {}
+    for label in sorted(dataset.models):
+        on = [row for row in records if row["model_label"] == label and row["thinking"]]
+        off = [row for row in records if row["model_label"] == label and not row["thinking"]]
+        on_by_key = {
+            (row["suite"], row["task_id"], row["seed_set"], row.get("pairing_seed")): row
+            for row in on
+        }
+        off_by_key = {
+            (row["suite"], row["task_id"], row["seed_set"], row.get("pairing_seed")): row
+            for row in off
+        }
+        keys = sorted(set(on_by_key) & set(off_by_key))
+        deltas = [float(on_by_key[key]["score"]) - float(off_by_key[key]["score"]) for key in keys]
+        latency_deltas = [
+            float(on_by_key[key].get("latency_s", 0)) - float(off_by_key[key].get("latency_s", 0))
+            for key in keys
+        ]
+        format_deltas = [
+            float(on_by_key[key].get("error") == "parse_error")
+            - float(off_by_key[key].get("error") == "parse_error")
+            for key in keys
+        ]
+        thinking_effect[label] = {
+            "score_delta": sum(deltas) / len(deltas) if deltas else None,
+            "latency_delta": sum(latency_deltas) / len(latency_deltas) if latency_deltas else None,
+            "format_failure_delta": sum(format_deltas) / len(format_deltas)
+            if format_deltas
+            else None,
+            "n": len(deltas),
+            "latency_n": len(latency_deltas),
+            "format_failure_n": len(format_deltas),
+        }
+    efficiency = {
+        label: _efficiency([row for row in records if row["model_label"] == label])
+        for label in sorted(dataset.models)
+    }
+    environments = [row.get("env", {}) for row in records if isinstance(row.get("env"), dict)]
+    tag_scores: dict[str, list[float]] = defaultdict(list)
+    for row in model_rows:
+        tags = dataset.models.get(str(row["label"]), {}).get("tags", {})
+        for key, value in tags.items():
+            if row.get("score") is not None:
+                tag_scores[f"{key}={value}"].append(float(row["score"]))
+    tradeoff_points: list[dict[str, Any]] = []
+    mode_groups: dict[tuple[str, bool], list[dict[str, Any]]] = defaultdict(list)
+    for (label, mode, suite), mode_rows in groups.items():
+        if suite != "s6_efficiency":
+            mode_groups[(label, mode)].extend(mode_rows)
+    for (label, mode), mode_rows in sorted(mode_groups.items()):
+        telemetry = _efficiency(mode_rows)
+        if telemetry.get("peak_vram_gb") is not None:
+            tradeoff_points.append(
+                {
+                    "label": f"{label} / {'on' if mode else 'off'}",
+                    "thinking": mode,
+                    "score": _weighted_score(mode_rows, dataset),
+                    "efficiency": telemetry,
+                }
+            )
+    warnings = list(dataset.warnings)
+    long_context: dict[tuple[str, int], list[dict[str, Any]]] = defaultdict(list)
+    for row in records:
+        if row.get("suite") != "s3_longctx":
+            continue
+        raw_length = row.get("meta", {}).get("context_length")
+        if raw_length is None:
+            raw_length = row.get("meta", {}).get("length")
+        if raw_length is not None:
+            try:
+                length = int(raw_length)
+            except (TypeError, ValueError):
+                warnings.append(
+                    {
+                        "code": "invalid_context_length",
+                        "message": "Skipped non-integer context length",
+                        "source": str(row["task_id"]),
+                    }
+                )
+                continue
+            long_context[(str(row["model_label"]), length)].append(row)
+    long_context_points = [
+        {
+            "model": model,
+            "length": length,
+            "accuracy": sum(float(row["score"]) for row in rows) / len(rows),
+            "n": len(rows),
+        }
+        for (model, length), rows in sorted(long_context.items())
+    ]
+    format_failures = []
+    for row in model_rows:
+        model_records = [item for item in records if item["model_label"] == row["label"]]
+        n = len(model_records)
+        parse_errors = sum(item.get("error") == "parse_error" for item in model_records)
+        s5_records = [item for item in model_records if item.get("suite") == "s5_ifeval"]
+        s5_failures = sum(item.get("error") is not None for item in s5_records)
+        format_failures.append(
+            {
+                "model": row["label"],
+                "parse_error_rate": parse_errors / n if n else None,
+                "s5_format_failure_rate": s5_failures / len(s5_records) if s5_records else None,
+                "n": n,
+            }
+        )
+    reliability: list[dict[str, Any]] = []
+    confidence_rows = []
+    for row in records:
+        meta = row.get("meta", {})
+        confidence = next(
+            (
+                meta.get(key)
+                for key in ("confidence", "predicted_probability", "probability")
+                if meta.get(key) is not None
+            ),
+            None,
+        )
+        if confidence is not None:
+            confidence_rows.append((float(confidence), float(row["score"])))
+    for bucket in range(10):
+        bucket_rows = [
+            (confidence, score)
+            for confidence, score in confidence_rows
+            if bucket / 10 <= confidence < (bucket + 1) / 10 or (bucket == 9 and confidence == 1.0)
+        ]
+        if bucket_rows:
+            reliability.append(
+                {
+                    "bin": bucket,
+                    "confidence": sum(item[0] for item in bucket_rows) / len(bucket_rows),
+                    "accuracy": sum(item[1] for item in bucket_rows) / len(bucket_rows),
+                    "n": len(bucket_rows),
+                }
+            )
+    summary: dict[str, Any] = {
+        "study": dataset.study_name,
+        "title": dataset.study.title,
+        "run_id": dataset.run_id,
+        "stub": False,
+        "total_results": len(records),
+        "models": models,
+        "leaderboard": model_rows,
+        "modes": sorted({bool(row["thinking"]) for row in records}),
+        "suite_stats": suite_stats,
+        "comparisons": comparisons,
+        "hypotheses": [],
+        "thinking_effect": thinking_effect,
+        "errors": errors,
+        "efficiency": efficiency,
+        "seed_sets": sorted({str(row["seed_set"]) for row in records}),
+        "hardware": sorted({str(env["hardware"]) for env in environments if env.get("hardware")}),
+        "backend": sorted(
+            {str(env["backend_version"]) for env in environments if env.get("backend_version")}
+        ),
+        "engine_version": sorted(
+            {str(env["engine_version"]) for env in environments if env.get("engine_version")}
+        ),
+        "tag_groups": {
+            key: sum(values) / len(values) for key, values in sorted(tag_scores.items())
+        },
+        "tradeoff_points": tradeoff_points,
+        "charts": [],
+        "source_files": list(dataset.source_files),
+        "warnings": warnings,
+        "surprises": _surprises(records),
+        "long_context": long_context_points,
+        "format_failures": format_failures,
+        "reliability": reliability,
+    }
+    if inputs_fingerprint is not None:
+        summary["inputs_fingerprint"] = inputs_fingerprint
+    summary["hypotheses"] = _hypotheses(dataset)
+    directory = dataset.analysis_dir
+    directory.mkdir(parents=True, exist_ok=True)
+    atomic_write_text(directory / "leaderboard.md", _leaderboard_markdown(summary))
+    atomic_write_text(directory / "hypotheses.md", _hypotheses_markdown(summary))
+    atomic_write_text(
+        directory / "surprises.md",
+        "# Surprises\n\n" + summary["surprises"] + "\n",
+    )
+    from .charts import render_all
+
+    summary["charts"] = render_all(
+        study=dataset.study_name, results_dir=dataset.analysis_dir.parent.parent, summary=summary
+    )
+    atomic_write_json(directory / "summary.json", summary)
+    return summary
+
+
+def _leaderboard_markdown(summary: dict[str, Any]) -> str:
+    lines = [
+        "# Leaderboard",
+        "",
+        "| Label | Score | 95% CI | Tasks | Pass rate | Errors | tok/s |",
+        "|---|---:|---|---:|---:|---:|---:|",
+    ]
+    for row in summary["leaderboard"]:
+        efficiency = row["efficiency"]["gen_tok_per_s"]
+        lines.append(
+            f"| {row['label']} | {row['score']} | {row['ci'][0]}–{row['ci'][1]} | "
+            f"{row['n']} | {row['pass_rate']} | {sum(row.get('errors', {}).values())} | "
+            f"{efficiency} |"
+        )
+    return "\n".join(lines) + "\n"
+
+
+def _hypotheses_markdown(summary: dict[str, Any]) -> str:
+    return "# Hypotheses\n\n" + "\n".join(
+        f"## {row['id']}: {row['text']}\n\n**Verdict:** {row['verdict']}\n\n"
+        f"{row.get('reason', '')}\n"
+        for row in summary["hypotheses"]
+    )
+
+
+__all__ = ["analyze_dataset", "bootstrap_ci", "parse_expect"]

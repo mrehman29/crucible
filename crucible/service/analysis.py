@@ -1,16 +1,36 @@
-"""Analysis service hooks with deterministic WP1 summary stub fallback."""
+"""Analysis service integration and deterministic chart delivery."""
 
 from __future__ import annotations
 
+import fcntl
 import io
+import json
 import zipfile
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import Any
 
-from crucible.config import load_study_spec
-from crucible.registry import get_chart, list_charts
+from crucible.registry import get_chart
+from crucible.security import PathContainmentError, resolve_contained_path
 from crucible.service import ServiceContext, ServiceError
-from crucible.service.results import query_results
-from crucible.service.studies import _resolve_study_dir
+
+
+@contextmanager
+def analysis_lock(ctx: ServiceContext, study: str, *, exclusive: bool) -> Iterator[None]:
+    try:
+        lock = resolve_contained_path(ctx.resolved_results_dir(), f"{study}/analysis/.lock")
+    except PathContainmentError as exc:
+        raise ServiceError("Invalid study path", status_code=403) from exc
+    if not exclusive and not lock.parent.is_dir():
+        yield
+        return
+    lock.parent.mkdir(parents=True, exist_ok=True)
+    with lock.open("a+") as handle:
+        fcntl.flock(handle.fileno(), fcntl.LOCK_EX if exclusive else fcntl.LOCK_SH)
+        try:
+            yield
+        finally:
+            fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
 
 
 def get_analysis(
@@ -18,139 +38,104 @@ def get_analysis(
     study: str,
     *,
     run_id: str | None = None,
+    force: bool = False,
 ) -> dict[str, Any]:
-    """Compute study analysis (delegates to WP4 `analysis` if installed, else WP1 stub)."""
+    """Run or load the generic WP4 analysis for a study."""
     try:
-        import analysis as wp4_analysis  # type: ignore[import-not-found]
+        from analysis import analyze_study
+        from analysis.load import AnalysisError
 
-        if hasattr(wp4_analysis, "analyze_study"):
+        from crucible.service.studies import _resolve_study_dir
+
+        study_dir = _resolve_study_dir(ctx.resolved_studies_dir(), study, field="study")
+        with analysis_lock(ctx, study_dir.name, exclusive=True):
             return dict(
-                wp4_analysis.analyze_study(
+                analyze_study(
                     study=study,
                     run_id=run_id,
                     results_dir=ctx.resolved_results_dir(),
                     studies_dir=ctx.resolved_studies_dir(),
                     models_dir=ctx.resolved_models_dir(),
+                    force=force,
                 )
             )
-    except ImportError:
-        pass
-
-    study_dir = _resolve_study_dir(ctx.resolved_studies_dir(), study, field="study")
-    if not (study_dir / "study.yaml").exists():
-        raise ServiceError(f"Study {study!r} not found", status_code=404)
-
-    spec = load_study_spec(
-        study_dir,
-        models_dir=ctx.resolved_models_dir(),
-        strict_suites=False,
-    )
-    rows: list[dict[str, Any]] = []
-    cursor = 0
-    while True:
-        res_data = query_results(ctx, study=study, run_id=run_id, cursor=cursor, limit=1000)
-        rows.extend(res_data["items"])
-        if res_data["next_cursor"] is None:
-            break
-        cursor = int(res_data["next_cursor"])
-
-    by_model: dict[str, list[dict[str, Any]]] = {}
-    errors: dict[str, int] = {}
-    for row in rows:
-        by_model.setdefault(str(row["model_label"]), []).append(row)
-        if row.get("error"):
-            err = str(row["error"])
-            errors[err] = errors.get(err, 0) + 1
-
-    models_summary: dict[str, Any] = {}
-    for label, model_rows in by_model.items():
-        scores = [float(r["score"]) for r in model_rows]
-        tok_rates = [float(r["tok_per_s"]) for r in model_rows if float(r["tok_per_s"]) > 0]
-        ttfts = [float(r["ttft_s"]) for r in model_rows if float(r["ttft_s"]) >= 0]
-        passed_cnt = sum(1 for r in model_rows if r["passed"])
-        models_summary[label] = {
-            "model_id": model_rows[0]["model_id"],
-            "n_tasks": len(model_rows),
-            "crucible_score": round(100.0 * sum(scores) / len(scores), 2) if scores else 0.0,
-            "pass_rate": round(100.0 * passed_cnt / len(model_rows), 2),
-            "mean_tok_per_s": round(sum(tok_rates) / len(tok_rates), 2) if tok_rates else 0.0,
-            "mean_ttft_s": round(sum(ttfts) / len(ttfts), 4) if ttfts else 0.0,
-        }
-
-    comparisons = [
-        {
-            "id": comp.id,
-            "a": comp.a,
-            "b": comp.b,
-            "question": comp.question,
-            "diff": round(
-                models_summary.get(comp.a, {}).get("crucible_score", 0.0)
-                - models_summary.get(comp.b, {}).get("crucible_score", 0.0),
-                2,
-            ),
-            "verdict": "stub_summary",
-        }
-        for comp in spec.comparisons
-    ]
-
-    hypotheses: list[dict[str, Any]] = [
-        {
-            "id": hyp.id,
-            "text": hyp.text,
-            "verdict": "inconclusive" if not rows else "text_only",
-            "evidence": {},
-        }
-        for hyp in spec.hypotheses
-    ]
-
-    return {
-        "study": study,
-        "run_id": run_id,
-        "stub": True,
-        "total_results": len(rows),
-        "models": models_summary,
-        "modes": sorted({bool(r["thinking"]) for r in rows}),
-        "comparisons": comparisons,
-        "hypotheses": hypotheses,
-        "thinking_effect": {},
-        "errors": errors,
-        "efficiency": {
-            lbl: {
-                "mean_tok_per_s": info["mean_tok_per_s"],
-                "mean_ttft_s": info["mean_ttft_s"],
-            }
-            for lbl, info in models_summary.items()
-        },
-        "charts": list_charts(),
-    }
+    except PathContainmentError as exc:
+        raise ServiceError("Invalid study path", status_code=403) from exc
+    except AnalysisError as exc:
+        status = 404 if "not found" in str(exc).lower() else 422
+        raise ServiceError(str(exc), status_code=status) from exc
+    except (OSError, ValueError, KeyError) as exc:
+        raise ServiceError(f"Analysis failed: {exc}", status_code=500) from exc
 
 
-def get_chart_bytes(
-    ctx: ServiceContext,
-    study: str,
-    chart_id: str,
-    ext: str,
-) -> tuple[bytes, str]:
-    """Render a registered chart or return 404 if not registered."""
+def get_chart_bytes(ctx: ServiceContext, study: str, chart_id: str, ext: str) -> tuple[bytes, str]:
+    """Render a registered chart with the full service context."""
     if ext not in {"png", "svg"}:
         raise ServiceError("Unsupported chart extension; use png or svg", status_code=400)
     try:
         renderer = get_chart(chart_id)
     except KeyError as exc:
         raise ServiceError(str(exc), status_code=404) from exc
-    data = renderer(study=study, ext=ext, results_dir=ctx.resolved_results_dir())
+    try:
+        data = renderer(
+            study=study,
+            ext=ext,
+            results_dir=ctx.resolved_results_dir(),
+            studies_dir=ctx.resolved_studies_dir(),
+            models_dir=ctx.resolved_models_dir(),
+        )
+    except FileNotFoundError as exc:
+        raise ServiceError(str(exc), status_code=404) from exc
+    except PathContainmentError as exc:
+        raise ServiceError("Invalid study path", status_code=403) from exc
+    except Exception as exc:
+        raise ServiceError(
+            f"Chart {chart_id!r} failed for study {study!r}", status_code=500
+        ) from exc
     media = "image/svg+xml" if ext == "svg" else "image/png"
     return bytes(data), media
 
 
 def get_charts_zip(ctx: ServiceContext, study: str) -> bytes:
-    """Bundle available charts for `study` into a ZIP archive."""
-    buf = io.BytesIO()
-    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
-        for chart_id in list_charts():
-            try:
-                data, _ = get_chart_bytes(ctx, study, chart_id, "svg")
-                zf.writestr(f"{chart_id}.svg", data)
-            except Exception:
-                continue
-    return buf.getvalue()
+    """Bundle persisted chart variants and a stable manifest into a ZIP."""
+    try:
+        chart_dir = resolve_contained_path(ctx.resolved_results_dir(), f"{study}/analysis/charts")
+    except PathContainmentError as exc:
+        raise ServiceError("Invalid study path", status_code=403) from exc
+    with analysis_lock(ctx, study, exclusive=False):
+        if not chart_dir.is_dir():
+            raise ServiceError(
+                "Analysis charts are not available; run analyze first", status_code=404
+            )
+        manifest = chart_dir / "manifest.json"
+        allowed = None
+        if manifest.exists():
+            loaded = json.loads(manifest.read_text(encoding="utf-8"))
+            allowed = {
+                f"{item['id']}{suffix}"
+                for item in loaded.get("charts", [])
+                if item.get("status") == "ok"
+                for suffix in (".png", ".svg", "_1080.png")
+            }
+        files = sorted(
+            path
+            for path in chart_dir.iterdir()
+            if path.is_file()
+            and path.name != "manifest.json"
+            and (allowed is None or path.name in allowed)
+        )
+        if not files:
+            raise ServiceError("Analysis produced no chart files", status_code=500)
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as archive:
+            for path in files:
+                info = zipfile.ZipInfo(path.name)
+                info.date_time = (1980, 1, 1, 0, 0, 0)
+                info.compress_type = zipfile.ZIP_DEFLATED
+                archive.writestr(info, path.read_bytes())
+            if manifest.exists():
+                info = zipfile.ZipInfo("manifest.json")
+                info.date_time = (1980, 1, 1, 0, 0, 0)
+                info.compress_type = zipfile.ZIP_DEFLATED
+                archive.writestr(info, manifest.read_bytes())
+        return buf.getvalue()
