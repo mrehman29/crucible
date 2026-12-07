@@ -4,7 +4,7 @@ Commit under review: final repository `HEAD`
 
 ## Verification
 
-- `TMPDIR=/home/mrehman/.tmp uv run --extra dev pytest -q`: PASS, including cache invalidation, force recomputation, and report path validation regressions; 1 expected dependency deprecation warning.
+- `TMPDIR=/home/mrehman/.tmp uv run --extra dev pytest -q`: PASS, 283 tests, including cache invalidation, force recomputation, report path validation, and real analyzed blog rendering regressions; 1 expected dependency deprecation warning.
 - `uv run --extra dev ruff check .`: PASS.
 - `uv run --extra dev ruff format --check .`: PASS.
 - `uv run --extra dev mypy crucible analysis`: PASS.
@@ -13,7 +13,7 @@ Commit under review: final repository `HEAD`
 
 The implementation addresses the Round 5 review: summary cache fingerprints raw inputs, study/model YAML, and analysis version, verifies persisted charts, and supports forced recomputation; report validation precedes shared locking; plus the Round 4 analysis/reporting fixes.
 
-The `_ci_smoke` mock-backend run, analysis, chart persistence, ZIP delivery, and all five report templates were exercised. A QuantDuel-shaped report fixture copied the checked-in study YAML and rendered all templates successfully with acknowledged comparative wording. Reports preserve plain Markdown output while filtering study prose from numeric-claim scanning.
+The `_ci_smoke` mock-backend run, analysis, chart persistence, ZIP delivery, and all five report templates were exercised. A QuantDuel-shaped report fixture copied the checked-in study YAML and rendered all templates successfully with acknowledged comparative wording. The blog regression uses a real analyzed multi-model, multi-mode summary with charts, comparisons, hypotheses, errors, and surprises. Fact-emitted values are validated by their JSON pointers and excluded from the separate prose numeric scan, preventing numeric task IDs in fact-checked surprises from being misclassified as untracked claims. Reports preserve plain Markdown output while filtering study prose from numeric-claim scanning.
 
 ## Reviewer Checklist
 

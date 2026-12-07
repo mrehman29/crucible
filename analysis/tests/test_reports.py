@@ -48,6 +48,39 @@ def test_all_templates_and_fact_check_output(
     assert (tmp_path / "report/_ci_smoke/run1/fact_check.md").exists()
 
 
+def test_blog_renders_real_analyzed_summary_with_fact_checked_sections(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _fixture_root(tmp_path)
+    records = [
+        result(
+            label=label,
+            score=1.0 if seed == 1 else 0.5,
+            suite="_smoke_math",
+            thinking=thinking,
+            seed=seed,
+            error="parse_error" if label == "B" and seed == 2 else None,
+        ).model_copy(update={"study": "_ci_smoke"})
+        for label in ("A", "B")
+        for thinking in (True, False)
+        for seed in (1, 2)
+    ]
+    write_jsonl(tmp_path / "results/_ci_smoke/raw/run1/results.jsonl", records)
+    monkeypatch.chdir(tmp_path)
+    ctx = ServiceContext(root_dir=tmp_path)
+
+    summary = get_analysis(ctx, "_ci_smoke", run_id="run1")
+    assert summary["charts"]
+    assert summary["comparisons"]
+    assert summary["hypotheses"]
+    assert summary["errors"]
+    assert summary["surprises"]
+
+    output = reports.generate_report(ctx, "_ci_smoke", template="blog", run_id="run1")
+    assert Path(output["path"]).is_file()
+    assert all(row["status"] == "match" for row in output["fact_check"])
+
+
 def test_all_templates_accept_quantduel_study_prose(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

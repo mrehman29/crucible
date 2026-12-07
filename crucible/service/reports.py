@@ -146,7 +146,10 @@ def _generate_report(
 
     def fact(claim: str, pointer: str, value: Any) -> Any:
         claims.append({"claim": claim, "source": pointer, "value": value})
-        return value
+        # Fact values are checked by pointer; do not scan digits inside their
+        # rendered representation as separate prose claims (for example, a
+        # numeric task id in the fact-checked surprises block).
+        return f"{prose_sentinel}{value}{prose_sentinel}"
 
     prose_sentinel = "\x1eSTUDY_PROSE\x1e"
 
