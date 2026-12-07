@@ -81,6 +81,9 @@ test('capture the Console reference harness', async ({ page }) => {
       localStorage.setItem('crucible-theme', mode);
     }, dark ? 'dark' : 'light');
     const state = frame.match(/st\d+/)?.[0];
+    if (frame.includes('s10') || ['st10', 'st11', 'st12', 'st15'].includes(state ?? '')) {
+      await page.addStyleTag({ content: '.banner-info { display: none !important; }' });
+    }
     if (state !== 'st06') await page.waitForTimeout(600);
     await prepareState(page, state);
     // Values the design shows as typed by the user.

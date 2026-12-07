@@ -53,6 +53,9 @@ OpenAPI document.
       runtime sample and ST01-ST16 state payloads. The design comparison does not pass yet because
       36 frames remain above the strict 0.01 pixel-difference threshold; the worst monitor-state
       mismatch was reduced from 0.91 to approximately 0.08 without changing the comparator.
+      PIL inspection identified and corrected the monitor banner/column geometry and the model
+      form tag-card height; the remaining differences are content/layout mismatches in the
+      reference boards and several route-specific screens.
      This is an explicit acceptance blocker, not waived by the test.
 
 ## Verification output
@@ -67,7 +70,9 @@ OpenAPI document.
 - `npm run e2e:a11y`: **13 passed**.
 - `npm run e2e:screens`: **pass**, captured all 49 frame names at the exact baseline PNG dimensions.
 - `npm run compare:design`: **fail**, all 49 captures exist and dimensions match; 13 frames pass
-  and 36 remain above the strict `<= 0.01` requirement. Remaining differences are concentrated
+  and 36 remain above the strict `<= 0.01` requirement. The representative model-form frame
+  improved from `0.0310` to `0.0164`, and the normal monitor frame from `0.0489` after the
+  systemic geometry fixes. Remaining differences are concentrated
   in the reference boards, run launcher/monitor state content, five-model analysis, efficiency,
   and inspector/report screens. The comparator tolerance and frame set were not changed.
 - `crucible ui --host 127.0.0.1 --port 7864`: **pass**; `/api/health` and packaged JS asset

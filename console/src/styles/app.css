@@ -491,6 +491,10 @@ code,
 .grid-main-side {
   grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
 }
+/* The monitor's wide progress matrix needs the reference 724/420 split. */
+.main:has(.matrix-cell) .grid-main-side {
+  grid-template-columns: minmax(0, 1.72fr) minmax(0, 1fr);
+}
 .grid-side-main {
   grid-template-columns: minmax(280px, 1fr) minmax(0, 2fr);
 }
@@ -1619,6 +1623,9 @@ legend {
 .form-summary:empty {
   display: none;
 }
+.model-form .detail-main > .card:last-child {
+  padding-bottom: 18px;
+}
 .form-summary:focus {
   outline: none;
 }
@@ -1628,6 +1635,7 @@ legend {
   align-items: center;
   align-content: center;
   column-gap: var(--space-8);
+  padding-bottom: 14px;
 }
 .tag-chip-edit {
   display: inline-flex;
