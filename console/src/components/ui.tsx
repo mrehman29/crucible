@@ -21,7 +21,10 @@ const STATUS: Record<string, { tone: Tone; icon: IconName; word: string; spin?: 
   up: { tone: 'success', icon: 'checkCircle', word: 'Up' },
   down: { tone: 'danger', icon: 'xCircle', word: 'Offline' },
   error: { tone: 'danger', icon: 'xCircle', word: 'Error' },
-  unknown: { tone: 'neutral', icon: 'circle', word: 'Not checked' },
+  unknown: { tone: 'neutral', icon: 'clock', word: 'Unknown' },
+  unchecked: { tone: 'neutral', icon: 'circle', word: 'Not checked' },
+  todo: { tone: 'warning', icon: 'alert', word: 'To do' },
+  waiting: { tone: 'neutral', icon: 'clock', word: 'Waiting' },
   pass: { tone: 'success', icon: 'checkCircle', word: 'Pass' },
   passed: { tone: 'success', icon: 'checkCircle', word: 'Passed' },
   fail: { tone: 'danger', icon: 'xCircle', word: 'Fail' },
@@ -65,6 +68,17 @@ export function StatusBadge({ status, label, tone, icon }: { status: string; lab
     <span className={`badge badge-${tone ?? s.tone}`} data-status={status}>
       <Icon name={icon ?? s.icon} size={12} className={s.spin ? 'spin' : undefined} />
       {label ?? s.word}
+    </span>
+  );
+}
+
+/** Icon-only status, for the collapsed sidebar; the label stays available to assistive tech. */
+export function StatusIcon({ status }: { status: string }) {
+  const s = STATUS[status] ?? { tone: 'neutral' as Tone, icon: 'circle' as IconName, word: status || 'Unknown' };
+  return (
+    <span className={`status-icon status-${s.tone}`} data-status={status}>
+      <Icon name={s.icon} size={16} />
+      <span className="sr-only">{s.word}</span>
     </span>
   );
 }

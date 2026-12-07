@@ -765,5 +765,115 @@
   "s06": {
    "#new-study-name": "qwen4-quants"
   }
+ },
+ "env_st02": {
+  "hosts": [
+   {
+    "name": "gpu-box",
+    "backend": "lmstudio",
+    "endpoint": "http://192.168.1.40:1234/v1",
+    "remote": true,
+    "status": "unknown",
+    "models": [],
+    "engine_history": []
+   }
+  ],
+  "env_vars": [],
+  "gpu_lock": {
+   "configured": false,
+   "locked": false
+  }
+ },
+ "model_detail": {
+  "model": {
+   "id": "qwen4-35b-a3b-unsloth-ud-q5kxl",
+   "display_name": "Qwen4-35B-A3B · Unsloth UD-Q5_K_XL",
+   "license": "apache-2.0",
+   "tags": {
+    "family": "qwen4",
+    "vendor": "qwen",
+    "arch": "moe",
+    "params_total": "35B",
+    "params_active": "3B",
+    "source": "unsloth",
+    "quant": "UD-Q5_K_XL",
+    "bits": 5
+   },
+   "artifact": {
+    "format": "gguf",
+    "hf_repo": "unsloth/Qwen4-35B-A3B-GGUF",
+    "hf_file": "Qwen4-35B-A3B-UD-Q5_K_XL.gguf",
+    "sha256": "9f3c41d05a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a7be2e21a"
+   },
+   "serving": {
+    "backend": "lmstudio",
+    "engine": "llama.cpp",
+    "server_model_key": "qwen4-35b-a3b@ud-q5_k_xl",
+    "endpoint": "${CRUCIBLE_ENDPOINT:-http://localhost:1234/v1}",
+    "api_key_env": null,
+    "ctx_len": 65536,
+    "timeout_s": 600
+   },
+   "reasoning": {
+    "supports_thinking": true,
+    "toggle": "chat_template_kwargs",
+    "on": {
+     "enable_thinking": true
+    },
+    "off": {
+     "enable_thinking": false
+    },
+    "output": "auto"
+   },
+   "sampling": {
+    "default": {
+     "temperature": 0.6,
+     "top_p": 0.95,
+     "top_k": 20,
+     "min_p": 0.0,
+     "max_tokens": null
+    },
+    "thinking_off": null
+   }
+  },
+  "yaml": "id: qwen4-35b-a3b-unsloth-ud-q5kxl\n",
+  "last_check": {
+   "model_id": "qwen4-35b-a3b-unsloth-ud-q5kxl",
+   "checked_at": "2026-12-12T09:28:00Z",
+   "passed": true,
+   "checks": [
+    {
+     "name": "endpoint_reachable",
+     "status": "pass",
+     "detail": "GET http://192.168.1.40:1234/v1/models → 200 in 38 ms"
+    },
+    {
+     "name": "model_loaded",
+     "status": "pass",
+     "detail": "Server lists qwen4-35b-a3b@ud-q5_k_xl = server_model_key"
+    },
+    {
+     "name": "context_length",
+     "status": "pass",
+     "detail": "loaded_ctx 65536 = ctx_len 65536"
+    },
+    {
+     "name": "thinking_toggle",
+     "status": "pass",
+     "detail": "on → 212 reasoning tokens (reasoning_content) · off → 0"
+    },
+    {
+     "name": "fingerprint",
+     "status": "pass",
+     "detail": "sha256 9f3c41d0…7be2e21a matches artifact.sha256"
+    }
+   ]
+  },
+  "used_in": [
+   "quantduel · M2"
+  ]
+ },
+ "efficiency_extra": {
+  "vram_total_gb": 24
  }
 }

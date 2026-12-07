@@ -33,8 +33,8 @@ export function Home() {
   }
 
   const studyViews = studies.map(toStudy);
-  const firstRun = hosts.length === 0 && models.length === 0 && runs.length === 0;
-  if (firstRun) return <FirstRun />;
+  const firstRun = models.length === 0 && runs.length === 0;
+  if (firstRun) return <FirstRun hosts={hosts} studies={studyViews.filter((s) => s.name !== '_template').map((s) => s.name)} />;
 
   const families = new Set(models.map((m) => modelTags(m).family).filter(Boolean));
   const backends = new Set(models.map((m) => modelServing(m).backend).filter(Boolean));
@@ -266,48 +266,80 @@ function HostList({ hosts }: { hosts: HostView[] }) {
   );
 }
 
-/** ST02: no hosts, no models, no runs → three-step checklist; later steps disabled. */
-function FirstRun() {
+/** ST02: nothing has run yet → three-step checklist; each step unlocks the next. */
+function FirstRun({ hosts, studies }: { hosts: HostView[]; studies: string[] }) {
+  const reachable = hosts.filter((h) => h.state === 'up').length;
+  const steps = [
+    {
+      what: 'Add a host or backend',
+      detail: reachable ? `GET /api/env shows ${reachable} reachable backend${reachable === 1 ? '' : 's'}` : 'GET /api/env shows no reachable backend',
+      status: reachable ? 'done' : 'todo',
+      action: 'Open Hosts',
+      to: '/hosts',
+    },
+    { what: 'Add a model and run its check', detail: '0 models in models/', status: reachable ? 'todo' : 'waiting', action: 'Add model', to: '/models/new' },
+    {
+      what: 'Pick a study and launch a smoke run',
+      detail: studies.length ? `studies/${studies[0]}/study.yaml found` : 'No study under studies/ yet',
+      status: 'waiting',
+      action: 'Run launcher',
+      to: '/runs/new',
+    },
+  ];
   return (
-    <section className="card" aria-labelledby="first-run" style={{ maxWidth: 760 }}>
-      <h1 className="t-h1" id="first-run">
-        Welcome to Crucible
-      </h1>
+    <>
+      <h1 className="t-h1">Welcome to Crucible</h1>
       <p className="t-secondary" style={{ margin: 0 }}>
-        Nothing is configured yet. Do these three steps in order; each step unlocks the next.
+        Nothing has run yet. Three steps get you to a first result.
       </p>
-      <ol className="checklist" aria-label="First-run checklist">
-        <li>
-          <span className="step-num">1</span>
-          <div style={{ flex: 1 }}>
-            <div className="t-strong">Add a model</div>
-            <div className="t-small t-secondary">One form writes models/&lt;id&gt;.yaml; its endpoint becomes a serving host.</div>
-          </div>
-          <Link className="btn btn-primary" to="/models/new">
-            <Icon name="plus" /> Add model
-          </Link>
-        </li>
-        <li aria-disabled="true">
-          <span className="step-num">2</span>
-          <div style={{ flex: 1 }}>
-            <div className="t-strong">Build a study</div>
-            <div className="t-small t-secondary">Available after a model exists.</div>
-          </div>
-          <button type="button" className="btn" disabled>
-            New study
-          </button>
-        </li>
-        <li aria-disabled="true">
-          <span className="step-num">3</span>
-          <div style={{ flex: 1 }}>
-            <div className="t-strong">Launch a run</div>
-            <div className="t-small t-secondary">Available after a valid study exists.</div>
-          </div>
-          <button type="button" className="btn" disabled>
-            Run launcher
-          </button>
-        </li>
-      </ol>
-    </section>
+      <Card title="Get started" sub="Each step unlocks the next">
+        <div className="table-wrap">
+          <table className="data fixed">
+            <caption className="sr-only">First-run checklist</caption>
+            <colgroup>
+              <col style={{ width: 60 }} />
+              <col />
+              <col style={{ width: 120 }} />
+              <col style={{ width: 180 }} />
+            </colgroup>
+            <thead>
+              <tr>
+                <th scope="col">Step</th>
+                <th scope="col">What</th>
+                <th scope="col">Status</th>
+                <th scope="col">
+                  <span className="sr-only">Action</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {steps.map((st, i) => (
+                <tr key={st.what}>
+                  <td className="t-h3">{i + 1}</td>
+                  <td className="ellipsis">
+                    <span className="cell-main t-strong">{st.what}</span>
+                    <span className="cell-sub">{st.detail}</span>
+                  </td>
+                  <td className="clip">
+                    <StatusBadge status={st.status} />
+                  </td>
+                  <td className="clip">
+                    {st.status === 'waiting' ? (
+                      <button type="button" className="btn" disabled>
+                        <Icon name="chevronRight" /> {st.action}
+                      </button>
+                    ) : (
+                      <Link className={`btn${st.status === 'todo' ? ' btn-primary' : ''}`} to={st.to}>
+                        <Icon name="chevronRight" /> {st.action}
+                      </Link>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+    </>
   );
 }

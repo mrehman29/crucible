@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Icon, type IconName } from '../components/Icon';
-import { StatusBadge, Banner } from '../components/ui';
+import { StatusBadge, Banner, StatusIcon } from '../components/ui';
 import { useCrumbs, useShellData } from './shellData';
 import { runStudy, toStudy } from '../api/adapters';
 import { useTheme } from './theme';
@@ -36,9 +36,9 @@ export function Shell({ children }: { children: ReactNode }) {
     {
       title: 'SETUP',
       items: [
-        { to: '/models', label: 'Models', icon: 'box', count: data.models?.length ?? null, match: (x) => x.startsWith('/models') },
-        { to: '/hosts', label: 'Hosts & backends', icon: 'server', count: data.env ? data.hosts.length : null, match: (x) => x.startsWith('/hosts') },
-        { to: '/studies', label: 'Studies', icon: 'flask', count: data.studies ? data.studies.filter((x) => x.name !== '_template').length : null, match: (x) => x.startsWith('/studies') },
+        { to: '/models', label: 'Models', icon: 'box', count: data.models?.length || null, match: (x) => x.startsWith('/models') },
+        { to: '/hosts', label: 'Hosts & backends', icon: 'server', count: data.env ? data.hosts.filter((h) => h.state !== 'unknown').length || null : null, match: (x) => x.startsWith('/hosts') },
+        { to: '/studies', label: 'Studies', icon: 'flask', count: data.studies ? data.studies.filter((x) => x.name !== '_template').length || null : null, match: (x) => x.startsWith('/studies') },
       ],
     },
     {
@@ -93,28 +93,30 @@ export function Shell({ children }: { children: ReactNode }) {
             {s.title ? <div className="nav-section t-caption">{s.title}</div> : null}
             {i > 0 ? <div className="nav-sep" aria-hidden="true" /> : null}
             {s.items.map((it) => (
-              <NavLink
+              <Link
                 key={it.label}
                 to={it.to}
                 className="nav-item"
                 data-tooltip={it.label}
                 aria-current={it.match(p) ? 'page' : undefined}
-                end
               >
                 <Icon name={it.icon} size={16} />
                 <span className="label">{it.label}</span>
                 {it.count ? <span className="count">{it.count}</span> : null}
-              </NavLink>
+              </Link>
             ))}
           </div>
         ))}
         <div className="sidebar-footer">
           {primary ? (
             <div className="host" title={`${primary.name}: ${primary.state}`}>
-              <Icon name="server" />
+              <Icon name="server" className="host-text" />
               <span className="host-text">{primary.name}</span>
               <span className="host-text">
                 <StatusBadge status={primary.state} />
+              </span>
+              <span className="host-collapsed">
+                <StatusIcon status={primary.state} />
               </span>
             </div>
           ) : null}
@@ -126,7 +128,7 @@ export function Shell({ children }: { children: ReactNode }) {
           <ol className="breadcrumb" aria-label="Breadcrumb">
             {crumbs.map((c, i) => (
               <li key={i} aria-current={i === crumbs.length - 1 ? 'page' : undefined}>
-                {i > 0 ? <Icon name="chevronRight" size={14} /> : null}
+                {i > 0 ? <Icon name="chevronRight" size={16} /> : null}
                 {c.to && i < crumbs.length - 1 ? <Link to={c.to}>{c.label}</Link> : <span>{c.label}</span>}
               </li>
             ))}

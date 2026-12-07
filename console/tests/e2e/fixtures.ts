@@ -18,7 +18,7 @@ export const FIVE_STUDY = String(sampleFive.study);
 export const SAMPLE_STUDY = String(sample.study);
 export const SAMPLE_RUN = String(sample.run_id);
 export const UI_INPUTS = (frames.ui_inputs ?? {}) as Record<string, Record<string, string>>;
-export const SAMPLE_MODEL = Object.keys(sample.modes?.on ?? {})[0] ?? 'model';
+export const SAMPLE_MODEL = String(frames.model_detail.model.id);
 const json = (body: unknown, status = 200) => ({ status, contentType: 'application/json', body: JSON.stringify(body) });
 
 // The fixture/study query of the URL a page was opened with stays in force for that document,
@@ -66,7 +66,7 @@ function analysis(data: Obj): Obj {
   const modes = Object.fromEntries(Object.entries(data.modes ?? {}).map(([mode, values]) => [mode, Object.fromEntries(Object.entries(values as Obj).map(([label, value]) => [label, {
     crucible: (value as Obj).crucible, suites: (value as Obj).suites,
   }]))]));
-  return { models: Object.fromEntries(Object.keys(data.modes?.on ?? {}).map((label) => [label, { model_id: label, display_name: label, tags: { family: label } }])), modes, comparisons: data.comparisons ?? [], hypotheses: data.hypotheses ?? [], charts: ['score_by_model', 'suite_scores', 'thinking_effect', 'error_breakdown', 'speed', 'vram'], errors: data.errors_on ?? {}, efficiency: data.efficiency_on ?? {} };
+  return { models: Object.fromEntries(Object.keys(data.modes?.on ?? {}).map((label) => [label, { model_id: label, display_name: label, tags: { family: label } }])), modes, comparisons: data.comparisons ?? [], hypotheses: data.hypotheses ?? [], charts: ['score_by_model', 'suite_scores', 'thinking_effect', 'error_breakdown', 'speed', 'vram'], errors: data.errors_on ?? {}, efficiency: Object.fromEntries(Object.entries(data.efficiency_on ?? {}).map(([label, e]) => [label, { ...(e as Obj), runs: data.s6_runs, ...frames.efficiency_extra }])), run_id: data.run_id };
 }
 
 function study(data: Obj): Obj {
@@ -107,15 +107,17 @@ export const test = base.extend({
       if (path.endsWith('/health')) return route.fulfill(json(frames.health));
       if (path.endsWith('/models')) return route.fulfill(json({ items: ctx.state === 'st01' || ctx.state === 'st02' ? [] : frames.models }));
       if (path.includes('/models/')) {
+        const id = decodeURIComponent(path.split('/models/')[1]?.split('/')[0] ?? '');
+        if (id === frames.model_detail.model.id) return route.fulfill(json(frames.model_detail));
         const item = modelItems(data)[0] ?? {};
-        return route.fulfill(json({ model: item, last_check: item.last_check, used_in: item.used_in ?? [] }));
+        return route.fulfill(json({ model: item, yaml: '', last_check: item.last_check, used_in: item.used_in ?? [] }));
       }
-      if (path.endsWith('/studies')) return route.fulfill(json({ items: ctx.state === 'st02' ? [] : frames.studies }));
+      if (path.endsWith('/studies')) return route.fulfill(json({ items: ctx.state === 'st02' ? frames.studies.slice(0, 1) : frames.studies }));
       if (path.includes('/studies/')) return route.fulfill(json({ study: study(data) }));
       if (path.endsWith('/runs')) return route.fulfill(json({ items: ctx.state === 'st02' ? [] : frames.runs }));
       if (path.includes('/runs/preflight')) return route.fulfill(json({ ok: ctx.state !== 'st07', checked_at: '2026-12-10T14:00:00Z', estimate: { tasks_total: 12, minutes: 4 }, checks: [{ name: 'config_valid', status: 'pass', detail: 'Valid' }, { name: 'model_loaded', status: ctx.state === 'st07' ? 'fail' : 'pass', detail: 'Expected model is not loaded' }], operator_steps: [] }));
       if (path.includes('/runs/')) return route.fulfill(json(run(data, ctx.state === 'st11' ? 'interrupted' : ctx.state === 'st10' ? 'paused' : ctx.state === 'st15' ? 'running' : 'done')));
-      if (path.endsWith('/env')) return route.fulfill(json(ctx.state === 'st05' ? frames.env_st05 : frames.env));
+      if (path.endsWith('/env')) return route.fulfill(json(ctx.state === 'st05' ? frames.env_st05 : ctx.state === 'st02' ? frames.env_st02 : frames.env));
       if (path.includes('/analysis/')) return route.fulfill(json(ctx.state === 'st04' ? { detail: 'analysis unavailable' } : analysis(data), ctx.state === 'st04' ? 500 : 200));
       if (path.endsWith('/results')) return route.fulfill(json(results(data, ctx.state === 'st09')));
       if (path.includes('/outputs/')) return route.fulfill(json(ctx.state === 'st08' ? { ref: 'sample', messages: [], detail: { overflow: { prompt_tokens: 8192, max_tokens: 2048, loaded_ctx: 8192 } } } : { ref: 'sample', content_masked: ctx.state === 'st09', messages: [], detail: {} }));
