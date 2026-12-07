@@ -1,0 +1,7 @@
+id: s1-refactor-harbor-refactor-24
+category: refactor
+difficulty: easy
+title: Deterministic refactor tally repair
+files_touched: [app.py]
+visible_tests: true
+hidden_timeout_s: 10

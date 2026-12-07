@@ -1,0 +1,7 @@
+id: s1-perf-ferry-perf-32
+category: perf
+difficulty: hard
+title: Deterministic perf tally repair
+files_touched: [app.py]
+visible_tests: true
+hidden_timeout_s: 10

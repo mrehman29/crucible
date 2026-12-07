@@ -1,0 +1,7 @@
+id: s1-concurrency-ferry-concurrency-14
+category: concurrency
+difficulty: hard
+title: Deterministic concurrency tally repair
+files_touched: [app.py]
+visible_tests: true
+hidden_timeout_s: 10

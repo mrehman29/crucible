@@ -1,0 +1,7 @@
+id: s1-refactor-orchard-refactor-25
+category: refactor
+difficulty: med
+title: Deterministic refactor tally repair
+files_touched: [app.py]
+visible_tests: true
+hidden_timeout_s: 10

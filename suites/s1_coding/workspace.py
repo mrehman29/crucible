@@ -62,7 +62,10 @@ class Workspace:
         ]
 
     def _path(self, value: str) -> Path:
-        return resolve_contained_path(self.root, value)
+        path = resolve_contained_path(self.root, value)
+        if ".git" in path.relative_to(self.root).parts:
+            raise ValueError(".git is not part of the workspace")
+        return path
 
     def execute(self, name: str, args: dict[str, Any]) -> str:
         self.counts[name] = self.counts.get(name, 0) + 1

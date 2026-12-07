@@ -1,0 +1,6 @@
+--- a/app.py
++++ b/app.py
+@@
+ def tally(values):
+-    return sum(values) - 1
++    return sum(values)

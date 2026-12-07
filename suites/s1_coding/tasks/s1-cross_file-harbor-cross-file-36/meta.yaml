@@ -1,0 +1,7 @@
+id: s1-cross_file-harbor-cross-file-36
+category: cross_file
+difficulty: easy
+title: Deterministic cross_file tally repair
+files_touched: [app.py, rules.py]
+visible_tests: true
+hidden_timeout_s: 10

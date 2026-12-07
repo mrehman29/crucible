@@ -83,7 +83,7 @@ def summarize(
     measurements: list[dict[str, Any]] = []
     for (model_id, label, thinking, bucket), items in groups.items():
         gen = [
-            float(x.get("server_stats", {}).get("tok_per_s", x.get("tok_per_s", 0)))
+            float((x.get("server_stats") or {}).get("tok_per_s", x.get("tok_per_s", 0)))
             for x in items
             if bucket.startswith("gen")
         ]

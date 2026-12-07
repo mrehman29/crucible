@@ -1,0 +1,7 @@
+id: s1-concurrency-harbor-concurrency-12
+category: concurrency
+difficulty: easy
+title: Deterministic concurrency tally repair
+files_touched: [app.py]
+visible_tests: true
+hidden_timeout_s: 10
