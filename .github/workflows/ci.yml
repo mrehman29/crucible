@@ -1,0 +1,110 @@
+name: CI
+
+on:
+  push:
+    branches: [main, "feature/**"]
+  pull_request:
+    branches: [main]
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@v4
+      - run: uv sync --all-extras --frozen
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+
+  typecheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v4
+      - run: uv sync --all-extras --frozen
+      - run: uv run mypy crucible scripts
+
+  secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v4
+      - run: uv sync --all-extras --frozen
+      - run: uv run pip-audit
+
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@v4
+      - run: uv sync --all-extras --frozen
+      - run: uv run pytest -v
+      - name: Check no model names or study labels in code
+        run: |
+          uv run python -c '
+          import pathlib, re, sys
+          pat = re.compile(r"(?:qwen|gemma|mistral|quantduel|\bllama(?!(?:cpp|_cpp|\.cpp|-server)))", re.IGNORECASE)
+          hits = []
+          for d in ("crucible", "suites"):
+              p = pathlib.Path(d)
+              if not p.exists():
+                  continue
+              for f in p.rglob("*"):
+                  if not f.is_file() or f.suffix in {".pyc", ".png", ".svg"} or f.name == "README.md":
+                      continue
+                  for idx, line in enumerate(f.read_text(encoding="utf-8", errors="ignore").splitlines(), 1):
+                      if pat.search(line):
+                          hits.append(f"{f}:{idx}: {line.strip()}")
+          if hits:
+              print("\n".join(hits), file=sys.stderr)
+              sys.exit(1)
+          print("Model-name integrity check passed.")
+          '
+      - name: Check OpenAPI schema drift
+        run: uv run python -m crucible.api.export_openapi --check --contract-gate
+
+  # WP5 Console CI slots (enabled in WP5)
+  console-lint:
+    if: false
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "WP5 console-lint placeholder"
+
+  console-test:
+    if: false
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "WP5 console-test placeholder"
+
+  console-e2e:
+    if: false
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "WP5 console-e2e placeholder"
+
+  ci-ok:
+    needs: [lint, typecheck, secrets, audit, test]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify all required CI jobs succeeded
+        run: |
+          for r in "${{ needs.lint.result }}" "${{ needs.typecheck.result }}" "${{ needs.secrets.result }}" "${{ needs.audit.result }}" "${{ needs.test.result }}"; do
+            if [ "$r" != "success" ]; then
+              exit 1
+            fi
+          done
