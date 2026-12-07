@@ -1,0 +1,9 @@
+# Hypotheses
+
+{% for hypothesis in summary.hypotheses -%}
+## {{ hypothesis.id }}: {{ hypothesis.text }}
+
+**Verdict:** {{ hypothesis.verdict }}  
+{{ hypothesis.reason }}
+
+{% endfor %}

@@ -1,0 +1,7 @@
+### Leaderboard
+
+| Label | Score | 95% CI | Tasks | Pass rate | Generation tok/s |
+|---|---:|---|---:|---:|---:|
+{% for row in summary.leaderboard -%}
+| {{ row.label }} | {{ row.score }} | {{ row.ci[0] }}–{{ row.ci[1] }} | {{ row.n }} | {{ row.pass_rate }} | {{ row.efficiency.gen_tok_per_s }} |
+{% endfor %}

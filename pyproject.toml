@@ -12,6 +12,8 @@ dependencies = [
     "uvicorn[standard]>=0.30.0",
     "typer>=0.12.3",
     "rich>=13.7.0",
+    "matplotlib>=3.8.0",
+    "jinja2>=3.1.0",
 ]
 
 [project.optional-dependencies]
@@ -32,12 +34,12 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["crucible"]
+packages = ["crucible", "analysis"]
 
 [tool.ruff]
 target-version = "py311"
 line-length = 100
-src = ["crucible", "scripts", "tests"]
+src = ["crucible", "analysis", "scripts", "tests"]
 extend-exclude = ["reports", "design", "suites/s1_coding/tasks"]
 
 [tool.ruff.lint]
@@ -51,7 +53,7 @@ strict = true
 warn_return_any = true
 warn_unused_configs = true
 disallow_untyped_defs = true
-packages = ["crucible", "scripts"]
+packages = ["crucible", "analysis", "scripts"]
 
 [[tool.mypy.overrides]]
 module = ["yaml.*", "uvicorn.*"]

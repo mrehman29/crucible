@@ -1,0 +1,15 @@
+# Crucible Report: {{ study.name }}
+
+## {{ study.title }}
+
+**Question:** {{ study.title }}  
+**Run:** `{{ summary.run_id }}`  
+**Results:** {{ summary.total_results }}
+
+## Findings
+
+{{ include_file('leaderboard') }}
+
+## Limitations
+
+{{ include_file('limitations') }}
