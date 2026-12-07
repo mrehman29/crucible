@@ -1,0 +1,345 @@
+[
+ {
+  "page": "00 Cover & index",
+  "frame": "Cover",
+  "node": "32:2",
+  "a6": "Index",
+  "file": "00-cover__cover.png"
+ },
+ {
+  "page": "01 Design system",
+  "frame": "Color · Light",
+  "node": "30:4152",
+  "a6": "Design system",
+  "file": "01-design-system__color-light.png"
+ },
+ {
+  "page": "01 Design system",
+  "frame": "Color · Dark",
+  "node": "30:4323",
+  "a6": "Design system",
+  "file": "01-design-system__color-dark.png"
+ },
+ {
+  "page": "01 Design system",
+  "frame": "Type ramp",
+  "node": "30:4022",
+  "a6": "Design system",
+  "file": "01-design-system__type-ramp.png"
+ },
+ {
+  "page": "01 Design system",
+  "frame": "Spacing & radius",
+  "node": "30:4058",
+  "a6": "Design system",
+  "file": "01-design-system__spacing-and-radius.png"
+ },
+ {
+  "page": "01 Design system",
+  "frame": "Components",
+  "node": "32:780",
+  "a6": "Design system",
+  "file": "01-design-system__components.png"
+ },
+ {
+  "page": "02 Flows",
+  "frame": "F01 Main user flow",
+  "node": "31:2",
+  "a6": "All areas (flow)",
+  "file": "02-flows__f01-main-user-flow.png"
+ },
+ {
+  "page": "03 Screens",
+  "frame": "S01 Home · 1440",
+  "node": "12:2",
+  "a6": "Home",
+  "file": "03-screens__s01-home-1440.png"
+ },
+ {
+  "page": "03 Screens",
+  "frame": "S02 Models · Registry · 1440",
+  "node": "13:322",
+  "a6": "Models",
+  "file": "03-screens__s02-models-registry-1440.png"
+ },
+ {
+  "page": "03 Screens",
+  "frame": "S03 Models · Detail & check · 1440",
+  "node": "13:771",
+  "a6": "Models",
+  "file": "03-screens__s03-models-detail-and-check-1440.png"
+ },
+ {
+  "page": "03 Screens",
+  "frame": "S04 Models · Add model form · 1440",
+  "node": "15:789",
+  "a6": "Models",
+  "file": "03-screens__s04-models-add-model-form-1440.png"
+ },
+ {
+  "page": "03 Screens",
+  "frame": "S05 Hosts & backends · 1440",
+  "node": "16:1383",
+  "a6": "Hosts & backends",
+  "file": "03-screens__s05-hosts-and-backends-1440.png"
+ },
+ {
+  "page": "03 Screens",
+  "frame": "S06 Studies · List · 1440",
+  "node": "16:1733",
+  "a6": "Studies",
+  "file": "03-screens__s06-studies-list-1440.png"
+ },
+ {
+  "page": "03 Screens",
+  "frame": "S07 Studies · Builder (setup) · 1440",
+  "node": "17:1583",
+  "a6": "Studies",
+  "file": "03-screens__s07-studies-builder-setup-1440.png"
+ },
+ {
+  "page": "03 Screens",
+  "frame": "S08 Studies · Builder (analysis) · 1440",
+  "node": "17:2140",
+  "a6": "Studies",
+  "file": "03-screens__s08-studies-builder-analysis-1440.png"
+ },
+ {
+  "page": "03 Screens",
+  "frame": "S09 Run launcher · Preflight · 1440",
+  "node": "18:2239",
+  "a6": "Run launcher",
+  "file": "03-screens__s09-run-launcher-preflight-1440.png"
+ },
+ {
+  "page": "03 Screens",
+  "frame": "S10 Run monitor · Live · 1440",
+  "node": "19:2489",
+  "a6": "Run monitor",
+  "file": "03-screens__s10-run-monitor-live-1440.png"
+ },
+ {
+  "page": "03 Screens",
+  "frame": "S11 Results · Leaderboard · 1440",
+  "node": "20:2767",
+  "a6": "Results",
+  "file": "03-screens__s11-results-leaderboard-1440.png"
+ },
+ {
+  "page": "03 Screens",
+  "frame": "S12 Results · 5-model study · 1440",
+  "node": "22:3069",
+  "a6": "Results",
+  "file": "03-screens__s12-results-5-model-study-1440.png"
+ },
+ {
+  "page": "03 Screens",
+  "frame": "S13 Comparisons & hypotheses · 1440",
+  "node": "23:3329",
+  "a6": "Comparisons & hypotheses",
+  "file": "03-screens__s13-comparisons-and-hypotheses-1440.png"
+ },
+ {
+  "page": "03 Screens",
+  "frame": "S14 Charts · Gallery · 1440",
+  "node": "24:3610",
+  "a6": "Charts",
+  "file": "03-screens__s14-charts-gallery-1440.png"
+ },
+ {
+  "page": "03 Screens",
+  "frame": "S15 Output inspector · S2 tool trace · 1440",
+  "node": "25:3833",
+  "a6": "Output inspector",
+  "file": "03-screens__s15-output-inspector-s2-tool-trace-1440.png"
+ },
+ {
+  "page": "03 Screens",
+  "frame": "S16 Output inspector · S1 diff & tests · 1440",
+  "node": "26:4073",
+  "a6": "Output inspector",
+  "file": "03-screens__s16-output-inspector-s1-diff-and-tests-1440.png"
+ },
+ {
+  "page": "03 Screens",
+  "frame": "S17 Output inspector · S3 needles · 1440",
+  "node": "26:4458",
+  "a6": "Output inspector",
+  "file": "03-screens__s17-output-inspector-s3-needles-1440.png"
+ },
+ {
+  "page": "03 Screens",
+  "frame": "S18 Efficiency · 1440",
+  "node": "28:4557",
+  "a6": "Efficiency",
+  "file": "03-screens__s18-efficiency-1440.png"
+ },
+ {
+  "page": "03 Screens",
+  "frame": "S19 Reports · 1440",
+  "node": "28:4914",
+  "a6": "Reports",
+  "file": "03-screens__s19-reports-1440.png"
+ },
+ {
+  "page": "03 Screens",
+  "frame": "S01 Home · 1024",
+  "node": "28:5199",
+  "a6": "Home",
+  "file": "03-screens__s01-home-1024.png"
+ },
+ {
+  "page": "03 Screens",
+  "frame": "S02 Models · Registry · 1024",
+  "node": "28:5600",
+  "a6": "Models",
+  "file": "03-screens__s02-models-registry-1024.png"
+ },
+ {
+  "page": "03 Screens",
+  "frame": "S09 Run launcher · Preflight · 1024",
+  "node": "28:5956",
+  "a6": "Run launcher",
+  "file": "03-screens__s09-run-launcher-preflight-1024.png"
+ },
+ {
+  "page": "03 Screens",
+  "frame": "S10 Run monitor · Live · 1024",
+  "node": "28:6275",
+  "a6": "Run monitor",
+  "file": "03-screens__s10-run-monitor-live-1024.png"
+ },
+ {
+  "page": "03 Screens",
+  "frame": "S11 Results · Leaderboard · 1024",
+  "node": "28:6779",
+  "a6": "Results",
+  "file": "03-screens__s11-results-leaderboard-1024.png"
+ },
+ {
+  "page": "03 Screens",
+  "frame": "S11 Results · Leaderboard · 1440 · Dark",
+  "node": "28:7204",
+  "a6": "Results",
+  "file": "03-screens__s11-results-leaderboard-1440-dark.png"
+ },
+ {
+  "page": "03 Screens",
+  "frame": "S10 Run monitor · Live · 1440 · Dark",
+  "node": "28:7420",
+  "a6": "Run monitor",
+  "file": "03-screens__s10-run-monitor-live-1440-dark.png"
+ },
+ {
+  "page": "04 States",
+  "frame": "ST01 Empty · Models registry",
+  "node": "29:2",
+  "a6": "States",
+  "file": "04-states__st01-empty-models-registry.png"
+ },
+ {
+  "page": "04 States",
+  "frame": "ST02 Empty · Home first run",
+  "node": "29:238",
+  "a6": "States",
+  "file": "04-states__st02-empty-home-first-run.png"
+ },
+ {
+  "page": "04 States",
+  "frame": "ST03 Loading · Results",
+  "node": "29:449",
+  "a6": "States",
+  "file": "04-states__st03-loading-results.png"
+ },
+ {
+  "page": "04 States",
+  "frame": "ST04 Error · Results API 500",
+  "node": "29:634",
+  "a6": "States",
+  "file": "04-states__st04-error-results-api-500.png"
+ },
+ {
+  "page": "04 States",
+  "frame": "ST05 Backend offline · Hosts",
+  "node": "29:795",
+  "a6": "States",
+  "file": "04-states__st05-backend-offline-hosts.png"
+ },
+ {
+  "page": "04 States",
+  "frame": "ST06 Service offline · full page",
+  "node": "29:996",
+  "a6": "States",
+  "file": "04-states__st06-service-offline-full-page.png"
+ },
+ {
+  "page": "04 States",
+  "frame": "ST07 Wrong model loaded · Run launcher",
+  "node": "29:1016",
+  "a6": "States",
+  "file": "04-states__st07-wrong-model-loaded-run-launcher.png"
+ },
+ {
+  "page": "04 States",
+  "frame": "ST08 Context overflow · Output inspector",
+  "node": "29:1251",
+  "a6": "States",
+  "file": "04-states__st08-context-overflow-output-inspector.png"
+ },
+ {
+  "page": "04 States",
+  "frame": "ST09 Private seeds masked · Results & inspector",
+  "node": "30:1140",
+  "a6": "States",
+  "file": "04-states__st09-private-seeds-masked-results-and-inspector.png"
+ },
+ {
+  "page": "04 States",
+  "frame": "ST10 Run paused · Operator prompt",
+  "node": "30:1360",
+  "a6": "States",
+  "file": "04-states__st10-run-paused-operator-prompt.png"
+ },
+ {
+  "page": "04 States",
+  "frame": "ST11 Run interrupted",
+  "node": "30:1553",
+  "a6": "States",
+  "file": "04-states__st11-run-interrupted.png"
+ },
+ {
+  "page": "04 States",
+  "frame": "ST12 Run resumed",
+  "node": "30:1726",
+  "a6": "States",
+  "file": "04-states__st12-run-resumed.png"
+ },
+ {
+  "page": "04 States",
+  "frame": "ST13 Validation errors · Add model form",
+  "node": "30:1911",
+  "a6": "States",
+  "file": "04-states__st13-validation-errors-add-model-form.png"
+ },
+ {
+  "page": "04 States",
+  "frame": "ST14 Validation errors · Study builder",
+  "node": "30:2119",
+  "a6": "States",
+  "file": "04-states__st14-validation-errors-study-builder.png"
+ },
+ {
+  "page": "04 States",
+  "frame": "ST15 Cancel run · Confirm dialog",
+  "node": "30:2335",
+  "a6": "States",
+  "file": "04-states__st15-cancel-run-confirm-dialog.png"
+ },
+ {
+  "page": "04 States",
+  "frame": "ST16 State matrix",
+  "node": "30:2541",
+  "a6": "States",
+  "file": "04-states__st16-state-matrix.png"
+ }
+]
