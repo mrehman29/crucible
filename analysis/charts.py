@@ -34,8 +34,8 @@ def _summary(results_dir: Path, study: str) -> dict[str, Any]:
     return loaded
 
 
-def _figure(summary: dict[str, Any], chart_id: str) -> Figure:
-    fig, ax = plt.subplots(figsize=(16, 9), dpi=100)
+def _figure(summary: dict[str, Any], chart_id: str, *, social: bool = False) -> Figure:
+    fig, ax = plt.subplots(figsize=(10.8, 10.8) if social else (16, 9), dpi=100)
     fig.patch.set_facecolor("white")
     if chart_id == "suite_scores":
         rows = summary.get("leaderboard", [])
@@ -108,10 +108,12 @@ def _figure(summary: dict[str, Any], chart_id: str) -> Figure:
     return fig
 
 
-def render_chart(*, study: str, chart_id: str, ext: str, results_dir: Path, **_: Any) -> bytes:
+def render_chart(
+    *, study: str, chart_id: str, ext: str, results_dir: Path, social: bool = False, **_: Any
+) -> bytes:
     """Render one chart in the requested HTTP format."""
     summary = _summary(results_dir, study)
-    fig = _figure(summary, chart_id)
+    fig = _figure(summary, chart_id, social=social)
     output = io.BytesIO()
     fig.savefig(output, format=ext, metadata={"Creator": "Crucible"})
     plt.close(fig)
@@ -130,7 +132,9 @@ def render_all(*, study: str, results_dir: Path) -> list[str]:
                     render_chart(study=study, chart_id=chart_id, ext=ext, results_dir=results_dir)
                 )
             (chart_dir / f"{chart_id}_1080.png").write_bytes(
-                render_chart(study=study, chart_id=chart_id, ext="png", results_dir=results_dir)
+                render_chart(
+                    study=study, chart_id=chart_id, ext="png", results_dir=results_dir, social=True
+                )
             )
         except (FileNotFoundError, ValueError):
             continue

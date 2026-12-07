@@ -212,9 +212,10 @@ def analyze_dataset(dataset: Dataset) -> dict[str, Any]:
         ]
         aggregate = _group_stats(rows)
         suite_values = {
-            suite: suite_stats.get(f"{label}|{mode}|{suite}", {}).get("score")
+            suite: _group_stats(
+                [row for row in records if row["model_label"] == label and row["suite"] == suite]
+            )["score"]
             for suite in quality_suites
-            for mode in [False]
         }
         if dataset.study.score_weights == "default":
             weights = {suite: 1.0 for suite in quality_suites}
