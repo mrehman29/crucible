@@ -4,26 +4,26 @@ S1 measures whether an agent can repair a small Python repository through a boun
 
 ## Worked Example
 
-Task `s1-logic-harbor-00` reports that the harbor tally is wrong. The visible repository contains:
+Task `s1-logic-harbor-logic-00` reports that the harbor clamp is wrong. The visible repository contains:
 
 ```text
-app.py                 # def tally(values): return sum(values) - 1
+app.py                 # def clamp(value, low, high): return min(max(value, high), low)
 README.txt
 tests/test_visible.py
 ```
 
-The request is to preserve `tally` and return the sum. A normal trace calls `list_files(".")`, `read_file("app.py")`, applies:
+The request is to preserve `clamp` and constrain the value to the inclusive bounds. A normal trace calls `list_files(".")`, `read_file("app.py")`, applies:
 
 ```diff
 --- a/app.py
 +++ b/app.py
 @@
- def tally(values):
--    return sum(values) - 1
-+    return sum(values)
+ def clamp(value, low, high):
+-    return min(max(value, high), low)
++    return min(max(value, low), high)
 ```
 
-Then it calls `run_tests()` and `finish()`. Visible tests only check the empty case; hidden tests check a multi-value and single-value total. The unmodified repository fails both hidden assertions, while the reference patch passes both. Grade detail exposes only test ids/status/types, counts, edited files, replay status, and sandbox name.
+Then it calls `run_tests()` and `finish()`. Visible tests only check the repository contract; hidden tests check a clamped value. The unmodified repository fails the hidden assertion, while the reference patch passes it. Grade detail exposes only test ids/status/types, counts, edited files, replay status, and sandbox name.
 
 ## Tool Loop
 

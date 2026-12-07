@@ -1,3 +1,4 @@
 # ruff: noqa
 def route(values):
-    return [v for v in values if v in values]
+    allowed = values[:len(values)//2]
+    return [value for value in values if value in allowed]

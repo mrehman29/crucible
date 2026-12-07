@@ -96,9 +96,15 @@ def generate_tasks(seed: int, n: int, options: dict[str, object]) -> list[Task]:
                         cast(list[object], metadata.get("files_touched", []))
                     ),
                     "variants": bool(opts["variants"]),
+                    "sandbox": str(opts["sandbox"]),
+                    "read_max_chars": int(cast(int, opts["read_max_chars"])),
+                    "tool_output_max_chars": int(cast(int, opts["tool_output_max_chars"])),
+                    "test_timeout_s": float(cast(float, opts["test_timeout_s"])),
                 },
             )
         )
+        if opts.get("docker_image"):
+            tasks[-1].meta["docker_image"] = str(opts["docker_image"])
     return tasks
 
 

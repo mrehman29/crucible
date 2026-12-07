@@ -1,1 +1,1 @@
-Fix the cross file defect in this multi-file project.
+Fix kind in this cross file task. It must satisfy kind(2) == 2. Preserve the public function signature and standard-library-only behavior.

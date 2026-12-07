@@ -29,7 +29,7 @@ class Workspace:
         if kind == "trusted_local":
             self.sandbox: TrustedLocal = TrustedLocal()
         elif kind == "docker":
-            self.sandbox = DockerSandbox()
+            self.sandbox = DockerSandbox(str(task.meta.get("docker_image", "")) or None)
         else:
             self.sandbox = BwrapSandbox() if BwrapSandbox.available() else DockerSandbox()
 

@@ -78,3 +78,8 @@ def test_summary_uses_server_stats_baseline_and_memory_peaks(tmp_path) -> None:
     out = tmp_path / "derived" / "summary.json"
     summarize_file(results, out)
     assert out.exists()
+
+
+def test_summary_excludes_non_s6_rows_from_measurements() -> None:
+    summary = summarize([row("gen256", 77), {"suite": "s1_coding", "meta": {}}])
+    assert [item["bucket"] for item in summary["measurements"]] == ["gen256"]

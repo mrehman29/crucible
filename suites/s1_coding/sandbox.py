@@ -34,6 +34,8 @@ class TrustedLocal:
             )
         except subprocess.TimeoutExpired as exc:
             return SandboxResult(-1, str(exc.stdout or ""), str(exc.stderr or ""), True)
+        except OSError as exc:
+            return SandboxResult(-1, "", str(exc), infra_error=f"launch failed: {exc}")
         return SandboxResult(proc.returncode, proc.stdout, proc.stderr)
 
 
@@ -42,16 +44,21 @@ class BwrapSandbox(TrustedLocal):
 
     @staticmethod
     def available() -> bool:
+        command = ["bwrap", "--unshare-all"]
+        for path in ("/usr", "/bin", "/lib", "/lib64", "/usr/local"):
+            if Path(path).exists():
+                command.extend(["--ro-bind", path, path])
+        command.extend(
+            [
+                "python3",
+                "-I",
+                "-c",
+                "import sys; assert sys.version_info >= (3, 11)",
+            ]
+        )
         try:
             proc = subprocess.run(
-                [
-                    "bwrap",
-                    "--unshare-all",
-                    "python3",
-                    "-I",
-                    "-c",
-                    "import sys; assert sys.version_info >= (3, 11)",
-                ],
+                command,
                 capture_output=True,
                 timeout=5,
             )
@@ -69,37 +76,54 @@ class BwrapSandbox(TrustedLocal):
         cpu: int = 2,
         mem_mb: int = 1024,
     ) -> SandboxResult:
-        command = [
-            "bwrap",
-            "--die-with-parent",
-            "--unshare-all",
-            "--unshare-net",
-            "--proc",
-            "/proc",
-            "--dev",
-            "/dev",
-            "--tmpfs",
-            "/tmp",
-            "--bind",
-            str(work_dir),
-            "/workspace",
-            "--chdir",
-            "/workspace",
-        ]
+        command = ["bwrap", "--die-with-parent", "--unshare-all", "--unshare-net"]
+        for path in ("/usr", "/bin", "/lib", "/lib64", "/usr/local"):
+            if Path(path).exists():
+                command.extend(["--ro-bind", path, path])
+        command.extend(
+            [
+                "--proc",
+                "/proc",
+                "--dev",
+                "/dev",
+                "--tmpfs",
+                "/tmp",
+                "--bind",
+                str(work_dir),
+                "/workspace",
+                "--chdir",
+                "/workspace",
+            ]
+        )
         for source, target in (ro_mounts or {}).items():
             command.extend(["--ro-bind", str(source), str(target)])
         command.extend(argv)
-        return super().run(
+        result = super().run(
             command,
             work_dir=work_dir,
             timeout_s=timeout_s,
             cpu=cpu,
             mem_mb=mem_mb,
         )
+        if result.infra_error is None and (
+            result.exit_code in {126, 127} or "bwrap: execvp " in result.stderr
+        ):
+            return SandboxResult(
+                result.exit_code,
+                result.stdout,
+                result.stderr,
+                result.timed_out,
+                infra_error="bwrap failed to launch the requested command",
+            )
+        return result
 
 
 class DockerSandbox(TrustedLocal):
     image = "python:3.12-slim"
+
+    def __init__(self, image: str | None = None) -> None:
+        if image:
+            self.image = image
 
     def run(
         self,
@@ -129,7 +153,7 @@ class DockerSandbox(TrustedLocal):
             "--tmpfs",
             "/tmp:rw,noexec,nosuid,size=64m",
             "--mount",
-            f"type=bind,src={work_dir},dst=/workspace,rw",
+            f"type=bind,src={work_dir},dst=/workspace",
             "-w",
             "/workspace",
             self.image,
@@ -140,13 +164,22 @@ class DockerSandbox(TrustedLocal):
                 f"type=bind,src={source},dst={target},readonly",
             ]
         command.extend(argv)
-        return super().run(
+        result = super().run(
             command,
             work_dir=work_dir,
             timeout_s=timeout_s,
             cpu=cpu,
             mem_mb=mem_mb,
         )
+        if result.infra_error is None and result.exit_code in {125, 126, 127}:
+            return SandboxResult(
+                result.exit_code,
+                result.stdout,
+                result.stderr,
+                result.timed_out,
+                infra_error=f"docker failed to launch: exit {result.exit_code}",
+            )
+        return result
 
 
 def preflight(kind: str = "auto") -> str:

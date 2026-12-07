@@ -73,6 +73,8 @@ def summarize(
     groups: dict[tuple[str, str, str, str], list[dict[str, Any]]] = defaultdict(list)
     baseline_groups: dict[tuple[str, str, str], list[float]] = defaultdict(list)
     for row in rows:
+        if row.get("suite") != "s6_efficiency":
+            continue
         meta = row.get("meta") or {}
         if meta.get("bucket") == "baseline" and not row.get("error"):
             key = (
@@ -82,6 +84,8 @@ def summarize(
             )
             baseline_groups[key].append(_ttft(row))
     for row in rows:
+        if row.get("suite") != "s6_efficiency":
+            continue
         if row.get("meta", {}).get("bucket") == "warmup" or row.get("error"):
             continue
         groups[

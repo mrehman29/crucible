@@ -74,7 +74,7 @@ def grade_completion(task: Task, completion: Completion) -> Grade:
         hidden_dir = task_dir / "hidden_tests"
         harness_dir = Path(__file__).parent / "harness"
         if hidden_dir.is_dir():
-            if isinstance(workspace.sandbox, TrustedLocal):
+            if type(workspace.sandbox) is TrustedLocal:
                 command = [
                     "python3",
                     "-I",

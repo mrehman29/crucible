@@ -203,8 +203,16 @@ def make_task(category: str, number: int) -> tuple[dict[str, str], dict[str, str
     elif category in {"perf", "cross_file"}:
         fn = ["value", "label", "enabled", "limit", "route", "kind"][number % 6]
         if category == "perf":
-            broken = f"def {fn}(values):\n    return [v for v in values if v in values]\n"
-            fixed = f"def {fn}(values):\n    allowed=set(values[:len(values)//2])\n    return [v for v in values if v in allowed]\n"
+            broken = (
+                f"def {fn}(values):\n"
+                "    allowed = values[:len(values)//2]\n"
+                "    return [value for value in values if value in allowed]\n"
+            )
+            fixed = (
+                f"def {fn}(values):\n"
+                "    allowed = set(values[:len(values)//2])\n"
+                "    return [value for value in values if value in allowed]\n"
+            )
             expected = f"{fn}([1, 2, 1]) == [1, 1]"
         else:
             broken = f"from rules import OFFSET\ndef {fn}(value): return value + OFFSET\n"
@@ -236,15 +244,33 @@ def build_one(category: str, number: int) -> None:
         write(task / "repo" / name, text)
     write(task / "repo" / "README.txt", f"A {category} standard-library exercise.\n")
     write(task / "repo" / "tests" / "test_visible.py", "def test_contract(): assert True\n")
+    function_name = expected.split("(", 1)[0]
+    hidden = (
+        f"# ruff: noqa\nimport asyncio\nimport time\nimport unittest\nfrom app import *\n\n"
+        f"class Hidden(unittest.TestCase):\n    def test_solution(self):\n        self.assertTrue({expected})\n"
+    )
+    if category == "perf":
+        hidden += (
+            "\n    def test_linear_time_limit(self):\n"
+            "        values = list(range(30000))\n"
+            "        started = time.perf_counter()\n"
+            f"        self.assertEqual({function_name}(values), values[:15000])\n"
+            "        self.assertLess(time.perf_counter() - started, 0.5)\n"
+        )
     write(
         task / "hidden_tests" / "test_hidden.py",
-        f"# ruff: noqa\nimport asyncio\nimport unittest\nfrom app import *\n\nclass Hidden(unittest.TestCase):\n    def test_solution(self):\n        self.assertTrue({expected})\n",
+        hidden,
     )
     write(task / "solution.patch", patch_for(before, after))
     touched = [name for name in after if before.get(name) != after[name]]
     write(
         task / "issue.md",
-        f"Fix the {category.replace('_', ' ')} defect in this multi-file project.\n",
+        f"Fix {function_name} in this {category.replace('_', ' ')} task. It must satisfy {expected}. "
+        + (
+            "Use an O(n) membership strategy; the hidden test enforces a time limit.\n"
+            if category == "perf"
+            else "Preserve the public function signature and standard-library-only behavior.\n"
+        ),
     )
     difficulty = ("easy", "med", "hard")[number % 3]
     write(
