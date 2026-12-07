@@ -1,0 +1,101 @@
+{
+ "study": "smallmix5",
+ "ci_method": "95% percentile bootstrap, B=4000, tasks resampled within suite, seed 20261212",
+ "models": {
+  "A": {
+   "model_id": "llama4-8b-official-q4km",
+   "family": "llama4",
+   "arch": "dense",
+   "quant": "Q4_K_M",
+   "suites": {
+    "s1_coding": 27.5,
+    "s2_tools": 70.0,
+    "s3_longctx": 54.2,
+    "s4_reasoning": 57.0,
+    "s5_ifeval": 79.2,
+    "s7_honesty": 56.2
+   },
+   "crucible": 57.3,
+   "ci": [
+    54.5,
+    60.2
+   ]
+  },
+  "B": {
+   "model_id": "gemma4-12b-official-q4km",
+   "family": "gemma4",
+   "arch": "dense",
+   "quant": "Q4_K_M",
+   "suites": {
+    "s1_coding": 33.8,
+    "s2_tools": 72.9,
+    "s3_longctx": 63.0,
+    "s4_reasoning": 62.0,
+    "s5_ifeval": 82.1,
+    "s7_honesty": 63.1
+   },
+   "crucible": 62.8,
+   "ci": [
+    59.9,
+    65.7
+   ]
+  },
+  "C": {
+   "model_id": "mistral-small4-24b-bartowski-q4km",
+   "family": "mistral4",
+   "arch": "dense",
+   "quant": "Q4_K_M",
+   "suites": {
+    "s1_coding": 38.8,
+    "s2_tools": 77.5,
+    "s3_longctx": 66.7,
+    "s4_reasoning": 65.0,
+    "s5_ifeval": 82.9,
+    "s7_honesty": 61.3
+   },
+   "crucible": 65.3,
+   "ci": [
+    62.5,
+    68.1
+   ]
+  },
+  "D": {
+   "model_id": "phi5-14b-official-q5km",
+   "family": "phi5",
+   "arch": "dense",
+   "quant": "Q5_K_M",
+   "suites": {
+    "s1_coding": 31.2,
+    "s2_tools": 66.7,
+    "s3_longctx": 51.6,
+    "s4_reasoning": 68.0,
+    "s5_ifeval": 83.8,
+    "s7_honesty": 58.8
+   },
+   "crucible": 60.0,
+   "ci": [
+    57.2,
+    62.8
+   ]
+  },
+  "E": {
+   "model_id": "granite4-tiny-moe-unsloth-q8",
+   "family": "granite4",
+   "arch": "moe",
+   "quant": "Q8_0",
+   "suites": {
+    "s1_coding": 22.5,
+    "s2_tools": 71.2,
+    "s3_longctx": 49.5,
+    "s4_reasoning": 50.0,
+    "s5_ifeval": 77.1,
+    "s7_honesty": 54.4
+   },
+   "crucible": 54.1,
+   "ci": [
+    51.3,
+    56.9
+   ]
+  }
+ }
+}
