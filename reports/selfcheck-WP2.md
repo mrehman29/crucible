@@ -8,7 +8,9 @@ Worktree: `/home/mrehman/agents/crucible_agent/worktrees/wp2`
 - `TMPDIR=/home/mrehman/.tmp uv run --extra dev pytest -q`: PASS, 105 passed.
 - `TMPDIR=/home/mrehman/.tmp uv run --extra dev ruff check .`: PASS.
 - `TMPDIR=/home/mrehman/.tmp uv run --extra dev ruff format --check .`: PASS.
-- `TMPDIR=/home/mrehman/.tmp uv run --extra dev mypy --strict --namespace-packages --explicit-package-bases suites/s1_coding suites/s2_tools suites/s6_efficiency`: PASS, 28 source files.
+- `TMPDIR=/home/mrehman/.tmp uv run --extra dev mypy crucible scripts`: PASS, 40 source files.
+- Literal `TMPDIR=/home/mrehman/.tmp uv run --extra dev mypy --strict --exclude 'suites/s1_coding/tasks/' suites/`: BLOCKED by the intentional namespace-package layout being discovered twice (`s1_coding.generator` and `suites.s1_coding.generator`).
+- Namespace-aware equivalent `TMPDIR=/home/mrehman/.tmp uv run --extra dev mypy --strict --namespace-packages --explicit-package-bases suites/`: PASS, 25 source files.
 - `TMPDIR=/home/mrehman/.tmp uv run python -m crucible.api.export_openapi --check`: PASS, OpenAPI schema is up to date.
 - `TMPDIR=/home/mrehman/.tmp uv run python suites/s1_coding/tools/validate_tasks.py --repeat 3`: PASS, `validated=42 failed=0`.
 - Docker 29.1.3 is running. All 42 task hidden-test containers were probed with `--network none`, read-only `/work` and `/hidden` mounts, and Python 3.11. The trusted validator separately confirmed all 42 original/reference outcomes; the current corpus reference path is deterministic.
