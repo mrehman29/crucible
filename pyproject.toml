@@ -60,7 +60,7 @@ module = ["yaml.*", "uvicorn.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]
-testpaths = ["tests", "suites"]
+testpaths = ["tests", "suites", "analysis/tests"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 norecursedirs = ["suites/s1_coding/tasks"]

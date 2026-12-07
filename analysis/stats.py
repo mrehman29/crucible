@@ -146,6 +146,28 @@ def _efficiency(rows: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
+def _fairness(dataset: Dataset, label_a: str, label_b: str) -> dict[str, Any]:
+    """Check the configured environment identity before speed comparisons."""
+    rows_a = [row for row in dataset.records if row["model_label"] == label_a]
+    rows_b = [row for row in dataset.records if row["model_label"] == label_b]
+    if not dataset.study.fairness.same_engine_required:
+        return {"comparable": True, "reason": "same_engine_required is disabled"}
+    fields = ("engine", "engine_version", "backend_version")
+    identities = [
+        {field: row.get("env", {}).get(field) for field in fields} for row in rows_a + rows_b
+    ]
+    if not identities or any(
+        any(value is None for value in identity.values()) for identity in identities
+    ):
+        return {
+            "comparable": False,
+            "reason": "missing engine, engine_version, or backend_version identity",
+        }
+    if len({tuple(identity.values()) for identity in identities}) != 1:
+        return {"comparable": False, "reason": "engine, engine_version, or backend_version differs"}
+    return {"comparable": True, "reason": "environment identity matches"}
+
+
 def _hypotheses(dataset: Dataset, models: dict[str, Any]) -> list[dict[str, Any]]:
     output: list[dict[str, Any]] = []
     for hypothesis in dataset.study.hypotheses:
@@ -291,11 +313,24 @@ def analyze_dataset(dataset: Dataset) -> dict[str, Any]:
                 "discordant": discordant,
                 "n": len(diffs),
                 "verdict": "inconclusive" if not diffs or (ci[0] <= 0 <= ci[1]) else "supported",
+                "fairness": _fairness(dataset, comparison.a, comparison.b),
             }
         )
     for comp_record, p_holm in zip(comparisons, _holm(raw_ps), strict=True):
         comp_record["p_holm"] = p_holm
     errors = dict(sorted(Counter(str(row["error"]) for row in records if row.get("error")).items()))
+    thinking_effect: dict[str, Any] = {}
+    for label in sorted(dataset.models):
+        on = [row for row in records if row["model_label"] == label and row["thinking"]]
+        off = [row for row in records if row["model_label"] == label and not row["thinking"]]
+        on_by_key = {(row["suite"], row["task_id"], row["seed_set"]): row for row in on}
+        off_by_key = {(row["suite"], row["task_id"], row["seed_set"]): row for row in off}
+        keys = sorted(set(on_by_key) & set(off_by_key))
+        deltas = [float(on_by_key[key]["score"]) - float(off_by_key[key]["score"]) for key in keys]
+        thinking_effect[label] = {
+            "score_delta": sum(deltas) / len(deltas) if deltas else None,
+            "n": len(deltas),
+        }
     efficiency = {
         label: _efficiency([row for row in records if row["model_label"] == label])
         for label in sorted(dataset.models)
@@ -312,7 +347,7 @@ def analyze_dataset(dataset: Dataset) -> dict[str, Any]:
         "suite_stats": suite_stats,
         "comparisons": comparisons,
         "hypotheses": [],
-        "thinking_effect": {},
+        "thinking_effect": thinking_effect,
         "errors": errors,
         "efficiency": efficiency,
         "charts": [],

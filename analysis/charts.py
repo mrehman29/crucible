@@ -84,7 +84,11 @@ def _figure(summary: dict[str, Any], chart_id: str, *, social: bool = False) -> 
         )
         ax.set_ylabel("Generation tok/s")
     elif chart_id == "thinking_effect":
-        rows = summary.get("thinking_effect", {})
+        rows = {
+            label: value
+            for label, value in summary.get("thinking_effect", {}).items()
+            if value.get("score_delta") is not None
+        }
         if not rows:
             raise ValueError("chart is not applicable: no thinking-mode pairs")
         ax.bar(
@@ -92,12 +96,12 @@ def _figure(summary: dict[str, Any], chart_id: str, *, social: bool = False) -> 
         )
         ax.set_ylabel("Thinking score delta")
     else:
-        rows = summary.get("leaderboard", [])
+        rows = [row for row in summary.get("leaderboard", []) if row.get("pass_rate") is not None]
         if not rows:
             raise ValueError("chart is not applicable: no reliability data")
         ax.bar(
             [str(row["label"]) for row in rows],
-            [row["pass_rate"] or 0 for row in rows],
+            [row["pass_rate"] for row in rows],
             color="#735b9b",
         )
         ax.set_ylabel("Pass rate")
@@ -113,11 +117,19 @@ def render_chart(
 ) -> bytes:
     """Render one chart in the requested HTTP format."""
     summary = _summary(results_dir, study)
-    fig = _figure(summary, chart_id, social=social)
-    output = io.BytesIO()
-    fig.savefig(output, format=ext, metadata={"Creator": "Crucible"})
-    plt.close(fig)
-    return output.getvalue()
+    fig: Figure | None = None
+    try:
+        fig = _figure(summary, chart_id, social=social)
+        output = io.BytesIO()
+        fig.savefig(output, format=ext, metadata={"Creator": "Crucible"})
+        return output.getvalue()
+    except Exception:
+        # _figure can reject an inapplicable chart after creating its axes.
+        plt.close("all")
+        raise
+    finally:
+        if fig is not None:
+            plt.close(fig)
 
 
 def render_all(*, study: str, results_dir: Path) -> list[str]:

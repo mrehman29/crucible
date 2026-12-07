@@ -1,0 +1,89 @@
+"""WP4 report templates, fact checks, CLI gates, and atomic retry coverage."""
+
+from __future__ import annotations
+
+import shutil
+from pathlib import Path
+
+import pytest
+from crucible.cli import app
+from crucible.service import ServiceContext, ServiceError, reports
+from typer.testing import CliRunner
+
+from .conftest import result, write_jsonl
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+RUNNER = CliRunner()
+
+
+def _fixture_root(tmp_path: Path) -> None:
+    shutil.copytree(REPO_ROOT / "models", tmp_path / "models")
+    shutil.copytree(REPO_ROOT / "studies", tmp_path / "studies")
+    records = [
+        result(label="A", score=1.0).model_copy(update={"study": "_ci_smoke"}),
+        result(label="B", score=0.5).model_copy(update={"study": "_ci_smoke"}),
+    ]
+    write_jsonl(tmp_path / "results/_ci_smoke/raw/run1/results.jsonl", records)
+
+
+def test_all_templates_and_fact_check_output(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _fixture_root(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    ctx = ServiceContext(root_dir=tmp_path)
+    ids = {item["id"] for item in reports.list_templates()}
+    assert ids == {"summary", "leaderboard", "hypotheses", "limitations", "blog"}
+    for template in sorted(ids):
+        output = reports.generate_report(ctx, "_ci_smoke", template=template, run_id="run1")
+        assert Path(output["path"]).is_file()
+        assert all(row["status"] == "match" for row in output["fact_check"])
+    assert (tmp_path / "report/_ci_smoke/run1/fact_check.md").exists()
+
+
+def test_cli_missing_raw_data_and_ack_wording_flag(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    shutil.copytree(REPO_ROOT / "models", tmp_path / "models")
+    shutil.copytree(REPO_ROOT / "studies", tmp_path / "studies")
+    monkeypatch.chdir(tmp_path)
+    missing = RUNNER.invoke(app, ["analyze", "--study", "studies/_ci_smoke"])
+    assert missing.exit_code != 0
+    assert "raw JSONL" in missing.stdout
+    assert "--ack-wording" in RUNNER.invoke(app, ["report", "--help"]).stdout
+
+
+def test_fact_check_mismatch_and_atomic_retry(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _fixture_root(tmp_path)
+    ctx = ServiceContext(root_dir=tmp_path)
+    reports.generate_report(ctx, "_ci_smoke", run_id="run1")
+    original = (tmp_path / "report/_ci_smoke/run1/summary.md").read_text(encoding="utf-8")
+    monkeypatch.setattr(
+        reports,
+        "atomic_write_text",
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(OSError("interrupt")),
+    )
+    with pytest.raises(OSError):
+        reports.generate_report(ctx, "_ci_smoke", run_id="run1")
+    assert (tmp_path / "report/_ci_smoke/run1/summary.md").read_text(encoding="utf-8") == original
+
+
+@pytest.mark.parametrize("status", ["mismatch", "wording"])
+def test_fact_check_gates_and_wording_ack(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, status: str
+) -> None:
+    _fixture_root(tmp_path)
+    ctx = ServiceContext(root_dir=tmp_path)
+    monkeypatch.setattr(
+        reports,
+        "_fact_rows",
+        lambda _summary: [{"claim": "claim", "source": "/x", "value": 1, "status": status}],
+    )
+    with pytest.raises(ServiceError) as exc:
+        reports.generate_report(ctx, "_ci_smoke", run_id="run1")
+    assert exc.value.status_code == 409
+    if status == "wording":
+        output = reports.generate_report(ctx, "_ci_smoke", run_id="run1", ack_wording=True)
+        assert output["fact_check"][0]["status"] == "wording"

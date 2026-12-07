@@ -1,0 +1,124 @@
+"""WP4 statistics, expectation, fairness, and determinism coverage."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+from crucible.schema import ErrorType
+
+from analysis.stats import BOOTSTRAP_RESAMPLES, analyze_dataset, bootstrap_ci, parse_expect
+
+from .conftest import make_dataset, make_study, result
+
+
+@pytest.mark.parametrize("value", [">=", "<=", ">", "<", ">=2", "<0.5", "ratio>=2", "ratio<1.5"])
+def test_expect_grammar(value: str) -> None:
+    ratio, operator, threshold = parse_expect(value)
+    assert operator in {">=", "<=", ">", "<"}
+    assert threshold == (
+        0.0 if value in {">=", "<=", ">", "<"} else float(value.removeprefix("ratio").lstrip("<=>"))
+    )
+    assert ratio is value.startswith("ratio")
+
+
+@pytest.mark.parametrize("value", ["", "ratio>=", "=1", ">-1", ">x", "==1"])
+def test_expect_rejects_malformed(value: str) -> None:
+    with pytest.raises(ValueError):
+        parse_expect(value)
+
+
+def test_bootstrap_is_10000_resamples_and_deterministic() -> None:
+    assert BOOTSTRAP_RESAMPLES == 10_000
+    first = bootstrap_ci([0.0, 1.0, 0.5])
+    second = bootstrap_ci([0.0, 1.0, 0.5])
+    assert first == second
+    assert 0.0 <= first[0] <= first[1] <= 1.0
+    assert bootstrap_ci([0.25]) == [0.25, 0.25]
+    assert bootstrap_ci([]) == [None, None]
+
+
+def test_quality_weighting_excludes_s6_and_persists_artifacts(tmp_path: Path) -> None:
+    study = make_study(suites=["quality", "other", "s6_efficiency"])
+    study = study.model_copy(update={"score_weights": {"quality": 2.0, "other": 1.0}})
+    records = [
+        result(label="A", score=1.0, suite="quality", seed=1),
+        result(label="A", score=0.0, suite="other", seed=1),
+        result(label="A", score=0.0, suite="s6_efficiency", seed=1, tok_per_s=100),
+        result(label="B", score=0.0, suite="quality", seed=1),
+        result(label="B", score=1.0, suite="other", seed=1),
+    ]
+    summary = analyze_dataset(make_dataset(tmp_path, records=records, study=study))
+    assert summary["models"]["A"]["crucible_score"] == pytest.approx(200 / 3)
+    assert "s6_efficiency" not in summary["models"]["A"]["metrics"]
+    assert (tmp_path / "results/fixture/analysis/summary.json").exists()
+
+
+def test_paired_diffs_mcnemar_and_holm_are_reported(tmp_path: Path) -> None:
+    records = [
+        result(label="A", score=1.0, seed=1),
+        result(label="B", score=0.0, seed=1),
+        result(label="A", score=0.0, seed=2),
+        result(label="B", score=1.0, seed=2),
+    ]
+    summary = analyze_dataset(make_dataset(tmp_path, records=records))
+    comparison = summary["comparisons"][0]
+    assert comparison["diff"] == pytest.approx(0.0)
+    assert comparison["discordant"] == {"a_pass_b_fail": 1, "a_fail_b_pass": 1}
+    assert comparison["n"] == 2
+    assert "p_holm" in comparison
+
+
+def test_errors_and_missing_telemetry_are_separate(tmp_path: Path) -> None:
+    records = [
+        result(label="A", score=0.2, seed=1, error="timeout"),
+        result(label="A", score=0.0, seed=2, error="parse_error"),
+        result(label="A", score=1.0, seed=3, tok_per_s=12, ttft_s=0.2),
+    ]
+    summary = analyze_dataset(make_dataset(tmp_path, records=records))
+    assert summary["errors"] == {"parse_error": 1, "timeout": 1}
+    assert summary["efficiency"]["A"]["gen_tok_per_s"] == 12
+
+
+def test_fairness_and_thinking_effect_are_explicit(tmp_path: Path) -> None:
+    records = [
+        result(
+            label="A",
+            score=1.0,
+            thinking=True,
+            seed=1,
+            env={"engine": "x", "engine_version": "1", "backend_version": "1"},
+        ).model_copy(update={"task_id": "same-task"}),
+        result(
+            label="A",
+            score=0.5,
+            thinking=False,
+            seed=1,
+            env={"engine": "x", "engine_version": "1", "backend_version": "1"},
+        ).model_copy(update={"task_id": "same-task"}),
+        result(
+            label="B",
+            score=0.0,
+            thinking=False,
+            seed=1,
+            env={"engine": "y", "engine_version": "1", "backend_version": "1"},
+        ),
+    ]
+    summary = analyze_dataset(make_dataset(tmp_path, records=records))
+    assert summary["thinking_effect"]["A"] == {"score_delta": 0.5, "n": 1}
+    assert summary["comparisons"][0]["fairness"]["comparable"] is False
+
+
+def test_analysis_is_not_a_stub(tmp_path: Path) -> None:
+    summary = analyze_dataset(make_dataset(tmp_path, records=[result(label="A", score=1.0)]))
+    assert summary["stub"] is False
+
+
+@pytest.mark.parametrize(
+    "error", ["timeout", "parse_error", "api_error", "context_overflow", "tool_loop_limit"]
+)
+def test_every_frozen_error_type_is_counted(tmp_path: Path, error: ErrorType) -> None:
+    summary = analyze_dataset(
+        make_dataset(tmp_path, records=[result(label="A", score=0, error=error)])
+    )
+    assert summary["errors"] == {error: 1}
