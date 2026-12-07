@@ -1536,6 +1536,35 @@ legend {
 .spacing-board > p {
   margin-bottom: 8px !important;
 }
+.cover-board {
+  gap: 16px;
+}
+.cover-board > .row {
+  gap: 12px;
+}
+.cover-board > .row .t-display {
+  font-size: 28px;
+}
+.cover-pills {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.cover-section {
+  display: grid;
+  gap: 4px;
+}
+.cover-section h2,
+.cover-section p {
+  margin: 0;
+}
+.cover-section p {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-body-small);
+}
+.cover-section .data {
+  margin-top: 12px;
+}
 .space-list {
   display: grid;
   gap: 16px;

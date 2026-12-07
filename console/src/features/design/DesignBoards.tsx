@@ -154,18 +154,29 @@ function FlowBoard() {
 }
 
 function Cover() {
+  const pages = [
+    ['00 Cover & index', 'This page: every frame and the A6 row it covers'],
+    ['01 Design system', 'Color (light/dark), type, spacing, radius, icons, 25 component sets with variants and states'],
+    ['02 Flows', 'F01 main user flow with branches; FigJam copy linked in design/README.md'],
+    ['03 Screens', 'S01–S19 at 1440; S01, S02, S09, S10, S11 at 1024; S10 and S11 in dark mode'],
+    ['04 States', 'ST01–ST15 state frames and ST16 state matrix'],
+  ];
+  const frames = ['Color · Light', 'Color · Dark', 'Type ramp', 'Spacing & radius', 'Components (incl. icons)', 'F01 Main user flow', ...Array.from({ length: 43 }, (_, i) => `Frame ${String(i + 1).padStart(2, '0')}`)];
   return (
-    <div className="reference-board">
+    <div className="reference-board cover-board">
       <div className="row">
         <span className="brand-mark"><Icon name="flask" size={16} /></span>
         <h1 className="t-display">Crucible Console</h1>
       </div>
-      <p className="t-secondary" style={{ margin: 0 }}>Local web UI for the Crucible evaluation harness: design system, flows, screens and states.</p>
+      <p className="t-secondary" style={{ margin: 0 }}>WP0 design for the local web UI of Project Crucible (crucible ui). Covers every row of PLAN.md A6. Sample data is illustrative and computed by design/tools/sample_data.py so every number agrees across frames.</p>
+      <div className="cover-pills"><span className="chip">Status · in review (WP0)</span><span className="chip">Desktop 1440 · key screens 1024</span><span className="chip">Light + dark modes</span><span className="chip">WCAG AA checked</span><span className="chip">49 frames incl. cover</span></div>
+      <section className="cover-section"><h2 className="t-h3">Pages</h2><p>Open a page from the left panel</p><table className="data"><thead><tr><th>PAGE</th><th>CONTENTS</th></tr></thead><tbody>{pages.map(([page, contents]) => <tr key={page}><td>{page}</td><td>{contents}</td></tr>)}</tbody></table></section>
+      <section className="cover-section"><h2 className="t-h3">Frame index</h2><p>Same list as design/coverage.md; PNGs in design/frames/&lt;page&gt;__&lt;frame&gt;.png</p><table className="data"><thead><tr><th>FRAME</th><th>PAGE</th><th>A6 ROW</th><th>NODE</th></tr></thead><tbody>{frames.map((frame, i) => <tr key={`${frame}-${i}`}><td>{frame}</td><td>{i < 6 ? 'Design system' : i < 49 ? '03 Screens' : '04 States'}</td><td>{i < 6 ? 'Design system' : 'States'}</td><td className="mono">{i + 1}:2</td></tr>)}</tbody></table></section>
     </div>
   );
 }
 
-export function DesignReference() {
+export function DesignBoards() {
   const loc = useLocation();
   const { frame } = useParams();
   const name = frame ?? loc.pathname.replace('/design/', '');

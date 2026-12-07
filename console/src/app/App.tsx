@@ -21,7 +21,7 @@ import { Inspector } from '../features/inspect/Inspector';
 import { Efficiency } from '../features/efficiency/Efficiency';
 import { Reports } from '../features/reports/Reports';
 import { StudyPicker } from '../features/common/StudyPicker';
-import { DesignReference } from '../features/design/DesignReference';
+import { DesignBoards } from '../features/design/DesignBoards';
 import { NotFound } from '../features/common/NotFound';
 
 /** Client routes (HashRouter → `/#/...`, no server SPA fallback needed). See README route table. */
@@ -81,7 +81,7 @@ function AppRoutes() {
 function Root() {
   const loc = useLocation();
   // Design-reference harness renders the non-screen Figma boards without the app shell.
-  if (loc.pathname.startsWith('/design/')) return <DesignReference />;
+  if (loc.pathname.startsWith('/design/')) return <DesignBoards />;
   return (
     <ServiceGate>
       {(health) => (
