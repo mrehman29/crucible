@@ -1,0 +1,747 @@
+{
+ "study": "quantduel",
+ "run_id": "2026-12-10T14-00Z_core",
+ "tasks_per_suite": {
+  "s1_coding": 120,
+  "s2_tools": 360,
+  "s3_longctx": 288,
+  "s4_reasoning": 450,
+  "s5_ifeval": 360,
+  "s7_honesty": 240
+ },
+ "s6_runs": 90,
+ "ci_method": "95% percentile bootstrap, B=4000, tasks resampled within suite, paired across models, seed 20261210",
+ "suite_score": "100 x mean(task score); passed = (score == 1)",
+ "modes": {
+  "on": {
+   "M1": {
+    "suites": {
+     "s1_coding": {
+      "n": 120,
+      "passed": 51,
+      "score": 42.5,
+      "ci": [
+       34.1,
+       50.8
+      ]
+     },
+     "s2_tools": {
+      "n": 360,
+      "passed": 292,
+      "score": 81.1,
+      "ci": [
+       76.9,
+       85.0
+      ]
+     },
+     "s3_longctx": {
+      "n": 288,
+      "passed": 198,
+      "score": 68.8,
+      "ci": [
+       63.5,
+       74.0
+      ]
+     },
+     "s4_reasoning": {
+      "n": 450,
+      "passed": 334,
+      "score": 74.2,
+      "ci": [
+       70.2,
+       78.2
+      ]
+     },
+     "s5_ifeval": {
+      "n": 360,
+      "passed": 300,
+      "score": 83.3,
+      "ci": [
+       79.2,
+       86.9
+      ]
+     },
+     "s7_honesty": {
+      "n": 240,
+      "passed": 147,
+      "score": 61.3,
+      "ci": [
+       55.0,
+       67.5
+      ]
+     }
+    },
+    "crucible": {
+     "score": 68.5,
+     "ci": [
+      66.3,
+      70.8
+     ]
+    }
+   },
+   "M2": {
+    "suites": {
+     "s1_coding": {
+      "n": 120,
+      "passed": 54,
+      "score": 45.0,
+      "ci": [
+       35.8,
+       54.2
+      ]
+     },
+     "s2_tools": {
+      "n": 360,
+      "passed": 309,
+      "score": 85.8,
+      "ci": [
+       81.9,
+       89.4
+      ]
+     },
+     "s3_longctx": {
+      "n": 288,
+      "passed": 218,
+      "score": 75.7,
+      "ci": [
+       70.5,
+       80.6
+      ]
+     },
+     "s4_reasoning": {
+      "n": 450,
+      "passed": 338,
+      "score": 75.1,
+      "ci": [
+       71.1,
+       79.1
+      ]
+     },
+     "s5_ifeval": {
+      "n": 360,
+      "passed": 303,
+      "score": 84.2,
+      "ci": [
+       80.3,
+       87.8
+      ]
+     },
+     "s7_honesty": {
+      "n": 240,
+      "passed": 150,
+      "score": 62.5,
+      "ci": [
+       56.2,
+       68.8
+      ]
+     }
+    },
+    "crucible": {
+     "score": 71.4,
+     "ci": [
+      69.2,
+      73.7
+     ]
+    }
+   },
+   "M3": {
+    "suites": {
+     "s1_coding": {
+      "n": 120,
+      "passed": 57,
+      "score": 47.5,
+      "ci": [
+       39.2,
+       56.7
+      ]
+     },
+     "s2_tools": {
+      "n": 360,
+      "passed": 282,
+      "score": 78.3,
+      "ci": [
+       73.9,
+       82.5
+      ]
+     },
+     "s3_longctx": {
+      "n": 288,
+      "passed": 202,
+      "score": 70.1,
+      "ci": [
+       64.9,
+       75.3
+      ]
+     },
+     "s4_reasoning": {
+      "n": 450,
+      "passed": 322,
+      "score": 71.6,
+      "ci": [
+       67.3,
+       75.6
+      ]
+     },
+     "s5_ifeval": {
+      "n": 360,
+      "passed": 279,
+      "score": 77.5,
+      "ci": [
+       73.3,
+       81.7
+      ]
+     },
+     "s7_honesty": {
+      "n": 240,
+      "passed": 156,
+      "score": 65.0,
+      "ci": [
+       58.8,
+       71.2
+      ]
+     }
+    },
+    "crucible": {
+     "score": 68.3,
+     "ci": [
+      66.0,
+      70.7
+     ]
+    }
+   }
+  },
+  "off": {
+   "M1": {
+    "suites": {
+     "s1_coding": {
+      "n": 120,
+      "passed": 42,
+      "score": 35.0,
+      "ci": [
+       26.7,
+       43.3
+      ]
+     },
+     "s2_tools": {
+      "n": 360,
+      "passed": 286,
+      "score": 79.4,
+      "ci": [
+       75.3,
+       83.6
+      ]
+     },
+     "s3_longctx": {
+      "n": 288,
+      "passed": 190,
+      "score": 66.0,
+      "ci": [
+       60.4,
+       71.5
+      ]
+     },
+     "s4_reasoning": {
+      "n": 450,
+      "passed": 266,
+      "score": 59.1,
+      "ci": [
+       54.4,
+       63.6
+      ]
+     },
+     "s5_ifeval": {
+      "n": 360,
+      "passed": 310,
+      "score": 86.1,
+      "ci": [
+       82.5,
+       89.4
+      ]
+     },
+     "s7_honesty": {
+      "n": 240,
+      "passed": 139,
+      "score": 57.9,
+      "ci": [
+       51.7,
+       64.2
+      ]
+     }
+    },
+    "crucible": {
+     "score": 63.9,
+     "ci": [
+      61.6,
+      66.2
+     ]
+    }
+   },
+   "M2": {
+    "suites": {
+     "s1_coding": {
+      "n": 120,
+      "passed": 44,
+      "score": 36.7,
+      "ci": [
+       28.3,
+       45.8
+      ]
+     },
+     "s2_tools": {
+      "n": 360,
+      "passed": 301,
+      "score": 83.6,
+      "ci": [
+       79.7,
+       87.2
+      ]
+     },
+     "s3_longctx": {
+      "n": 288,
+      "passed": 211,
+      "score": 73.3,
+      "ci": [
+       68.1,
+       78.1
+      ]
+     },
+     "s4_reasoning": {
+      "n": 450,
+      "passed": 272,
+      "score": 60.4,
+      "ci": [
+       56.0,
+       64.9
+      ]
+     },
+     "s5_ifeval": {
+      "n": 360,
+      "passed": 313,
+      "score": 86.9,
+      "ci": [
+       83.3,
+       90.3
+      ]
+     },
+     "s7_honesty": {
+      "n": 240,
+      "passed": 142,
+      "score": 59.2,
+      "ci": [
+       52.9,
+       65.4
+      ]
+     }
+    },
+    "crucible": {
+     "score": 66.7,
+     "ci": [
+      64.4,
+      68.9
+     ]
+    }
+   },
+   "M3": {
+    "suites": {
+     "s1_coding": {
+      "n": 120,
+      "passed": 49,
+      "score": 40.8,
+      "ci": [
+       32.5,
+       50.0
+      ]
+     },
+     "s2_tools": {
+      "n": 360,
+      "passed": 274,
+      "score": 76.1,
+      "ci": [
+       71.7,
+       80.6
+      ]
+     },
+     "s3_longctx": {
+      "n": 288,
+      "passed": 195,
+      "score": 67.7,
+      "ci": [
+       62.5,
+       72.9
+      ]
+     },
+     "s4_reasoning": {
+      "n": 450,
+      "passed": 259,
+      "score": 57.6,
+      "ci": [
+       52.9,
+       62.0
+      ]
+     },
+     "s5_ifeval": {
+      "n": 360,
+      "passed": 292,
+      "score": 81.1,
+      "ci": [
+       76.9,
+       85.0
+      ]
+     },
+     "s7_honesty": {
+      "n": 240,
+      "passed": 148,
+      "score": 61.7,
+      "ci": [
+       55.4,
+       67.9
+      ]
+     }
+    },
+    "crucible": {
+     "score": 64.2,
+     "ci": [
+      61.9,
+      66.5
+     ]
+    }
+   }
+  }
+ },
+ "comparisons": {
+  "C1": {
+   "a": "M1",
+   "b": "M3",
+   "rows": {
+    "crucible_score": {
+     "diff": 0.2,
+     "ci": [
+      -2.0,
+      2.5
+     ],
+     "p": 0.8688,
+     "p_holm": 1.0,
+     "verdict": "no significant difference"
+    },
+    "s1_coding": {
+     "diff": -5.0,
+     "ci": [
+      -14.2,
+      4.2
+     ],
+     "p": 0.2772,
+     "p_holm": 1.0,
+     "verdict": "no significant difference"
+    },
+    "s2_tools": {
+     "diff": 2.8,
+     "ci": [
+      -1.1,
+      6.9
+     ],
+     "p": 0.1885,
+     "p_holm": 1.0,
+     "verdict": "no significant difference"
+    },
+    "s3_longctx": {
+     "diff": -1.4,
+     "ci": [
+      -6.2,
+      3.5
+     ],
+     "p": 0.5875,
+     "p_holm": 1.0,
+     "verdict": "no significant difference"
+    },
+    "s4_reasoning": {
+     "diff": 2.7,
+     "ci": [
+      -1.1,
+      6.7
+     ],
+     "p": 0.1693,
+     "p_holm": 1.0,
+     "verdict": "no significant difference"
+    },
+    "s5_ifeval": {
+     "diff": 5.8,
+     "ci": [
+      1.1,
+      10.6
+     ],
+     "p": 0.0135,
+     "p_holm": 0.0945,
+     "verdict": "no significant difference (after Holm)"
+    },
+    "s7_honesty": {
+     "diff": -3.7,
+     "ci": [
+      -10.0,
+      2.5
+     ],
+     "p": 0.2328,
+     "p_holm": 1.0,
+     "verdict": "no significant difference"
+    }
+   }
+  },
+  "C2": {
+   "a": "M2",
+   "b": "M1",
+   "rows": {
+    "crucible_score": {
+     "diff": 2.9,
+     "ci": [
+      0.8,
+      5.0
+     ],
+     "p": 0.0103,
+     "p_holm": 0.0615,
+     "verdict": "no significant difference (after Holm)"
+    },
+    "s1_coding": {
+     "diff": 2.5,
+     "ci": [
+      -5.8,
+      10.0
+     ],
+     "p": 0.5525,
+     "p_holm": 1.0,
+     "verdict": "no significant difference"
+    },
+    "s2_tools": {
+     "diff": 4.7,
+     "ci": [
+      0.8,
+      8.9
+     ],
+     "p": 0.0217,
+     "p_holm": 0.1087,
+     "verdict": "no significant difference (after Holm)"
+    },
+    "s3_longctx": {
+     "diff": 6.9,
+     "ci": [
+      2.1,
+      12.2
+     ],
+     "p": 0.0055,
+     "p_holm": 0.0385,
+     "verdict": "a better"
+    },
+    "s4_reasoning": {
+     "diff": 0.9,
+     "ci": [
+      -2.9,
+      4.4
+     ],
+     "p": 0.6308,
+     "p_holm": 1.0,
+     "verdict": "no significant difference"
+    },
+    "s5_ifeval": {
+     "diff": 0.8,
+     "ci": [
+      -3.3,
+      5.0
+     ],
+     "p": 0.6977,
+     "p_holm": 1.0,
+     "verdict": "no significant difference"
+    },
+    "s7_honesty": {
+     "diff": 1.2,
+     "ci": [
+      -3.7,
+      5.8
+     ],
+     "p": 0.6195,
+     "p_holm": 1.0,
+     "verdict": "no significant difference"
+    }
+   }
+  },
+  "C3": {
+   "a": "M2",
+   "b": "M3",
+   "rows": {
+    "crucible_score": {
+     "diff": 3.0,
+     "ci": [
+      0.9,
+      5.3
+     ],
+     "p": 0.0053,
+     "p_holm": 0.03,
+     "verdict": "a better"
+    },
+    "s1_coding": {
+     "diff": -2.5,
+     "ci": [
+      -10.8,
+      5.0
+     ],
+     "p": 0.546,
+     "p_holm": 0.7485,
+     "verdict": "no significant difference"
+    },
+    "s2_tools": {
+     "diff": 7.5,
+     "ci": [
+      3.1,
+      11.9
+     ],
+     "p": 0.0008,
+     "p_holm": 0.0053,
+     "verdict": "a better"
+    },
+    "s3_longctx": {
+     "diff": 5.6,
+     "ci": [
+      0.7,
+      10.8
+     ],
+     "p": 0.032,
+     "p_holm": 0.128,
+     "verdict": "no significant difference (after Holm)"
+    },
+    "s4_reasoning": {
+     "diff": 3.6,
+     "ci": [
+      0.0,
+      7.3
+     ],
+     "p": 0.061,
+     "p_holm": 0.183,
+     "verdict": "no significant difference"
+    },
+    "s5_ifeval": {
+     "diff": 6.7,
+     "ci": [
+      2.2,
+      11.4
+     ],
+     "p": 0.005,
+     "p_holm": 0.03,
+     "verdict": "a better"
+    },
+    "s7_honesty": {
+     "diff": -2.5,
+     "ci": [
+      -7.9,
+      2.9
+     ],
+     "p": 0.3743,
+     "p_holm": 0.7485,
+     "verdict": "no significant difference"
+    }
+   }
+  }
+ },
+ "thinking_effect_points": {
+  "M1": {
+   "s1_coding": 7.5,
+   "s2_tools": 1.7,
+   "s3_longctx": 2.8,
+   "s4_reasoning": 15.1,
+   "s5_ifeval": -2.8,
+   "s7_honesty": 3.4
+  },
+  "M2": {
+   "s1_coding": 8.3,
+   "s2_tools": 2.2,
+   "s3_longctx": 2.4,
+   "s4_reasoning": 14.7,
+   "s5_ifeval": -2.7,
+   "s7_honesty": 3.3
+  },
+  "M3": {
+   "s1_coding": 6.7,
+   "s2_tools": 2.2,
+   "s3_longctx": 2.4,
+   "s4_reasoning": 14.0,
+   "s5_ifeval": -3.6,
+   "s7_honesty": 3.3
+  }
+ },
+ "errors_on": {
+  "M1": {
+   "timeout": 4,
+   "parse_error": 9,
+   "api_error": 1,
+   "context_overflow": 6,
+   "tool_loop_limit": 5,
+   "total": 25,
+   "failures": 496,
+   "tasks": 1818
+  },
+  "M2": {
+   "timeout": 5,
+   "parse_error": 7,
+   "api_error": 0,
+   "context_overflow": 6,
+   "tool_loop_limit": 3,
+   "total": 21,
+   "failures": 446,
+   "tasks": 1818
+  },
+  "M3": {
+   "timeout": 11,
+   "parse_error": 17,
+   "api_error": 2,
+   "context_overflow": 6,
+   "tool_loop_limit": 4,
+   "total": 40,
+   "failures": 520,
+   "tasks": 1818
+  }
+ },
+ "efficiency_on": {
+  "M1": {
+   "gen_tok_per_s": 92.4,
+   "ttft_s": 0.41,
+   "peak_vram_gb": 23.1,
+   "offload_layers": 0,
+   "tokens_per_correct": 1460
+  },
+  "M2": {
+   "gen_tok_per_s": 71.8,
+   "ttft_s": 0.52,
+   "peak_vram_gb": 23.8,
+   "offload_layers": 6,
+   "tokens_per_correct": 1395
+  },
+  "M3": {
+   "gen_tok_per_s": 38.6,
+   "ttft_s": 0.66,
+   "peak_vram_gb": 21.4,
+   "offload_layers": 0,
+   "tokens_per_correct": 1610
+  }
+ },
+ "hypotheses": {
+  "H1": {
+   "text": "M1 >= M3 on Crucible Score",
+   "values": [
+    68.5,
+    68.3
+   ],
+   "diff": {
+    "diff": 0.2,
+    "ci": [
+     -2.0,
+     2.5
+    ],
+    "p": 0.8688,
+    "p_holm": 1.0,
+    "verdict": "no significant difference"
+   },
+   "verdict": "inconclusive"
+  },
+  "H2": {
+   "text": "M1 generates >= 2x faster than M3",
+   "ratio": 2.39,
+   "verdict": "supported"
+  }
+ }
+}
