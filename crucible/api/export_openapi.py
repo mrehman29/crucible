@@ -71,6 +71,21 @@ def main(argv: list[str] | None = None) -> int:
         base_ref = os.environ.get("CRUCIBLE_CONTRACT_BASE", "origin/main")
         try:
             base = _merge_base(repo_root, base_ref)
+            if base is None and base_ref == "origin/main":
+                subprocess.run(
+                    [
+                        "git",
+                        "fetch",
+                        "--no-tags",
+                        "origin",
+                        "+refs/heads/main:refs/remotes/origin/main",
+                    ],
+                    cwd=str(repo_root),
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                base = _merge_base(repo_root, base_ref)
         except OSError:
             base = None
         if base is None:

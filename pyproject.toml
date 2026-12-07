@@ -38,7 +38,7 @@ packages = ["crucible"]
 target-version = "py311"
 line-length = 100
 src = ["crucible", "scripts", "tests"]
-extend-exclude = ["reports"]
+extend-exclude = ["reports", "design"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM"]
