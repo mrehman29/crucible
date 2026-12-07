@@ -1,0 +1,8 @@
+--- a/app.py
++++ b/app.py
+@@ -3,4 +3,4 @@
+ def queue_items(values):
+     q=queue.Queue()
+     for v in values: q.put(v)
+-    return [q.get() for _ in range(q.qsize()-1)]
++    return [q.get() for _ in range(q.qsize())]

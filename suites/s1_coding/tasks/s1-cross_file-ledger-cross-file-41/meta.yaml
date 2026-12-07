@@ -1,0 +1,5 @@
+id: s1-cross_file-ledger-cross-file-41
+category: cross_file
+difficulty: hard
+files_touched: [rules.py]
+hidden_timeout_s: 10

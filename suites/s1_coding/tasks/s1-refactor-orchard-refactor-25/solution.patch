@@ -1,0 +1,12 @@
+--- a/app.py
++++ b/app.py
+@@ -1,2 +1,2 @@
+ # ruff: noqa
+-def names(value): return None
++from helpers import names
+--- a/helpers.py
++++ b/helpers.py
+@@ -1,2 +1,2 @@
+ # ruff: noqa
+-def total(value): return 0
++def names(rows): return [r['name'] for r in rows]

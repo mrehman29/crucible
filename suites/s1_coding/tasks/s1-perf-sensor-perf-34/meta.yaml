@@ -1,0 +1,5 @@
+id: s1-perf-sensor-perf-34
+category: perf
+difficulty: med
+files_touched: [app.py, rules.py]
+hidden_timeout_s: 10

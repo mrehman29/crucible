@@ -1,0 +1,9 @@
+--- a/app.py
++++ b/app.py
+@@ -1,3 +1,5 @@
+ # ruff: noqa
+ def rotate(values, steps):
+-    return values[steps:] + values[:steps]
++    if not values: return []
++    steps %= len(values)
++    return values[-steps:] + values[:-steps] if steps else list(values)

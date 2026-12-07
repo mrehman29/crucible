@@ -1,0 +1,6 @@
+--- a/rules.py
++++ b/rules.py
+@@ -1,2 +1,2 @@
+ # ruff: noqa
+-OFFSET = 1
++OFFSET = 0

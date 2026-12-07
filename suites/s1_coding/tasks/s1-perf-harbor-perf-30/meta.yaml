@@ -1,0 +1,5 @@
+id: s1-perf-harbor-perf-30
+category: perf
+difficulty: easy
+files_touched: [app.py, rules.py]
+hidden_timeout_s: 10

@@ -1,0 +1,5 @@
+id: s1-api_misuse-harbor-api-misuse-06
+category: api_misuse
+difficulty: easy
+files_touched: [app.py]
+hidden_timeout_s: 10

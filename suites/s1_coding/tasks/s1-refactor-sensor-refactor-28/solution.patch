@@ -1,0 +1,12 @@
+--- a/app.py
++++ b/app.py
+@@ -1,2 +1,2 @@
+ # ruff: noqa
+-def clean(value): return None
++from helpers import clean
+--- a/helpers.py
++++ b/helpers.py
+@@ -1,2 +1,2 @@
+ # ruff: noqa
+-def total(value): return 0
++def clean(text): return text.strip().lower()

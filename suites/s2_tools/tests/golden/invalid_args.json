@@ -1,0 +1,1 @@
+{"name":"invalid_args","category":"single","text":"no result","messages":[{"role":"assistant","tool_calls":[{"function":{"name":"find_user","arguments":"{"}}]}],"expected_score":0.0,"counters":{"invalid_json_args":1,"hallucinated_tool":0,"unnecessary_call":0}}

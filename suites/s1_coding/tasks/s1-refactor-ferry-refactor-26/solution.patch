@@ -1,0 +1,12 @@
+--- a/app.py
++++ b/app.py
+@@ -1,2 +1,2 @@
+ # ruff: noqa
+-def active(value): return None
++from helpers import active
+--- a/helpers.py
++++ b/helpers.py
+@@ -1,2 +1,2 @@
+ # ruff: noqa
+-def total(value): return 0
++def active(rows): return [r for r in rows if r.get('active')]

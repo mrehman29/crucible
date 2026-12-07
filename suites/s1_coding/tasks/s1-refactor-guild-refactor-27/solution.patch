@@ -1,0 +1,12 @@
+--- a/app.py
++++ b/app.py
+@@ -1,2 +1,2 @@
+ # ruff: noqa
+-def as_dict(value): return None
++from helpers import as_dict
+--- a/helpers.py
++++ b/helpers.py
+@@ -1,2 +1,2 @@
+ # ruff: noqa
+-def total(value): return 0
++def as_dict(rows): return dict(rows)

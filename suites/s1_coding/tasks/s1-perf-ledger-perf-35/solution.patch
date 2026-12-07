@@ -1,0 +1,14 @@
+--- a/app.py
++++ b/app.py
+@@ -1,4 +1,4 @@
+ # ruff: noqa
+ def kind(values):
+-    allowed = values[:len(values)//2]
++    allowed = set(values[:len(values)//2])
+     return [value for value in values if value in allowed]
+--- a/rules.py
++++ b/rules.py
+@@ -1,2 +1,2 @@
+ # ruff: noqa
+-OFFSET = 1
++OFFSET = 0

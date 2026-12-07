@@ -1,0 +1,5 @@
+id: s1-cross_file-harbor-cross-file-36
+category: cross_file
+difficulty: easy
+files_touched: [rules.py]
+hidden_timeout_s: 10

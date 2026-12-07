@@ -1,0 +1,5 @@
+id: s1-api_misuse-sensor-api-misuse-10
+category: api_misuse
+difficulty: med
+files_touched: [app.py]
+hidden_timeout_s: 10

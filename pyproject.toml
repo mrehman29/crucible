@@ -38,7 +38,7 @@ packages = ["crucible"]
 target-version = "py311"
 line-length = 100
 src = ["crucible", "scripts", "tests"]
-extend-exclude = ["reports", "design"]
+extend-exclude = ["reports", "design", "suites/s1_coding/tasks"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM"]
@@ -46,6 +46,7 @@ ignore = ["B008"]
 
 [tool.mypy]
 python_version = "3.11"
+exclude = ["suites/s1_coding/tasks", "suites/s1_coding/tools/build_tasks.py", "suites/.*/tests"]
 strict = true
 warn_return_any = true
 warn_unused_configs = true
@@ -60,3 +61,4 @@ ignore_missing_imports = true
 testpaths = ["tests", "suites"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
+norecursedirs = ["suites/s1_coding/tasks"]

@@ -1,0 +1,5 @@
+id: s1-concurrency-ledger-concurrency-17
+category: concurrency
+difficulty: hard
+files_touched: [app.py]
+hidden_timeout_s: 10

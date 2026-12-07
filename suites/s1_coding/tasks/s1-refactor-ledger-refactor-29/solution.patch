@@ -1,0 +1,12 @@
+--- a/app.py
++++ b/app.py
+@@ -1,2 +1,2 @@
+ # ruff: noqa
+-def join_lines(value): return None
++from helpers import join_lines
+--- a/helpers.py
++++ b/helpers.py
+@@ -1,2 +1,2 @@
+ # ruff: noqa
+-def total(value): return 0
++def join_lines(rows): return '\n'.join(rows)

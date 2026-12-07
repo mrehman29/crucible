@@ -1,0 +1,5 @@
+id: s1-feature-guild-feature-21
+category: feature
+difficulty: easy
+files_touched: [app.py]
+hidden_timeout_s: 10

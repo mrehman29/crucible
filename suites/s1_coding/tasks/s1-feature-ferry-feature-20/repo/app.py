@@ -1,0 +1,3 @@
+# ruff: noqa
+def chunks(values, size):
+    return [values[i:i+size] for i in range(0, len(values), size+1)]

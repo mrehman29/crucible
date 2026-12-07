@@ -1,0 +1,5 @@
+id: s1-logic-ferry-logic-02
+category: logic
+difficulty: hard
+files_touched: [app.py]
+hidden_timeout_s: 10
