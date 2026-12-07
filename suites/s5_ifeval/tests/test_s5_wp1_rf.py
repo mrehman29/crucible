@@ -45,7 +45,7 @@ def test_b3_s5_rf_unsupported_400_no_retry_no_grader(
     """B3: S5 -rf task against 400 'response_format not supported' -> api_error, 1 request, grader not called."""
     load_plugins(REPO_ROOT)
     suite = get_suite("s5_ifeval")
-    tasks = suite.generate(1, 2, {"n_tasks": 2})
+    tasks = suite.generate(1, 2, {"types": ["json"], "n_tasks": 2})
     rf_task = next(t for t in tasks if t.meta.get("variant") == "rf")
     assert "response_format" in suite.build_messages(rf_task)
 
@@ -89,6 +89,7 @@ thinking_modes: [off]
 suites: [s5_ifeval]
 suite_options:
   s5_ifeval:
+    types: [json]
     n_tasks: 2
 seeds:
   public: [1]
