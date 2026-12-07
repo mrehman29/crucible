@@ -1,6 +1,6 @@
 # WP4 Self-Check
 
-Commit under review: see final `HEAD` after verification.
+Commit under review: `d5a655f`
 
 ## Verification
 
