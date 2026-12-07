@@ -1,5 +1,8 @@
 """Study-driven analysis entry point for Crucible."""
 
+from pathlib import Path
+from typing import Any
+
 from .load import load_dataset
 from .stats import analyze_dataset
 
@@ -8,10 +11,10 @@ def analyze_study(
     *,
     study: str,
     run_id: str | None = None,
-    results_dir=None,
-    studies_dir=None,
-    models_dir=None,
-) -> dict:
+    results_dir: Path | None = None,
+    studies_dir: Path | None = None,
+    models_dir: Path | None = None,
+) -> dict[str, Any]:
     """Load raw results, compute deterministic statistics, and persist artifacts."""
     dataset = load_dataset(
         study,

@@ -142,6 +142,7 @@ def load_plugins(root: Path | None = None) -> list[str]:
     for builtin in ("crucible.smoke_suite", "crucible.backends", "crucible.reasoning"):
         if builtin not in sys.modules:
             importlib.import_module(builtin)
+    importlib.import_module("analysis.charts")
 
     base = (root or Path.cwd()) / "suites"
     if base.is_dir():

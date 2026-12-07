@@ -5,7 +5,7 @@ from __future__ import annotations
 import random
 import re
 from collections import Counter, defaultdict
-from typing import Any
+from typing import Any, cast
 
 from crucible.runner import atomic_write_json, atomic_write_text
 
@@ -221,7 +221,7 @@ def analyze_dataset(dataset: Dataset) -> dict[str, Any]:
         else:
             weights = {str(key): float(value) for key, value in dataset.study.score_weights.items()}
         available = [
-            (suite_values[suite], weights.get(suite, 0.0))
+            (float(cast(float, suite_values[suite])), weights.get(suite, 0.0))
             for suite in quality_suites
             if suite_values.get(suite) is not None and weights.get(suite, 0.0) > 0
         ]
@@ -292,8 +292,8 @@ def analyze_dataset(dataset: Dataset) -> dict[str, Any]:
                 "verdict": "inconclusive" if not diffs or (ci[0] <= 0 <= ci[1]) else "supported",
             }
         )
-    for comparison, p_holm in zip(comparisons, _holm(raw_ps), strict=True):
-        comparison["p_holm"] = p_holm
+    for comp_record, p_holm in zip(comparisons, _holm(raw_ps), strict=True):
+        comp_record["p_holm"] = p_holm
     errors = dict(sorted(Counter(str(row["error"]) for row in records if row.get("error")).items()))
     efficiency = {
         label: _efficiency([row for row in records if row["model_label"] == label])
@@ -329,6 +329,12 @@ def analyze_dataset(dataset: Dataset) -> dict[str, Any]:
         directory / "surprises.md",
         "# Surprises\n\nInsufficient data for deterministic surprise selection.\n",
     )
+    from .charts import render_all
+
+    summary["charts"] = render_all(
+        study=dataset.study_name, results_dir=dataset.analysis_dir.parent.parent
+    )
+    atomic_write_json(directory / "summary.json", summary)
     return summary
 
 

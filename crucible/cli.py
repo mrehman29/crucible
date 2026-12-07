@@ -229,7 +229,7 @@ def analyze_study(
     study: str = typer.Option(..., "--study", help="Study path or name"),
     run_id: str | None = typer.Option(None, "--run-id"),
 ) -> None:
-    """Run analysis on study results (delegates to WP4 or WP1 summary stub)."""
+    """Run deterministic analysis on validated study results."""
     name = _study_name_from_arg(study)
     try:
         out = svc_analysis.get_analysis(_ctx(), name, run_id=run_id)
@@ -244,11 +244,14 @@ def report_study(
     study: str = typer.Option(..., "--study", help="Study path or name"),
     run_id: str | None = typer.Option(None, "--run-id"),
     template: str = typer.Option("summary", "--template"),
+    ack_wording: bool = typer.Option(False, "--ack-wording"),
 ) -> None:
     """Generate a study report under `report/<study>/<run_id>/`."""
     name = _study_name_from_arg(study)
     try:
-        out = svc_reports.generate_report(_ctx(), name, template=template, run_id=run_id)
+        out = svc_reports.generate_report(
+            _ctx(), name, template=template, run_id=run_id, ack_wording=ack_wording
+        )
     except ServiceError as exc:
         console.print(f"[red]{exc.message}[/red]")
         raise typer.Exit(code=1) from exc
