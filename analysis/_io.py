@@ -22,3 +22,8 @@ def atomic_write_bytes(path: Path, data: bytes) -> None:
         with suppress(FileNotFoundError):
             os.unlink(name)
         raise
+
+
+def atomic_write_text(path: Path, text: str) -> None:
+    """Write text through a unique, fsynced sibling before replacing the target."""
+    atomic_write_bytes(path, text.encode("utf-8"))

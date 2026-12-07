@@ -12,11 +12,10 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from crucible.registry import register_chart
-from crucible.runner import atomic_write_text
 from crucible.security import resolve_contained_path
 from matplotlib.figure import Figure
 
-from ._io import atomic_write_bytes
+from ._io import atomic_write_bytes, atomic_write_text
 
 CHART_IDS = (
     "suite_scores",

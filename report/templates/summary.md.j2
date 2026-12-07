@@ -12,7 +12,7 @@
 
 ## Comparisons
 {% for row in summary.comparisons -%}
-- {{ row.a }} vs {{ row.b }} ({{ row.suite }}): {{ row.verdict }}; {{ row.question | text }}; difference {{ fact(row.id ~ ' ' ~ row.suite ~ ' difference', '/comparisons/' ~ loop.index0 ~ '/diff', row.diff) }}.
+- {{ row.a | text }} vs {{ row.b | text }} ({{ row.suite | text }}): {{ row.verdict | text }}; {{ row.question | text }}; difference {{ fact(row.id ~ ' ' ~ row.suite ~ ' difference', '/comparisons/' ~ loop.index0 ~ '/diff', row.diff) }}.
 {% endfor %}
 
 ## Hypotheses

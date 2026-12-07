@@ -8,7 +8,13 @@ import pytest
 from crucible.schema import ErrorType
 
 from analysis.load import AnalysisError
-from analysis.stats import BOOTSTRAP_RESAMPLES, _paired, analyze_dataset, bootstrap_ci, parse_expect
+from analysis.stats import (
+    BOOTSTRAP_RESAMPLES,
+    _paired,
+    analyze_dataset,
+    bootstrap_ci,
+    parse_expect,
+)
 
 from .conftest import make_dataset, make_study, result
 
@@ -48,9 +54,19 @@ def test_paired_rejects_duplicate_pairing_keys() -> None:
         _paired([row, dict(row)], [])
 
 
+def test_paired_returns_task_ids_in_diff_order() -> None:
+    left = result(label="A", score=1.0, seed=1).model_dump(mode="json", exclude={"seed"})
+    right = result(label="B", score=0.0, seed=1).model_dump(mode="json", exclude={"seed"})
+    diffs, _, task_ids = _paired([left], [right])
+    assert diffs == [1.0]
+    assert task_ids == [left["task_id"]]
+
+
 def test_quality_weighting_excludes_s6_and_persists_artifacts(tmp_path: Path) -> None:
     study = make_study(suites=["quality", "other", "s6_efficiency"])
-    study = study.model_copy(update={"score_weights": {"quality": 2.0, "other": 1.0}})
+    study = study.model_copy(
+        update={"score_weights": {"quality": 2.0, "other": 1.0, "s6_efficiency": 100.0}}
+    )
     records = [
         result(label="A", score=1.0, suite="quality", seed=1),
         result(label="A", score=0.0, suite="other", seed=1),
@@ -183,6 +199,111 @@ def test_hypothesis_ci_crossing_is_inconclusive(tmp_path: Path) -> None:
     ][0]
     assert hypothesis["verdict"] == "inconclusive"
     assert hypothesis["ci"][0] <= 0 <= hypothesis["ci"][1]
+
+
+def test_speed_hypothesis_excludes_errors_and_zero_throughput(tmp_path: Path) -> None:
+    study = make_study(
+        hypotheses=[
+            {
+                "id": "H1",
+                "text": "A is faster",
+                "check": {
+                    "metric": "gen_tok_per_s",
+                    "compare": ["A", "B"],
+                    "expect": ">=1",
+                },
+            }
+        ]
+    )
+    records = [
+        result(label="A", score=0.5, seed=1, tok_per_s=50),
+        result(label="B", score=0.5, seed=1, tok_per_s=40),
+        result(label="A", score=0.5, seed=2, tok_per_s=0),
+        result(label="B", score=0.5, seed=2, tok_per_s=40),
+        result(label="A", score=0.5, seed=3, tok_per_s=50, error="timeout"),
+        result(label="B", score=0.5, seed=3, tok_per_s=40),
+    ]
+    hypothesis = analyze_dataset(make_dataset(tmp_path, records=records, study=study))[
+        "hypotheses"
+    ][0]
+    assert hypothesis["values"] == {"a": 50.0, "b": 40.0}
+    assert hypothesis["excluded_pairs"] == 2
+
+
+def test_ratio_hypothesis_bootstraps_heterogeneous_tasks(tmp_path: Path) -> None:
+    study = make_study(
+        hypotheses=[
+            {
+                "id": "H1",
+                "text": "A is faster",
+                "check": {
+                    "metric": "gen_tok_per_s",
+                    "compare": ["A", "B"],
+                    "expect": "ratio>=1.1",
+                },
+            }
+        ]
+    )
+    pairs = [(30, 10), (21, 20), (40, 30)]
+    records = []
+    for seed, (a_speed, b_speed) in enumerate(pairs, 1):
+        task = f"heterogeneous-{seed}"
+        records.extend(
+            [
+                result(label="A", score=0.5, seed=seed, tok_per_s=a_speed).model_copy(
+                    update={"task_id": task}
+                ),
+                result(label="B", score=0.5, seed=seed, tok_per_s=b_speed).model_copy(
+                    update={"task_id": task}
+                ),
+            ]
+        )
+    hypothesis = analyze_dataset(make_dataset(tmp_path, records=records, study=study))[
+        "hypotheses"
+    ][0]
+    assert hypothesis["ci"][0] < hypothesis["observed"] < hypothesis["ci"][1]
+    assert hypothesis["verdict"] == "inconclusive"
+    assert hypothesis["values"]["a"] == pytest.approx(91 / 3)
+    assert hypothesis["values"]["b"] == pytest.approx(60 / 3)
+
+
+def test_ratio_hypothesis_zero_denominator_is_inconclusive(tmp_path: Path) -> None:
+    study = make_study(
+        hypotheses=[
+            {
+                "id": "H1",
+                "text": "A is faster",
+                "check": {
+                    "metric": "gen_tok_per_s",
+                    "compare": ["A", "B"],
+                    "expect": "ratio>=1.1",
+                },
+            }
+        ]
+    )
+    records = [
+        result(label=label, score=0.5, seed=1, tok_per_s=0).model_copy(update={"task_id": "zero"})
+        for label in ("A", "B")
+    ]
+    hypothesis = analyze_dataset(make_dataset(tmp_path, records=records, study=study))[
+        "hypotheses"
+    ][0]
+    assert hypothesis["observed"] is None
+    assert hypothesis["verdict"] == "inconclusive"
+
+
+def test_comparison_single_and_empty_suites_are_insufficient_data(tmp_path: Path) -> None:
+    study = make_study(suites=["quality", "empty"])
+    records = [
+        result(label="A", score=1.0, seed=1),
+        result(label="B", score=0.0, seed=1),
+    ]
+    comparisons = analyze_dataset(make_dataset(tmp_path, records=records, study=study))[
+        "comparisons"
+    ]
+    assert comparisons[0]["verdict"] == "insufficient_data"
+    assert comparisons[1]["verdict"] == "insufficient_data"
+    assert comparisons[1]["p_holm"] is None
 
 
 def test_errors_and_missing_telemetry_are_separate(tmp_path: Path) -> None:

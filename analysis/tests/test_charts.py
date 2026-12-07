@@ -84,6 +84,14 @@ def test_zip_is_deterministic_and_empty_or_crashed_charts_fail(
     assert first == second
     with zipfile.ZipFile(io.BytesIO(first)) as archive:
         assert "manifest.json" in archive.namelist()
+        manifest = json.loads(archive.read("manifest.json"))
+        expected = {"manifest.json"}
+        for item in manifest["charts"]:
+            if item["status"] == "ok":
+                expected.update(
+                    {f"{item['id']}.png", f"{item['id']}.svg", f"{item['id']}_1080.png"}
+                )
+        assert set(archive.namelist()) == expected
     shutil_dir = tmp_path / "empty"
     shutil_dir.mkdir()
     with pytest.raises(ServiceError, match="charts are not available"):

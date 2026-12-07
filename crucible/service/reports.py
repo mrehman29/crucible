@@ -8,12 +8,14 @@ from importlib import resources
 from pathlib import Path
 from typing import Any
 
+from analysis._io import atomic_write_text
 from jinja2 import Environment, FileSystemLoader, StrictUndefined
 
 from crucible.config import load_raw_yaml
-from crucible.runner import atomic_write_text, validate_run_id
+from crucible.runner import validate_run_id
 from crucible.security import PathContainmentError, resolve_contained_path
 from crucible.service import ServiceContext, ServiceError
+from crucible.service.analysis import analysis_lock
 from crucible.service.studies import _resolve_study_dir
 
 _TEMPLATES = (
@@ -79,6 +81,20 @@ def generate_report(
     run_id: str | None = None,
     ack_wording: bool = False,
 ) -> dict[str, Any]:
+    with analysis_lock(ctx, study, exclusive=False):
+        return _generate_report(
+            ctx, study, template=template, run_id=run_id, ack_wording=ack_wording
+        )
+
+
+def _generate_report(
+    ctx: ServiceContext,
+    study: str,
+    *,
+    template: str = "summary",
+    run_id: str | None = None,
+    ack_wording: bool = False,
+) -> dict[str, Any]:
     """Render a selected generic template only after analysis and fact checks pass."""
     selected = next((item for item in _TEMPLATES if item["id"] == template), None)
     if selected is None:
@@ -129,31 +145,10 @@ def generate_report(
         claims.append({"claim": claim, "source": pointer, "value": value})
         return value
 
-    def text(value: Any) -> str:
-        return f'<span data-study-prose="true">{value}</span>'
+    prose_sentinel = "\x1eSTUDY_PROSE\x1e"
 
-    def claim_higher(index: int, winner: str) -> str:
-        comparisons = summary.get("comparisons", [])
-        if not isinstance(index, int) or index < 0 or index >= len(comparisons):
-            return ""
-        item = comparisons[index]
-        winner_side = "a" if item.get("a") == winner else "b" if item.get("b") == winner else ""
-        ci = item.get("ci") or [None, None]
-        valid = (
-            item.get("p_holm") is not None
-            and item.get("p_holm") < 0.05
-            and ci[0] is not None
-            and ci[1] is not None
-            and ((winner_side == "a" and ci[0] > 0) or (winner_side == "b" and ci[1] < 0))
-        )
-        if item.get("fairness", {}).get("comparable") is False:
-            valid = False
-        if not valid:
-            return winner
-        claims.append(
-            {"claim": f"{winner} is higher", "source": f"/comparisons/{index}/ci", "value": ci}
-        )
-        return winner
+    def text(value: Any) -> str:
+        return f"{prose_sentinel}{value}{prose_sentinel}"
 
     env = Environment(
         loader=FileSystemLoader(_template_dir(ctx)), undefined=StrictUndefined, autoescape=False
@@ -169,7 +164,6 @@ def generate_report(
                 fact=fact,
                 include_file=include_file,
                 text=text,
-                claim_higher=claim_higher,
             )
         return ""
 
@@ -182,12 +176,11 @@ def generate_report(
         fact=fact,
         include_file=include_file,
         text=text,
-        claim_higher=claim_higher,
     )
-    content = re.sub(r'<span data-study-prose="true">(.*?)</span>', r"\1", raw_content, flags=re.S)
+    content = raw_content.replace(prose_sentinel, "")
     facts = _fact_rows(summary, claims)
     prose_stripped = re.sub(
-        r'<span data-study-prose="true">.*?</span>', "", raw_content, flags=re.S
+        re.escape(prose_sentinel) + r".*?" + re.escape(prose_sentinel), "", raw_content, flags=re.S
     )
     if wording_terms.search(content) and not any("is higher" in row["claim"] for row in claims):
         facts.append(
@@ -231,7 +224,7 @@ def generate_report(
     atomic_write_text(out_path, content if content.endswith("\n") else content + "\n")
     fact_path = out_path.parent / "fact_check.md"
     existing = fact_path.read_text(encoding="utf-8") if fact_path.exists() else "# Fact Check\n"
-    section = f"\n## {template}\n\n| Claim | Source | Value | Status |\n|---|---|---:|---|\n"
+    section = "| Claim | Source | Value | Status |\n|---|---|---:|---|\n"
     section += (
         "\n".join(
             f"| {row['claim']} | `{row['source']}` | {row['value']} | {row['status']} |"
@@ -239,7 +232,19 @@ def generate_report(
         )
         + "\n"
     )
-    atomic_write_text(fact_path, existing.rstrip() + "\n" + section)
+    sections = re.split(r"(?m)^## ([^\n]+)\n", existing)
+    section_map = {
+        sections[index]: sections[index + 1].strip()
+        for index in range(1, len(sections) - 1, 2)
+        if sections[index] != template
+    }
+    section_map[template] = section.strip()
+    fact_content = (
+        "# Fact Check\n\n"
+        + "\n\n".join(f"## {item}\n\n{section_map[item]}" for item in sorted(section_map))
+        + "\n"
+    )
+    atomic_write_text(fact_path, fact_content)
     return {
         "study": study_dir.name,
         "run_id": effective_run,

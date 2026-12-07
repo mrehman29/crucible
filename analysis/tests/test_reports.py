@@ -39,7 +39,7 @@ def test_all_templates_and_fact_check_output(
     for template in sorted(ids):
         output = reports.generate_report(ctx, "_ci_smoke", template=template, run_id="run1")
         assert Path(output["path"]).is_file()
-        assert all(row["status"] != "mismatch" for row in output["fact_check"])
+        assert all(row["status"] == "match" for row in output["fact_check"])
     assert (tmp_path / "report/_ci_smoke/run1/fact_check.md").exists()
 
 
@@ -64,6 +64,42 @@ def test_all_templates_accept_quantduel_study_prose(
             ctx, "quantduel", template=template, run_id="run1", ack_wording=True
         )
         assert all(row["status"] != "mismatch" for row in output["fact_check"])
+
+
+def test_summary_accepts_digit_model_labels(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _fixture_root(tmp_path)
+    study_yaml = tmp_path / "studies/_ci_smoke/study.yaml"
+    text = study_yaml.read_text(encoding="utf-8")
+    text = text.replace("A:", "m-27b:").replace("B:", "m-35b:")
+    text = text.replace("a: A", "a: m-27b").replace("b: B", "b: m-35b")
+    text = text.replace("[A, B]", "[m-27b, m-35b]")
+    study_yaml.write_text(text, encoding="utf-8")
+    raw = tmp_path / "results/_ci_smoke/raw/run1/results.jsonl"
+    records = [
+        result(label="m-27b", score=1.0).model_copy(
+            update={"study": "_ci_smoke", "model_id": "model_a"}
+        ),
+        result(label="m-35b", score=0.5).model_copy(
+            update={"study": "_ci_smoke", "model_id": "model_b"}
+        ),
+    ]
+    write_jsonl(raw, records)
+    monkeypatch.chdir(tmp_path)
+    ctx = ServiceContext(root_dir=tmp_path)
+    get_analysis(ctx, "_ci_smoke", run_id="run1")
+    reports.generate_report(ctx, "_ci_smoke", run_id="run1")
+
+
+def test_fact_check_replaces_template_section(tmp_path: Path) -> None:
+    _fixture_root(tmp_path)
+    ctx = ServiceContext(root_dir=tmp_path)
+    get_analysis(ctx, "_ci_smoke", run_id="run1")
+    reports.generate_report(ctx, "_ci_smoke", template="summary", run_id="run1")
+    reports.generate_report(ctx, "_ci_smoke", template="summary", run_id="run1")
+    fact_check = (tmp_path / "report/_ci_smoke/run1/fact_check.md").read_text(encoding="utf-8")
+    assert fact_check.count("## summary") == 1
 
 
 def test_cli_missing_raw_data_and_ack_wording_flag(
@@ -100,6 +136,15 @@ def test_report_requires_persisted_analysis(tmp_path: Path) -> None:
     _fixture_root(tmp_path)
     with pytest.raises(ServiceError) as exc:
         reports.generate_report(ServiceContext(root_dir=tmp_path), "_ci_smoke", run_id="run1")
+    assert exc.value.status_code == 409
+
+
+def test_report_rejects_run_id_mismatch(tmp_path: Path) -> None:
+    _fixture_root(tmp_path)
+    ctx = ServiceContext(root_dir=tmp_path)
+    get_analysis(ctx, "_ci_smoke", run_id="run1")
+    with pytest.raises(ServiceError, match="run_id") as exc:
+        reports.generate_report(ctx, "_ci_smoke", run_id="run2")
     assert exc.value.status_code == 409
 
 
