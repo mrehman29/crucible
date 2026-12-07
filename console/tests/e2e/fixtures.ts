@@ -1,15 +1,84 @@
 import { test as base, expect } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 export const ROUTES = [
   '/', '/models', '/models/new', '/hosts', '/studies', '/runs', '/runs/new',
   '/results', '/comparisons', '/charts', '/inspect', '/efficiency', '/reports',
 ] as const;
 
-const json = (body: unknown) => ({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
+// Fixture payloads intentionally mirror the broad additionalProperties API schemas.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Obj = Record<string, any>;
+const root = join(process.cwd(), '..');
+const sample = JSON.parse(readFileSync(join(root, 'design', 'sample-data.json'), 'utf8')) as Obj;
+const sampleFive = JSON.parse(readFileSync(join(root, 'design', 'sample-data-study2.json'), 'utf8')) as Obj;
+export const FIVE_STUDY = String(sampleFive.study);
+export const SAMPLE_STUDY = String(sample.study);
+export const SAMPLE_RUN = String(sample.run_id);
+export const SAMPLE_MODEL = Object.keys(sample.modes?.on ?? {})[0] ?? 'model';
+const json = (body: unknown, status = 200) => ({ status, contentType: 'application/json', body: JSON.stringify(body) });
+
+function frameContext(page: { url: () => string }): { state: string | null; study: string; five: boolean } {
+  const url = new URL(page.url());
+  const hash = url.hash.replace(/^#\/?/, '');
+  const [path, query = ''] = hash.split('?');
+  const parts = path.split('/').filter(Boolean);
+  const params = new URLSearchParams(query || url.search.slice(1));
+  const state = params.get('fixture') ?? (url.href.includes('fixture=st02') ? 'st02' : null);
+  return { state, study: parts[1] || sample.study, five: parts[1] === sampleFive.study || params.get('study') === sampleFive.study };
+}
+
+function modelItems(data: Obj): Obj[] {
+  const models = data.modes?.on ?? data.models ?? {};
+  return Object.keys(models).map((label) => ({
+    id: label,
+    display_name: label,
+    license: 'Apache-2.0',
+    tags: { family: label, quant: 'sample' },
+    artifact: { format: 'gguf', hf_repo: '<VERIFY>', hf_file: 'sample.gguf', sha256: null },
+    serving: { backend: 'sample', ctx_len: 8192, endpoint: 'http://127.0.0.1:8094' },
+    reasoning: { supports_thinking: true, toggle: 'chat_template_kwargs', output: 'reasoning_content', on: {}, off: {} },
+    sampling: { default: { temperature: 0.6, top_p: 0.95, top_k: 20, min_p: 0, max_tokens: null } },
+    used_in: [data.study],
+    last_check: { passed: true, checked_at: '2026-12-10T14:00:00Z', checks: [] },
+    reachable: true,
+  }));
+}
+
+function analysis(data: Obj): Obj {
+  if (data.models) {
+    return { models: Object.fromEntries(Object.entries(data.models).map(([label, value]) => [label, {
+      model_id: (value as Obj).model_id, display_name: label, tags: { family: (value as Obj).family },
+      crucible: { score: (value as Obj).crucible, ci: (value as Obj).ci }, suites: Object.fromEntries(Object.entries((value as Obj).suites ?? {}).map(([k, score]) => [k, { score }])),
+    }])), modes: [], comparisons: [], hypotheses: [], charts: [], errors: {}, efficiency: {} };
+  }
+  const modes = Object.fromEntries(Object.entries(data.modes ?? {}).map(([mode, values]) => [mode, Object.fromEntries(Object.entries(values as Obj).map(([label, value]) => [label, {
+    crucible: (value as Obj).crucible, suites: (value as Obj).suites,
+  }]))]));
+  return { models: Object.fromEntries(Object.keys(data.modes?.on ?? {}).map((label) => [label, { model_id: label, display_name: label, tags: { family: label } }])), modes, comparisons: data.comparisons ?? [], hypotheses: data.hypotheses ?? [], charts: ['score_by_model', 'suite_scores', 'thinking_effect', 'error_breakdown', 'speed', 'vram'], errors: data.errors_on ?? {}, efficiency: data.efficiency_on ?? {} };
+}
+
+function study(data: Obj): Obj {
+  const labels = Object.keys(data.modes?.on ?? data.models ?? {});
+  return { name: data.study, title: data.study, models: Object.fromEntries(labels.map((label) => [label, label])), suites: ['s1_coding', 's2_tools', 's3_longctx', 's4_reasoning', 's5_ifeval', 's7_honesty'], thinking_modes: data.modes ? ['on', 'off'] : ['off'], seeds: { public: [1, 2, 3] }, comparisons: Object.keys(data.comparisons ?? {}), hypotheses: Object.keys(data.hypotheses ?? {}).map((id) => ({ id, text: id, check: {} })), valid: true };
+}
+
+function run(data: Obj, status = 'done'): Obj {
+  const s = study(data);
+  const labels = Object.keys(s.models);
+  const progress = Object.fromEntries(labels.map((label) => [label, Object.fromEntries((s.thinking_modes as string[]).map((mode: string) => [mode, Object.fromEntries((s.suites as string[]).map((suite: string) => [suite, { done: 1, total: 1, errors: 0 }]))]))]));
+  return { run_id: data.run_id ?? 'sample-run', study: data.study, seed_set: 'public', status, sub_state: status === 'paused' ? 'waiting_operator' : null, prompt: status === 'paused' ? { prompt_id: 'operator-1', server_model_key: 'expected', host: 'sample-host', ctx_len: 8192 } : null, tasks_done: 12, tasks_total: 12, elapsed_s: 84, eta_s: 0, progress, errors: {}, skipped_modes: [] };
+}
+
+function results(data: Obj, masked = false): Obj {
+  const label = Object.keys(data.modes?.on ?? data.models ?? {})[0] ?? 'model';
+  return { items: [{ output_ref: 'sample-ref', task_id: 'sample-task', model_label: label, suite: 's1_coding', thinking: true, seed_set: masked ? 'private' : 'public', seed: masked ? '#masked' : 1, passed: true, prompt_tokens: 12, completion_tokens: 8, reasoning_tokens: 2, tok_per_s: 20, latency_s: 1 }], total: 1, next_cursor: null };
+}
 
 export const test = base.extend({
   page: async ({ page }, use) => {
-    page.on('pageerror', (error) => console.error(`browser error: ${error.message}`));
+    page.on('pageerror', (error) => console.error(`browser error: ${error.message}\n${error.stack ?? ''}`));
     page.on('console', (message) => {
       if (message.type() === 'error') console.error(`browser console: ${message.text()} (${message.location().url})`);
     });
@@ -17,13 +86,26 @@ export const test = base.extend({
       const url = new URL(route.request().url());
       const path = url.pathname;
       if (!path.startsWith('/api/')) return route.continue();
+      const ctx = frameContext(page);
+      const data = ctx.five ? sampleFive : sample;
+      if (ctx.state === 'st06') return route.fulfill(json({ detail: 'service offline' }, 503));
+      if (ctx.state === 'st03') await new Promise((resolve) => setTimeout(resolve, 350));
       if (path.endsWith('/health')) return route.fulfill(json({ version: 'test', status: 'ok' }));
-      if (path.endsWith('/models')) return route.fulfill(json({ items: [] }));
-      if (path.endsWith('/studies')) return route.fulfill(json({ items: [] }));
-      if (path.endsWith('/runs')) return route.fulfill(json({ items: [] }));
-      if (path.endsWith('/env')) return route.fulfill(json({ hosts: [], env_vars: [], gpu_lock: { configured: false, locked: false } }));
-      if (path.includes('/analysis/')) return route.fulfill(json({ models: {}, charts: [], comparisons: [], hypotheses: [], errors: {}, efficiency: {} }));
-      if (path.includes('/outputs/')) return route.fulfill(json({ ref: 'masked', content_masked: true, messages: [], detail: {} }));
+      if (path.endsWith('/models')) return route.fulfill(json({ items: ctx.state === 'st01' || ctx.state === 'st02' ? [] : modelItems(data) }));
+      if (path.includes('/models/')) {
+        const item = modelItems(data)[0] ?? {};
+        return route.fulfill(json({ model: item, last_check: item.last_check, used_in: item.used_in ?? [] }));
+      }
+      if (path.endsWith('/studies')) return route.fulfill(json({ items: ctx.state === 'st02' ? [] : [study(data)] }));
+      if (path.includes('/studies/')) return route.fulfill(json({ study: study(data) }));
+      if (path.endsWith('/runs')) return route.fulfill(json({ items: ctx.state === 'st02' ? [] : [run(data, ctx.state === 'st11' ? 'interrupted' : ctx.state === 'st10' ? 'paused' : ctx.state === 'st15' ? 'running' : 'done')] }));
+      if (path.includes('/runs/preflight')) return route.fulfill(json({ ok: ctx.state !== 'st07', checked_at: '2026-12-10T14:00:00Z', estimate: { tasks_total: 12, minutes: 4 }, checks: [{ name: 'config_valid', status: 'pass', detail: 'Valid' }, { name: 'model_loaded', status: ctx.state === 'st07' ? 'fail' : 'pass', detail: 'Expected model is not loaded' }], operator_steps: [] }));
+      if (path.includes('/runs/')) return route.fulfill(json(run(data, ctx.state === 'st11' ? 'interrupted' : ctx.state === 'st10' ? 'paused' : ctx.state === 'st15' ? 'running' : 'done')));
+      if (path.endsWith('/env')) return route.fulfill(json({ hosts: ctx.state === 'st05' ? [{ name: 'sample-host', endpoint: 'http://127.0.0.1:8094', backend: 'sample', remote: false, status: 'down', models: [], engine_history: [] }] : [], env_vars: [], gpu_lock: { configured: false, locked: false } }));
+      if (path.includes('/analysis/')) return route.fulfill(json(ctx.state === 'st04' ? { detail: 'analysis unavailable' } : analysis(data), ctx.state === 'st04' ? 500 : 200));
+      if (path.endsWith('/results')) return route.fulfill(json(results(data, ctx.state === 'st09')));
+      if (path.includes('/outputs/')) return route.fulfill(json(ctx.state === 'st08' ? { ref: 'sample', messages: [], detail: { overflow: { prompt_tokens: 8192, max_tokens: 2048, loaded_ctx: 8192 } } } : { ref: 'sample', content_masked: ctx.state === 'st09', messages: [], detail: {} }));
+      if (path.includes('/reports/templates')) return route.fulfill(json({ items: [{ id: 'sample', name: 'Sample', filename: 'sample.md' }] }));
       return route.fulfill(json({ items: [], valid: true, errors: [], warnings: [] }));
     });
     // Playwright fixture callbacks are not React components; this is a test fixture API.

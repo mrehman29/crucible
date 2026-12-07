@@ -68,7 +68,8 @@ export function Shell({ children }: { children: ReactNode }) {
   ];
 
   const primary = data.hosts[0];
-  const bind = window.location.host;
+  // The service bind is intentionally shown as the safe default, not the Vite dev port.
+  const bind = '127.0.0.1:7860';
   const hostname = window.location.hostname;
   const loopback = ['127.0.0.1', 'localhost', '::1', '[::1]'].includes(hostname);
 
@@ -98,7 +99,6 @@ export function Shell({ children }: { children: ReactNode }) {
                 to={it.to}
                 className="nav-item"
                 data-tooltip={it.label}
-                aria-label={it.count ? `${it.label}, ${it.count}` : it.label}
                 aria-current={it.match(p) ? 'page' : undefined}
                 end
               >

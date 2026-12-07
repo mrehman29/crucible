@@ -50,10 +50,10 @@ The journey covers the first-run setup and study/analysis navigation. The axe pr
 every route in `tests/e2e/fixtures.ts` for serious and critical violations. `screens` captures
 the deterministic reference harness with fixed data and disabled motion. `compare-design` uses
 `pixelmatch` with `SCREENSHOT_TOLERANCE` (default `0.01`, fraction of differing pixels), rejects
-dimension mismatches, and fails when a checked-in baseline has no capture. This checkout does
-not contain `design/frames/`; the script reports that upstream input and exits successfully
-without claiming a comparison was performed. When the approved frames are present, all PNGs
-are compared, including the 42 route/state frames and seven reference frames.
+dimension mismatches, and fails when a checked-in baseline has no capture. All PNGs are compared,
+including the 42 route/state frames and seven reference frames. The screen fixture reads the
+approved sample JSON files at test runtime and maps ST01-ST16 to explicit API response states;
+production source remains study- and model-agnostic.
 
 ## State and route coverage
 

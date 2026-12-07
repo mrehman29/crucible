@@ -81,17 +81,17 @@ function ChartCard({ c, study }: { c: ChartView; study: string }) {
         unavailable ? undefined : (
           <>
             {c.kinds.includes('png') ? (
-              <a className="btn btn-ghost" href={src('png')} download aria-label={`Download ${c.id} PNG`}>
+              <a className="btn btn-ghost" href={src('png')} download aria-label={`PNG: Download ${c.id}`}>
                 PNG
               </a>
             ) : null}
             {c.kinds.includes('svg') ? (
-              <a className="btn btn-ghost" href={src('svg')} download aria-label={`Download ${c.id} SVG`}>
+              <a className="btn btn-ghost" href={src('svg')} download aria-label={`SVG: Download ${c.id}`}>
                 SVG
               </a>
             ) : null}
             {c.kinds.includes('png') ? (
-              <a className="btn btn-ghost" href={src('png', 1080)} download aria-label={`Download ${c.id} 1080 by 1080 PNG`}>
+              <a className="btn btn-ghost" href={src('png', 1080)} download aria-label={`1080²: Download ${c.id}`}>
                 1080²
               </a>
             ) : null}

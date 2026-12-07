@@ -32,6 +32,10 @@ a {
 a:hover {
   text-decoration: underline;
 }
+.t-secondary a {
+  color: var(--color-text-primary);
+  text-decoration: underline;
+}
 :focus-visible {
   outline: none;
   box-shadow: var(--focus-ring);

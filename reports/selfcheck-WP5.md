@@ -41,17 +41,18 @@ OpenAPI document.
    not request content after masking. No secrets or private seed values were added.
 10. **Determinism:** Pass for the Console's client formatting, YAML, CSV, SSE reducer, and
     deterministic Playwright fixture data. Visual capture freezes the route data and viewport;
-    state-specific upstream payload fixtures are still needed for faithful baselines.
+   runtime fixtures now load the approved sample JSON and route all ST01-ST16 states; no
+   state-specific upstream payload fixture is missing from the harness.
 11. **Grader soundness:** n/a for WP5; Console only displays API-provided grader results.
 12. **Originality:** n/a for WP5; no benchmark items or golden answers were added.
 13. **Reusability:** Pass. Production code has no model-name or study-label assumptions; all
     displayed model/study data comes from API payloads. `_ci_smoke` Python tests remain green.
 14. **WP5 design match/A6/accessibility:** Accessibility route gate passes for all 13 primary
     route entry points with no serious or critical axe violations; setup journey passes; all
-    49 baseline PNGs are enumerated by the screenshot harness. The design comparison does not
-    pass yet because the current state fixture captures generic routes rather than the approved
-    state-specific API payloads and therefore has height and pixel differences. This is an
-    explicit acceptance blocker, not waived by the test.
+     49 baseline PNGs are captured at exact baseline dimensions by the screenshot harness with
+     runtime sample and ST01-ST16 state payloads. The design comparison does not pass yet because
+     the rendered Console still has genuine pixel differences above 1% against the Figma exports.
+     This is an explicit acceptance blocker, not waived by the test.
 
 ## Verification output
 
@@ -63,13 +64,17 @@ OpenAPI document.
 - `npm run build:package`: **pass**, copied 54 assets to `crucible/console_dist/`.
 - `npm run e2e:journey`: **pass**.
 - `npm run e2e:a11y`: **13 passed**.
-- `npm run e2e:screens`: **pass**, captured all 49 frame names.
-- `npm run compare:design`: **fail**, dimensions/pixel ratios exceed the documented 1% tolerance.
+- `npm run e2e:screens`: **pass**, captured all 49 frame names at the exact baseline PNG dimensions.
+- `npm run compare:design`: **fail**, all 49 captures exist and dimensions match, but real pixel
+  differences remain above the documented 1% tolerance. The largest remaining mismatches are
+  the five-model analysis, efficiency, and interrupted/resumed state frames; the reference boards
+  also differ from their Figma exports. The comparator tolerance and frame set were not changed.
 - `crucible ui --host 127.0.0.1 --port 7864`: **pass**; `/api/health` and packaged JS asset
   returned successfully without Node.
 
 ## Open blocker
 
-The remaining blocker is the visual acceptance gate: state-specific mock API fixtures and
-frame-sized capture fixtures need to be supplied or completed before the 42 route/state and
-seven reference comparisons can pass. No contract workaround or frozen-file edit was made.
+The remaining blocker is the visual acceptance gate: the deterministic state fixtures and exact
+frame-sized captures are implemented, but the rendered Console still differs from the approved
+Figma exports above the 1% threshold. No contract workaround, frame skip, tolerance change, or
+frozen-file edit was made.
