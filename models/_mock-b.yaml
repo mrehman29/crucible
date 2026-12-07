@@ -1,0 +1,36 @@
+id: _mock-b
+display_name: "Mock Model B (Non-Thinking)"
+tags:
+  family: mock
+  arch: dense
+  source: crucible-mock
+  quant: Q4_K_M
+  bits: 4
+artifact:
+  format: gguf
+  hf_repo: crucible-mock/mock-b
+  hf_file: mock-b-q4_k_m.gguf
+  sha256: ""
+serving:
+  backend: openai_compat
+  engine: mock-engine
+  server_model_key: mock-model-a
+  endpoint: ${CRUCIBLE_MOCK_ENDPOINT:-http://127.0.0.1:8091/v1}
+  api_key_env: null
+  ctx_len: 8192
+  timeout_s: 60
+reasoning:
+  supports_thinking: false
+  toggle: none
+  on: {}
+  off: {}
+  output: none
+sampling:
+  default:
+    temperature: 0.2
+    top_p: 0.9
+    top_k: 20
+    min_p: 0.0
+    max_tokens: 256
+  thinking_off: null
+license: Apache-2.0

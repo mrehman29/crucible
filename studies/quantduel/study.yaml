@@ -1,0 +1,59 @@
+name: quantduel
+title: "QuantDuel: Qwen4-35B-A3B (official Q4 vs Unsloth Q5_K_XL) vs Qwen3.8-27B"
+models:
+  M1: qwen4-35b-a3b-official-q4km
+  M2: qwen4-35b-a3b-unsloth-ud-q5kxl
+  M3: qwen3.8-27b-official-q4km
+thinking_modes: [on, off]
+suites:
+  - s1_coding
+  - s2_tools
+  - s3_longctx
+  - s4_reasoning
+  - s5_ifeval
+  - s6_efficiency
+  - s7_honesty
+suite_options:
+  s3_longctx:
+    lengths: [4096, 16384, 32768, 65536]
+    allow_overflow: true
+seeds:
+  public: [1, 2, 3]
+  private_env: CRUCIBLE_PRIVATE_SEEDS
+score_weights: default
+comparisons:
+  - id: C1
+    a: M1
+    b: M3
+    question: "Upgrade from Qwen3.8-27B to Qwen4?"
+  - id: C2
+    a: M2
+    b: M1
+    question: "Is Unsloth Q5_K_XL worth the extra VRAM?"
+  - id: C3
+    a: M2
+    b: M3
+    question: "With ~20-25 GB VRAM, which to run?"
+hypotheses:
+  - id: H1
+    text: "M1 >= M3 on Crucible Score"
+    check:
+      metric: crucible_score
+      compare: [M1, M3]
+      expect: ">="
+  - id: H2
+    text: "M1 generates >= 2x faster than M3"
+    check:
+      metric: gen_tok_per_s
+      compare: [M1, M3]
+      expect: "ratio>=2"
+  - id: H3
+    text: "M2 beats M1 clearly on long context and tool calling, but by little or nothing on short reasoning"
+  - id: H4
+    text: "Thinking mode improves reasoning and coding but costs latency and sometimes breaks structured output"
+  - id: H5
+    text: "Qwen4 (M1/M2) has fewer JSON and schema failures than Qwen3.8 (M3)"
+  - id: H6
+    text: "The dense M3 holds up better on long multi-step tasks, even if it loses overall"
+fairness:
+  same_engine_required: true

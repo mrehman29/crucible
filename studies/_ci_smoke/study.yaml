@@ -1,0 +1,28 @@
+name: _ci_smoke
+title: "CI Smoke Study (Mock Backend)"
+models:
+  A: _mock-a
+  B: _mock-b
+thinking_modes: [on, off]
+suites: [_smoke_math]
+suite_options:
+  _smoke_math:
+    n_tasks: 2
+seeds:
+  public: [1, 2]
+  private_env: null
+score_weights: default
+comparisons:
+  - id: C1
+    a: A
+    b: B
+    question: "Do both mock models complete _smoke_math end to end?"
+hypotheses:
+  - id: H1
+    text: "A >= B on Crucible Score"
+    check:
+      metric: crucible_score
+      compare: [A, B]
+      expect: ">="
+fairness:
+  same_engine_required: true

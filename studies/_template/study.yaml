@@ -1,0 +1,39 @@
+# Crucible Study Template (PLAN.md A5.2)
+# Copy via: crucible study new <name>
+
+name: template-study                  # lowercase [a-z0-9_-]+; must match folder or desired study id
+title: "Template Study Title"
+
+models:                               # short label -> model_id in models/<id>.yaml (2 to 8 models)
+  M1: _mock-a
+  M2: _mock-b
+
+thinking_modes: [on, off]             # modes a model doesn't support are skipped and logged
+
+suites: [_smoke_math]                 # registered suite names
+suite_options:                        # optional per-suite overrides
+  _smoke_math:
+    n_tasks: 2
+
+seeds:
+  public: [1, 2, 3]                   # >= 1 public seed (>= 3 recommended)
+  private_env: CRUCIBLE_PRIVATE_SEEDS # optional env var holding comma-separated private seeds
+
+score_weights: default                # "default" or mapping of quality suite -> weight
+
+comparisons:
+  - id: C1
+    a: M1
+    b: M2
+    question: "Does M1 outperform M2?"
+
+hypotheses:
+  - id: H1
+    text: "M1 >= M2 on Crucible Score"
+    check:
+      metric: crucible_score
+      compare: [M1, M2]
+      expect: ">="
+
+fairness:
+  same_engine_required: true

@@ -1,0 +1,150 @@
+# Crucible Harness Guide
+
+`crucible` is a reusable, model-agnostic evaluation harness. Every model, study, suite, and backend is plugged in via YAML specs and Python registries—no study- or model-specific logic lives in harness code.
+
+## 1. Quick Start (Mock Backend)
+
+```bash
+uv sync --all-extras
+uv run crucible models list
+uv run crucible study validate studies/_ci_smoke
+```
+
+To run `_ci_smoke` end-to-end against the built-in mock server (use `--resume <run_id>` to resume an interrupted or paused run):
+
+```bash
+uv run crucible mock-server --port 8091 &
+CRUCIBLE_MOCK_ENDPOINT=http://127.0.0.1:8091/v1 uv run crucible run --study studies/_ci_smoke --run-id smoke1
+uv run crucible validate results/_ci_smoke/raw/smoke1
+uv run crucible analyze --study studies/_ci_smoke --run-id smoke1
+uv run crucible report --study studies/_ci_smoke --run-id smoke1
+```
+
+Launch the Service API & Console UI (binds `127.0.0.1:7860` by default):
+
+```bash
+uv run crucible ui --port 7860
+```
+
+## 2. Adding a Model
+
+Create `models/<model_id>.yaml` (the `id` field must match the filename stem):
+
+```yaml
+id: my-model-q4
+display_name: "My Model Q4_K_M"
+tags:
+  family: myfamily
+  arch: dense
+  quant: Q4_K_M
+  bits: 4
+artifact:
+  format: gguf
+  hf_repo: owner/my-model-gguf
+  hf_file: my-model-q4.gguf
+  sha256: ""
+serving:
+  backend: lmstudio            # lmstudio | llamacpp | vllm | ollama | openai_compat
+  engine: llama.cpp
+  server_model_key: my-model-q4
+  endpoint: ${CRUCIBLE_ENDPOINT:-http://127.0.0.1:1234/v1}
+  api_key_env: null            # env var NAME only, never a literal secret
+  ctx_len: 32768
+  timeout_s: 600
+reasoning:
+  supports_thinking: true
+  toggle: chat_template_kwargs # chat_template_kwargs | prompt_switch | none
+  "on":  { chat_template_kwargs: { enable_thinking: true } }
+  "off": { chat_template_kwargs: { enable_thinking: false } }
+  output: auto                 # auto | reasoning_content | think_tags | none
+sampling:
+  default: { temperature: 0.6, top_p: 0.95, top_k: 20, min_p: 0.0, max_tokens: 1024 }
+  thinking_off: null
+license: Apache-2.0
+```
+
+Verify the model config, endpoint, loaded context length, and thinking toggle (note: LM Studio endpoints that do not expose `/api/v0/models` operational fields report `unqueryable` for JIT/TTL/parallel/context checks):
+
+```bash
+uv run crucible models show my-model-q4
+uv run crucible models check my-model-q4
+```
+
+To populate `artifact.sha256` on the serving host:
+
+```bash
+uv run python scripts/model_fingerprint.py models/my-model-q4.yaml --artifact /path/to/my-model-q4.gguf
+```
+
+## 3. Adding a Study
+
+Copy `studies/_template` and edit `studies/<name>/study.yaml`:
+
+```bash
+uv run crucible study new my-study
+uv run crucible study validate studies/my-study
+```
+
+Reference your new model under `models:` (2–8 models per study), choose registered `suites:`, configure `seeds.public` (and optional `seeds.private_env`), `comparisons`, and `hypotheses`, then run:
+
+```bash
+uv run crucible run --study studies/my-study
+```
+
+## 4. Adding a Suite
+
+Implement the `Suite` protocol (`crucible/schema.py`) and register it with `@register_suite` (`crucible/registry.py`):
+
+```python
+from crucible.registry import register_suite
+from crucible.schema import Completion, Grade, Task
+
+
+@register_suite("s8_custom")
+class CustomSuite:
+    name = "s8_custom"
+
+    def generate(self, seed: int, n: int, options: dict) -> list[Task]: ...
+
+    def build_messages(self, task: Task) -> dict:
+        return {"messages": [{"role": "user", "content": task.prompt or ""}]}
+
+    # Optional multi-turn extension. Executor failures are returned to the
+    # model as type-only tool_error messages so one bad call does not fail the run;
+    # the full exception is retained only in the inspector-facing output trace.
+    # def tool_executor(self, task: Task) -> Callable[[str, dict], str] | None: ...
+    # build_messages may return {"tools": [...], "max_turns": 8}.
+
+    def grade(self, task: Task, completion: Completion) -> Grade: ...
+```
+
+Suites never call models directly and never branch on model IDs or thinking modes.
+
+- **Auto-discovery:** Place your suite module at `suites/<suite_name>/suite.py` (or register a `crucible.suites` entry point); `registry.load_plugins()` imports all `suites/*/suite.py` automatically.
+- **Silent truncation detection:** Long-context suites (e.g., `s3_longctx`) can set `task.meta["expected_prompt_tokens"]` so `client.py` flags `error="context_overflow"` if the backend silently truncates `prompt_tokens` below 90% of expected.
+- **Multi-turn tools:** A suite may optionally implement `tool_executor(task)` and return `max_turns` with its tool definitions. The runner uses `client.chat_loop`; reaching the limit records `tool_loop_limit` and preserves the full tool trace in the output document.
+
+## 5. Adding a Backend
+
+Implement the `Backend` protocol (`crucible/backends/base.py`) with `prepare`, `verify`, `env_info`, and `teardown`, and register it with `@register_backend("<name>")`. The optional `managed(model)` hook reports whether Crucible starts or loads the model locally; `launcher_available(model)` reports whether that local launcher is installed. Optional `operator_steps(model)` and `is_remote(model)` hooks can provide operator guidance and remote classification. Missing optional hooks use safe service defaults.
+
+The built-in llama.cpp and vLLM backends record a child pid under the run directory and refuse an already-serving health port; their engine versions and artifact fingerprints may be unavailable or YAML-derived, so those fields are documented as best-effort rather than a binary build identity.
+
+```python
+from crucible.backends.base import LoadedInfo
+from crucible.registry import register_backend
+from crucible.schema import ModelSpec
+
+
+@register_backend("my_backend")
+class MyBackend:
+    def managed(self, model: ModelSpec) -> bool: ...
+    def launcher_available(self, model: ModelSpec) -> bool: ...
+    def prepare(self, model: ModelSpec) -> None: ...
+    def verify(self, model: ModelSpec) -> LoadedInfo: ...
+    def env_info(self) -> dict: ...
+    def teardown(self, model: ModelSpec) -> None: ...
+```
+
+Import the module in `crucible/backends/__init__.py` so it is registered automatically.
+Alternatively, package a plugin entry point that `registry.load_plugins()` discovers; the same protocol and optional-hook defaults apply.

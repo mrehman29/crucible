@@ -1,0 +1,13 @@
+# Optional host registry for Crucible Console (`GET /api/env`)
+# Copy to hosts.yaml (never commit API key values; only env var names).
+hosts:
+  - name: local-lmstudio
+    endpoint: http://127.0.0.1:1234/v1
+    backend: lmstudio
+    remote: false
+    api_key_env: null
+  - name: mock-backend
+    endpoint: http://127.0.0.1:8091/v1
+    backend: openai_compat
+    remote: false
+    api_key_env: null
