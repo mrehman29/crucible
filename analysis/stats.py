@@ -9,7 +9,7 @@ from typing import Any, cast
 
 from crucible.runner import atomic_write_json, atomic_write_text
 
-from .load import Dataset
+from .load import AnalysisError, Dataset
 
 BOOTSTRAP_RESAMPLES = 10_000
 BOOTSTRAP_SEED = 7_421
@@ -17,18 +17,34 @@ EXPECT_RE = re.compile(r"^(?P<ratio>ratio)?(?P<op>>=|<=|>|<)(?P<num>[0-9]+(?:\.[
 ERRORS = ("timeout", "parse_error", "api_error", "context_overflow", "tool_loop_limit")
 
 
-def bootstrap_ci(values: list[float], *, seed: int = BOOTSTRAP_SEED) -> list[float]:
-    """Return a deterministic percentile bootstrap CI for a list of observations."""
+def bootstrap_ci(
+    values: list[float],
+    *,
+    task_ids: list[str] | None = None,
+    seed: int = BOOTSTRAP_SEED,
+) -> list[float]:
+    """Return a deterministic percentile bootstrap CI clustered by task."""
     if not values:
         return [None, None]  # type: ignore[list-item]
     if len(values) == 1:
         value = float(values[0])
         return [value, value]
     rng = random.Random(seed)
-    n = len(values)
-    estimates = [
-        sum(values[rng.randrange(n)] for _ in range(n)) / n for _ in range(BOOTSTRAP_RESAMPLES)
-    ]
+    if task_ids is not None and len(task_ids) != len(values):
+        raise ValueError("task_ids must have the same length as values")
+    strata: list[list[float]] = []
+    if task_ids is None:
+        strata = [[value] for value in values]
+    else:
+        grouped: dict[str, list[float]] = defaultdict(list)
+        for task_id, value in zip(task_ids, values, strict=True):
+            grouped[str(task_id)].append(value)
+        strata = [grouped[key] for key in sorted(grouped)]
+    n = len(strata)
+    estimates = []
+    for _ in range(BOOTSTRAP_RESAMPLES):
+        sampled = [strata[rng.randrange(n)] for _ in range(n)]
+        estimates.append(sum(sum(group) / len(group) for group in sampled) / n)
     estimates.sort()
     return [estimates[int(0.025 * len(estimates))], estimates[int(0.975 * len(estimates)) - 1]]
 
@@ -67,7 +83,11 @@ def _group_stats(rows: list[dict[str, Any]]) -> dict[str, Any]:
         "n": len(rows),
         "mean": sum(scores) / len(scores) if scores else None,
         "score": 100.0 * sum(scores) / len(scores) if scores else None,
-        "ci": [100.0 * x for x in bootstrap_ci(scores)] if scores else [None, None],
+        "ci": [
+            100.0 * x for x in bootstrap_ci(scores, task_ids=[str(row["task_id"]) for row in rows])
+        ]
+        if scores
+        else [None, None],
         "pass_rate": sum(float(row["score"]) == 1.0 for row in rows) / len(rows) if rows else None,
         "seed_sets": sorted({str(row["seed_set"]) for row in rows}),
         "tasks": len({str(row["task_id"]) for row in rows}),
@@ -80,7 +100,15 @@ def _group_stats(rows: list[dict[str, Any]]) -> dict[str, Any]:
 def _paired(a: list[dict[str, Any]], b: list[dict[str, Any]]) -> tuple[list[float], dict[str, int]]:
     by_key: dict[tuple[Any, ...], dict[str, dict[str, Any]]] = defaultdict(dict)
     for row, label in [(row, "a") for row in a] + [(row, "b") for row in b]:
-        key = (row["suite"], row["task_id"], row["thinking"], row["seed_set"])
+        key = (
+            row["suite"],
+            row["task_id"],
+            row["thinking"],
+            row["seed_set"],
+            row.get("pairing_seed"),
+        )
+        if label in by_key[key]:
+            raise AnalysisError(f"duplicate pairing key: {key!r}")
         by_key[key][label] = row
     diffs: list[float] = []
     discordant = {"a_pass_b_fail": 0, "a_fail_b_pass": 0}
@@ -95,6 +123,41 @@ def _paired(a: list[dict[str, Any]], b: list[dict[str, Any]]) -> tuple[list[floa
         if b_pass and not a_pass:
             discordant["a_fail_b_pass"] += 1
     return diffs, discordant
+
+
+def _mcnemar_p(discordant: dict[str, int]) -> float:
+    """Exact two-sided McNemar p-value for the discordant pairs."""
+    b = discordant["a_pass_b_fail"]
+    c = discordant["a_fail_b_pass"]
+    n = b + c
+    if n == 0:
+        return 1.0
+    smaller = min(b, c)
+    import math
+
+    probability = sum(math.comb(n, k) for k in range(smaller + 1)) / (2**n)
+    return float(min(1.0, 2.0 * probability))
+
+
+def _surprises(records: list[dict[str, Any]]) -> str:
+    eligible = [row for row in records if row.get("output_ref") and row.get("error")]
+    eligible += [row for row in records if row.get("output_ref") and not row.get("error")]
+    eligible = sorted(
+        eligible,
+        key=lambda row: (
+            0 if row.get("error") else 1,
+            float(row.get("score", 0)),
+            str(row.get("model_label", "")),
+            str(row.get("task_id", "")),
+        ),
+    )[:10]
+    if len(eligible) < 5:
+        return "Insufficient data for deterministic surprise selection."
+    return "\n".join(
+        f"- {row['model_label']} / {row['task_id']}: score={row['score']}; "
+        f"error={row.get('error') or 'none'}; output={row['output_ref']}"
+        for row in eligible
+    )
 
 
 def _holm(p_values: list[float]) -> list[float]:
@@ -191,14 +254,68 @@ def _hypotheses(dataset: Dataset, models: dict[str, Any]) -> list[dict[str, Any]
             models.get(a, {}).get("metrics", {}).get(check.metric),
             models.get(b, {}).get("metrics", {}).get(check.metric),
         ]
-        if values[0] is None or values[1] is None or (ratio and values[1] <= 0):
+        fairness = (
+            _fairness(dataset, a, b) if check.metric == "gen_tok_per_s" else {"comparable": True}
+        )
+        mode_rows: list[dict[str, Any]] = []
+        common_modes = [
+            mode
+            for mode in (True, False)
+            if any(
+                row["model_label"] == a and bool(row["thinking"]) == mode for row in dataset.records
+            )
+            and any(
+                row["model_label"] == b and bool(row["thinking"]) == mode for row in dataset.records
+            )
+        ]
+        for mode in common_modes:
+            left = [
+                row
+                for row in dataset.records
+                if row["model_label"] == a and bool(row["thinking"]) == mode
+            ]
+            right = [
+                row
+                for row in dataset.records
+                if row["model_label"] == b and bool(row["thinking"]) == mode
+            ]
+            diffs, _ = _paired(left, right)
+            mode_ci = bootstrap_ci(diffs)
+            mode_rows.append(
+                {
+                    "label": "on" if mode else "off",
+                    "n": len(diffs),
+                    "diff": sum(diffs) / len(diffs) if diffs else None,
+                    "ci": mode_ci,
+                }
+            )
+        pooled_left = [row for row in dataset.records if row["model_label"] == a]
+        pooled_right = [row for row in dataset.records if row["model_label"] == b]
+        diffs, _ = _paired(pooled_left, pooled_right)
+        observed_diffs = diffs
+        ci = bootstrap_ci(diffs)
+        if (
+            values[0] is None
+            or values[1] is None
+            or (ratio and values[1] <= 0)
+            or not fairness.get("comparable", True)
+        ):
             verdict = "inconclusive"
-            reason = "insufficient data or non-positive ratio denominator"
+            reason = (
+                fairness.get("reason", "insufficient data or non-positive ratio denominator")
+                if not fairness.get("comparable", True)
+                else "insufficient data or non-positive ratio denominator"
+            )
             observed = None
         else:
             observed = values[0] / values[1] if ratio else values[0] - values[1]
-            verdict = "supported" if _passes(observed, op, threshold) else "rejected"
-            reason = "threshold comparison"
+            crosses = not ci or ci[0] <= threshold <= ci[1]
+            verdict = (
+                "inconclusive"
+                if crosses
+                else ("supported" if _passes(observed, op, threshold) else "rejected")
+            )
+            reason = "confidence interval crosses threshold" if crosses else "threshold comparison"
         output.append(
             {
                 "id": hypothesis.id,
@@ -208,6 +325,9 @@ def _hypotheses(dataset: Dataset, models: dict[str, Any]) -> list[dict[str, Any]
                 "expect": check.expect,
                 "observed": observed,
                 "threshold": threshold,
+                "ci": ci,
+                "values": {"a": values[0], "b": values[1]},
+                "evidence": [{"label": "pooled", "n": len(observed_diffs), "ci": ci}] + mode_rows,
                 "verdict": verdict,
                 "reason": reason,
             }
@@ -278,44 +398,48 @@ def analyze_dataset(dataset: Dataset) -> dict[str, Any]:
                 "ci": aggregate["ci"],
                 "n": aggregate["n"],
                 "pass_rate": aggregate["pass_rate"],
+                "errors": aggregate["errors"],
                 "efficiency": _efficiency([row for row in records if row["model_label"] == label]),
             }
         )
     comparisons: list[dict[str, Any]] = []
     raw_ps: list[float] = []
     for comparison in dataset.study.comparisons:
-        diffs, discordant = _paired(
-            [row for row in records if row["model_label"] == comparison.a],
-            [row for row in records if row["model_label"] == comparison.b],
-        )
-        ci = bootstrap_ci(diffs)
-        p = (
-            1.0
-            if not diffs
-            else min(
-                1.0,
-                2
-                * min(
-                    sum(x <= 0 for x in diffs) / len(diffs), sum(x >= 0 for x in diffs) / len(diffs)
-                ),
+        for suite in dataset.study.suites:
+            diffs, discordant = _paired(
+                [
+                    row
+                    for row in records
+                    if row["model_label"] == comparison.a and row["suite"] == suite
+                ],
+                [
+                    row
+                    for row in records
+                    if row["model_label"] == comparison.b and row["suite"] == suite
+                ],
             )
-        )
-        raw_ps.append(p)
-        comparisons.append(
-            {
-                "id": comparison.id,
-                "a": comparison.a,
-                "b": comparison.b,
-                "question": comparison.question,
-                "diff": sum(diffs) / len(diffs) if diffs else None,
-                "ci": ci,
-                "p": p,
-                "discordant": discordant,
-                "n": len(diffs),
-                "verdict": "inconclusive" if not diffs or (ci[0] <= 0 <= ci[1]) else "supported",
-                "fairness": _fairness(dataset, comparison.a, comparison.b),
-            }
-        )
+            ci = bootstrap_ci(diffs)
+            p = _mcnemar_p(discordant)
+            raw_ps.append(p)
+            comparisons.append(
+                {
+                    "id": comparison.id,
+                    "a": comparison.a,
+                    "b": comparison.b,
+                    "question": comparison.question,
+                    "suite": suite,
+                    "diff": sum(diffs) / len(diffs) if diffs else None,
+                    "ci": ci,
+                    "p": p,
+                    "mcnemar_p": p,
+                    "discordant": discordant,
+                    "n": len(diffs),
+                    "verdict": "no_significant_difference"
+                    if not diffs or (ci[0] <= 0 <= ci[1])
+                    else "supported",
+                    "fairness": _fairness(dataset, comparison.a, comparison.b),
+                }
+            )
     for comp_record, p_holm in zip(comparisons, _holm(raw_ps), strict=True):
         comp_record["p_holm"] = p_holm
     errors = dict(sorted(Counter(str(row["error"]) for row in records if row.get("error")).items()))
@@ -327,14 +451,51 @@ def analyze_dataset(dataset: Dataset) -> dict[str, Any]:
         off_by_key = {(row["suite"], row["task_id"], row["seed_set"]): row for row in off}
         keys = sorted(set(on_by_key) & set(off_by_key))
         deltas = [float(on_by_key[key]["score"]) - float(off_by_key[key]["score"]) for key in keys]
+        latency_deltas = [
+            float(on_by_key[key].get("latency_s", 0)) - float(off_by_key[key].get("latency_s", 0))
+            for key in keys
+        ]
+        format_deltas = [
+            float(on_by_key[key].get("error") is not None)
+            - float(off_by_key[key].get("error") is not None)
+            for key in keys
+        ]
         thinking_effect[label] = {
             "score_delta": sum(deltas) / len(deltas) if deltas else None,
+            "latency_delta": sum(latency_deltas) / len(latency_deltas) if latency_deltas else None,
+            "format_failure_delta": sum(format_deltas) / len(format_deltas)
+            if format_deltas
+            else None,
             "n": len(deltas),
+            "latency_n": len(latency_deltas),
+            "format_failure_n": len(format_deltas),
         }
     efficiency = {
         label: _efficiency([row for row in records if row["model_label"] == label])
         for label in sorted(dataset.models)
     }
+    environments = [row.get("env", {}) for row in records if isinstance(row.get("env"), dict)]
+    tag_scores: dict[str, list[float]] = defaultdict(list)
+    for row in model_rows:
+        tags = dataset.models.get(str(row["label"]), {}).get("tags", {})
+        for key, value in tags.items():
+            tag_scores[f"{key}={value}"].append(float(row["score"] or 0.0))
+    tradeoff_points: list[dict[str, Any]] = []
+    mode_groups: dict[tuple[str, bool], list[dict[str, Any]]] = defaultdict(list)
+    for (label, mode, suite), mode_rows in groups.items():
+        if suite != "s6_efficiency":
+            mode_groups[(label, mode)].extend(mode_rows)
+    for (label, mode), mode_rows in sorted(mode_groups.items()):
+        telemetry = _efficiency(mode_rows)
+        if telemetry.get("peak_vram_gb") is not None:
+            tradeoff_points.append(
+                {
+                    "label": f"{label} / {'on' if mode else 'off'}",
+                    "thinking": mode,
+                    "score": _group_stats(mode_rows)["score"],
+                    "efficiency": telemetry,
+                }
+            )
     summary: dict[str, Any] = {
         "study": dataset.study_name,
         "title": dataset.study.title,
@@ -350,20 +511,33 @@ def analyze_dataset(dataset: Dataset) -> dict[str, Any]:
         "thinking_effect": thinking_effect,
         "errors": errors,
         "efficiency": efficiency,
+        "seed_sets": sorted({str(row["seed_set"]) for row in records}),
+        "hardware": sorted({str(env["hardware"]) for env in environments if env.get("hardware")}),
+        "backend": sorted(
+            {str(env["backend_version"]) for env in environments if env.get("backend_version")}
+        ),
+        "engine_version": sorted(
+            {str(env["engine_version"]) for env in environments if env.get("engine_version")}
+        ),
+        "tag_groups": {
+            key: sum(values) / len(values) for key, values in sorted(tag_scores.items())
+        },
+        "tradeoff_points": tradeoff_points,
         "charts": [],
         "source_files": list(dataset.source_files),
         "warnings": list(dataset.warnings),
-        "surprises": "Insufficient data for deterministic surprise selection.",
+        "surprises": _surprises(records),
     }
     summary["hypotheses"] = _hypotheses(dataset, models)
     directory = dataset.analysis_dir
     directory.mkdir(parents=True, exist_ok=True)
+    # Chart factories consume the persisted summary before they render.
     atomic_write_json(directory / "summary.json", summary)
     atomic_write_text(directory / "leaderboard.md", _leaderboard_markdown(summary))
     atomic_write_text(directory / "hypotheses.md", _hypotheses_markdown(summary))
     atomic_write_text(
         directory / "surprises.md",
-        "# Surprises\n\nInsufficient data for deterministic surprise selection.\n",
+        "# Surprises\n\n" + summary["surprises"] + "\n",
     )
     from .charts import render_all
 
@@ -378,14 +552,15 @@ def _leaderboard_markdown(summary: dict[str, Any]) -> str:
     lines = [
         "# Leaderboard",
         "",
-        "| Label | Score | 95% CI | Tasks | Pass rate | tok/s |",
-        "|---|---:|---|---:|---:|---:|",
+        "| Label | Score | 95% CI | Tasks | Pass rate | Errors | tok/s |",
+        "|---|---:|---|---:|---:|---:|---:|",
     ]
     for row in summary["leaderboard"]:
         efficiency = row["efficiency"]["gen_tok_per_s"]
         lines.append(
             f"| {row['label']} | {row['score']} | {row['ci'][0]}–{row['ci'][1]} | "
-            f"{row['n']} | {row['pass_rate']} | {efficiency} |"
+            f"{row['n']} | {row['pass_rate']} | {sum(row.get('errors', {}).values())} | "
+            f"{efficiency} |"
         )
     return "\n".join(lines) + "\n"
 

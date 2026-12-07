@@ -95,3 +95,16 @@ def test_zip_is_deterministic_and_empty_or_crashed_charts_fail(
     with pytest.raises(ServiceError) as exc:
         get_chart_bytes(ctx, "fixture", "suite_scores", "png")
     assert exc.value.status_code == 500
+
+
+def test_manifest_has_caption_and_chart_path_traversal_is_forbidden(tmp_path: Path) -> None:
+    _summary(tmp_path)
+    render_all(study="fixture", results_dir=tmp_path / "results")
+    manifest = json.loads(
+        (tmp_path / "results/fixture/analysis/charts/manifest.json").read_text(encoding="utf-8")
+    )
+    assert "n=" in manifest["caption"]
+    assert all("status" in chart for chart in manifest["charts"])
+    with pytest.raises(ServiceError) as exc:
+        get_charts_zip(ServiceContext(root_dir=tmp_path), "../fixture")
+    assert exc.value.status_code == 403

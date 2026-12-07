@@ -12,6 +12,10 @@ The analysis uses the persisted, schema-validated result records for run `{{ sum
 
 {{ include_file('leaderboard') }}
 
+{{ include_file('hypotheses') }}
+
+Errors are reported separately: {{ summary.errors }}.
+
 ## Surprises
 
 {{ summary.surprises }}

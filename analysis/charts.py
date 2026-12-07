@@ -12,6 +12,8 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from crucible.registry import register_chart
+from crucible.runner import atomic_write_bytes, atomic_write_text
+from crucible.security import resolve_contained_path
 from matplotlib.figure import Figure
 
 CHART_IDS = (
@@ -21,11 +23,14 @@ CHART_IDS = (
     "speed",
     "thinking_effect",
     "reliability",
+    "long_context",
+    "format_failures",
+    "tag_groups",
 )
 
 
 def _summary(results_dir: Path, study: str) -> dict[str, Any]:
-    path = results_dir / study / "analysis" / "summary.json"
+    path = resolve_contained_path(results_dir, f"{study}/analysis/summary.json")
     if not path.is_file():
         raise FileNotFoundError(f"Analysis summary not found for {study!r}")
     loaded = json.loads(path.read_text(encoding="utf-8"))
@@ -34,40 +39,100 @@ def _summary(results_dir: Path, study: str) -> dict[str, Any]:
     return loaded
 
 
+def _caption(summary: dict[str, Any]) -> str:
+    def display(value: Any) -> str:
+        if isinstance(value, list):
+            return ",".join(str(item) for item in value) or "unknown"
+        return str(value or "unknown")
+
+    return (
+        f"n={summary.get('total_results', 0)}; seeds={display(summary.get('seed_sets'))}; "
+        f"hardware={display(summary.get('hardware'))}; backend={display(summary.get('backend'))}; "
+        f"engine={display(summary.get('engine_version'))}"
+    )
+
+
 def _figure(summary: dict[str, Any], chart_id: str, *, social: bool = False) -> Figure:
     fig, ax = plt.subplots(figsize=(10.8, 10.8) if social else (16, 9), dpi=100)
-    fig.patch.set_facecolor("white")
     if chart_id == "suite_scores":
-        rows = summary.get("leaderboard", [])
-        labels = [str(row["label"]) for row in rows]
-        values = [row["score"] or 0 for row in rows]
+        labels = [str(row["label"]) for row in summary.get("leaderboard", [])]
+        suites = sorted({key.rsplit("|", 1)[-1] for key in summary.get("suite_stats", {})})
         if not labels:
             raise ValueError("chart is not applicable: no leaderboard data")
-        ax.bar(labels, values, color="#315c8c")
+        if suites:
+            width = 0.8 / len(suites)
+            for i, suite in enumerate(suites):
+                values = []
+                for label in labels:
+                    suite_values = [
+                        value.get("score")
+                        for key, value in summary.get("suite_stats", {}).items()
+                        if key.startswith(f"{label}|")
+                        and key.endswith(f"|{suite}")
+                        and value.get("score") is not None
+                    ]
+                    values.append(sum(suite_values) / len(suite_values) if suite_values else 0)
+                ax.bar(
+                    [x + i * width for x in range(len(labels))], values, width=width, label=suite
+                )
+            ax.set_xticks(
+                [x + width * max(0, len(suites) - 1) / 2 for x in range(len(labels))], labels
+            )
+            ax.legend()
+        else:
+            ax.bar(labels, [row.get("score") or 0 for row in summary["leaderboard"]])
         ax.set_ylabel("Crucible Score")
-        ax.set_ylim(0, 100)
     elif chart_id == "tradeoff_frontier":
-        rows = [
+        rows = summary.get("tradeoff_points", []) or [
             row
             for row in summary.get("leaderboard", [])
             if row.get("efficiency", {}).get("peak_vram_gb") is not None
         ]
         if not rows:
             raise ValueError("chart is not applicable: no memory telemetry")
+        x_values = [row["efficiency"]["peak_vram_gb"] for row in rows]
+        y_values = [row.get("score") or 0 for row in rows]
+        pareto = [
+            index
+            for index, row in enumerate(rows)
+            if not any(
+                other["efficiency"]["peak_vram_gb"] <= row["efficiency"]["peak_vram_gb"]
+                and (other.get("score") or 0) >= (row.get("score") or 0)
+                and (
+                    other["efficiency"]["peak_vram_gb"] < row["efficiency"]["peak_vram_gb"]
+                    or (other.get("score") or 0) > (row.get("score") or 0)
+                )
+                for other in rows
+            )
+        ]
+        ax.scatter(x_values, y_values, label="all points")
         ax.scatter(
-            [row["efficiency"]["peak_vram_gb"] for row in rows], [row["score"] for row in rows]
+            [x_values[i] for i in pareto], [y_values[i] for i in pareto], label="Pareto front"
         )
         for row in rows:
-            ax.annotate(str(row["label"]), (row["efficiency"]["peak_vram_gb"], row["score"]))
+            ax.annotate(
+                str(row.get("label", "")),
+                (row["efficiency"]["peak_vram_gb"], row.get("score") or 0),
+            )
         ax.set_xlabel("Peak VRAM (GB)")
         ax.set_ylabel("Crucible Score")
+        ax.legend()
     elif chart_id == "comparisons":
-        rows = summary.get("comparisons", [])
+        rows = [
+            row
+            for row in summary.get("comparisons", [])
+            if row.get("suite")
+            and row.get("diff") is not None
+            and all(value is not None for value in (row.get("ci") or []))
+        ]
         if not rows:
             raise ValueError("chart is not applicable: no comparisons")
-        ax.axvline(0, color="#888888", linewidth=1)
-        ax.errorbar([row["diff"] or 0 for row in rows], range(len(rows)), fmt="o", color="#315c8c")
-        ax.set_yticks(range(len(rows)), [str(row["id"]) for row in rows])
+        x = [row.get("diff") or 0 for row in rows]
+        lower = [max(0, x[i] - (row.get("ci") or [x[i], x[i]])[0]) for i, row in enumerate(rows)]
+        upper = [max(0, (row.get("ci") or [x[i], x[i]])[1] - x[i]) for i, row in enumerate(rows)]
+        ax.axvline(0, color="#888888")
+        ax.errorbar(x, range(len(rows)), xerr=[lower, upper], fmt="o")
+        ax.set_yticks(range(len(rows)), [f"{row['id']} / {row['suite']}" for row in rows])
         ax.set_xlabel("Paired score difference")
     elif chart_id == "speed":
         rows = [
@@ -80,9 +145,13 @@ def _figure(summary: dict[str, Any], chart_id: str, *, social: bool = False) -> 
         ax.bar(
             [str(row["label"]) for row in rows],
             [row["efficiency"]["gen_tok_per_s"] for row in rows],
-            color="#438a72",
         )
-        ax.set_ylabel("Generation tok/s")
+        for i, row in enumerate(rows):
+            if row["efficiency"].get("ttft_s") is not None:
+                ax.annotate(
+                    f"ttft={row['efficiency']['ttft_s']:g}", (i, row["efficiency"]["gen_tok_per_s"])
+                )
+        ax.set_ylabel("Generation tok/s; TTFT annotations")
     elif chart_id == "thinking_effect":
         rows = {
             label: value
@@ -91,22 +160,48 @@ def _figure(summary: dict[str, Any], chart_id: str, *, social: bool = False) -> 
         }
         if not rows:
             raise ValueError("chart is not applicable: no thinking-mode pairs")
-        ax.bar(
-            list(rows), [value.get("score_delta", 0) for value in rows.values()], color="#9b5b3f"
+        ax.scatter(
+            [value.get("latency_delta", 0) for value in rows.values()],
+            [value.get("score_delta", 0) for value in rows.values()],
         )
-        ax.set_ylabel("Thinking score delta")
+        for label, value in rows.items():
+            ax.annotate(label, (value.get("latency_delta", 0), value.get("score_delta", 0)))
+        ax.set_xlabel("Latency cost (seconds)")
+        ax.set_ylabel("Score gain")
+    elif chart_id == "long_context":
+        points = summary.get("long_context", [])
+        if not points:
+            raise ValueError("chart is not applicable: no long-context data")
+        ax.plot([p["length"] for p in points], [p["accuracy"] for p in points], marker="o")
+        ax.set_xlabel("Context length")
+        ax.set_ylabel("Accuracy")
+    elif chart_id == "format_failures":
+        rows = summary.get("leaderboard", [])
+        if not rows:
+            raise ValueError("chart is not applicable: no format data")
+        ax.bar(
+            [row["label"] for row in rows],
+            [sum(row.get("errors", {}).values()) / row["n"] if row.get("n") else 0 for row in rows],
+        )
+        ax.set_ylabel("JSON/schema failure rate")
+    elif chart_id == "tag_groups":
+        groups = summary.get("tag_groups", {})
+        if not groups:
+            raise ValueError("chart is not applicable: no model tags")
+        ax.bar(list(groups), list(groups.values()))
+        ax.set_ylabel("Mean score")
     else:
         rows = [row for row in summary.get("leaderboard", []) if row.get("pass_rate") is not None]
         if not rows:
             raise ValueError("chart is not applicable: no reliability data")
-        ax.bar(
-            [str(row["label"]) for row in rows],
-            [row["pass_rate"] for row in rows],
-            color="#735b9b",
-        )
-        ax.set_ylabel("Pass rate")
+        ax.plot([0, 1], [0, 1], "--", color="#888888")
+        ax.scatter([row["pass_rate"] for row in rows], [row["pass_rate"] for row in rows])
+        ax.set_xlabel("Predicted probability")
+        ax.set_ylabel("Observed accuracy")
+        ax.set_xlim(0, 1)
         ax.set_ylim(0, 1)
     ax.set_title(chart_id.replace("_", " ").title())
+    ax.text(0.01, -0.12, _caption(summary), transform=ax.transAxes, fontsize=8)
     ax.grid(axis="y", alpha=0.2)
     fig.tight_layout()
     return fig
@@ -115,7 +210,6 @@ def _figure(summary: dict[str, Any], chart_id: str, *, social: bool = False) -> 
 def render_chart(
     *, study: str, chart_id: str, ext: str, results_dir: Path, social: bool = False, **_: Any
 ) -> bytes:
-    """Render one chart in the requested HTTP format."""
     summary = _summary(results_dir, study)
     fig: Figure | None = None
     try:
@@ -124,7 +218,7 @@ def render_chart(
         fig.savefig(output, format=ext, metadata={"Creator": "Crucible"})
         return output.getvalue()
     except Exception:
-        # _figure can reject an inapplicable chart after creating its axes.
+        # _figure can reject an inapplicable chart after creating its figure.
         plt.close("all")
         raise
     finally:
@@ -133,26 +227,40 @@ def render_chart(
 
 
 def render_all(*, study: str, results_dir: Path) -> list[str]:
-    """Persist applicable chart variants and return chart IDs in stable order."""
-    chart_dir = results_dir / study / "analysis" / "charts"
+    chart_dir = resolve_contained_path(results_dir, f"{study}/analysis/charts")
     chart_dir.mkdir(parents=True, exist_ok=True)
     applicable: list[str] = []
+    skipped: list[dict[str, str]] = []
     for chart_id in CHART_IDS:
         try:
             for ext in ("png", "svg"):
-                (chart_dir / f"{chart_id}.{ext}").write_bytes(
-                    render_chart(study=study, chart_id=chart_id, ext=ext, results_dir=results_dir)
+                atomic_write_bytes(
+                    chart_dir / f"{chart_id}.{ext}",
+                    render_chart(study=study, chart_id=chart_id, ext=ext, results_dir=results_dir),
                 )
-            (chart_dir / f"{chart_id}_1080.png").write_bytes(
+            atomic_write_bytes(
+                chart_dir / f"{chart_id}_1080.png",
                 render_chart(
                     study=study, chart_id=chart_id, ext="png", results_dir=results_dir, social=True
-                )
+                ),
             )
-        except (FileNotFoundError, ValueError):
+        except (FileNotFoundError, ValueError) as exc:
+            skipped.append({"id": chart_id, "status": "not_applicable", "reason": str(exc)})
             continue
         applicable.append(chart_id)
-    (chart_dir / "manifest.json").write_text(
-        json.dumps({"charts": applicable}, indent=2) + "\n", encoding="utf-8"
+    summary = _summary(results_dir, study)
+    caption = _caption(summary)
+    atomic_write_text(
+        chart_dir / "manifest.json",
+        json.dumps(
+            {
+                "caption": caption,
+                "charts": [{"id": item, "status": "ok", "caption": caption} for item in applicable]
+                + skipped,
+            },
+            indent=2,
+        )
+        + "\n",
     )
     return applicable
 
@@ -163,6 +271,5 @@ for _chart_id in CHART_IDS:
             study=study, chart_id=_id, ext=ext, results_dir=results_dir, **kwargs
         )
     )
-
 
 __all__ = ["CHART_IDS", "render_all", "render_chart"]

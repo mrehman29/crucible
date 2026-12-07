@@ -4,11 +4,24 @@
 
 **Question:** {{ study.title }}  
 **Run:** `{{ summary.run_id }}`  
-**Results:** {{ summary.total_results }}
+**Results:** {{ fact('Total results', '/total_results', summary.total_results) }}
 
 ## Findings
 
 {{ include_file('leaderboard') }}
+
+## Comparisons
+{% for row in summary.comparisons -%}
+- {{ row.a }} vs {{ row.b }} ({{ row.suite }}): {{ row.verdict }}; difference {{ fact(row.id ~ ' ' ~ row.suite ~ ' difference', '/comparisons/' ~ loop.index0 ~ '/diff', row.diff) }}.
+{% endfor %}
+
+## Hypotheses
+{{ include_file('hypotheses') }}
+
+## Charts
+{% for chart in summary.charts -%}
+- `charts/{{ chart }}.png`
+{% endfor %}
 
 ## Limitations
 

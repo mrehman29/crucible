@@ -7,6 +7,7 @@ import zipfile
 from typing import Any
 
 from crucible.registry import get_chart
+from crucible.security import PathContainmentError, resolve_contained_path
 from crucible.service import ServiceContext, ServiceError
 
 
@@ -25,6 +26,8 @@ def get_analysis(ctx: ServiceContext, study: str, *, run_id: str | None = None) 
                 models_dir=ctx.resolved_models_dir(),
             )
         )
+    except PathContainmentError as exc:
+        raise ServiceError("Invalid study path", status_code=403) from exc
     except AnalysisError as exc:
         status = 404 if "not found" in str(exc).lower() else 422
         raise ServiceError(str(exc), status_code=status) from exc
@@ -50,6 +53,8 @@ def get_chart_bytes(ctx: ServiceContext, study: str, chart_id: str, ext: str) ->
         )
     except FileNotFoundError as exc:
         raise ServiceError(str(exc), status_code=404) from exc
+    except PathContainmentError as exc:
+        raise ServiceError("Invalid study path", status_code=403) from exc
     except Exception as exc:
         raise ServiceError(
             f"Chart {chart_id!r} failed for study {study!r}", status_code=500
@@ -60,7 +65,10 @@ def get_chart_bytes(ctx: ServiceContext, study: str, chart_id: str, ext: str) ->
 
 def get_charts_zip(ctx: ServiceContext, study: str) -> bytes:
     """Bundle persisted chart variants and a stable manifest into a ZIP."""
-    chart_dir = ctx.resolved_results_dir() / study / "analysis" / "charts"
+    try:
+        chart_dir = resolve_contained_path(ctx.resolved_results_dir(), f"{study}/analysis/charts")
+    except PathContainmentError as exc:
+        raise ServiceError("Invalid study path", status_code=403) from exc
     if not chart_dir.is_dir():
         raise ServiceError("Analysis charts are not available; run analyze first", status_code=404)
     files = sorted(

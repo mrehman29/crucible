@@ -7,7 +7,8 @@ from pathlib import Path
 import pytest
 from crucible.schema import ErrorType
 
-from analysis.stats import BOOTSTRAP_RESAMPLES, analyze_dataset, bootstrap_ci, parse_expect
+from analysis.load import AnalysisError
+from analysis.stats import BOOTSTRAP_RESAMPLES, _paired, analyze_dataset, bootstrap_ci, parse_expect
 
 from .conftest import make_dataset, make_study, result
 
@@ -36,6 +37,15 @@ def test_bootstrap_is_10000_resamples_and_deterministic() -> None:
     assert 0.0 <= first[0] <= first[1] <= 1.0
     assert bootstrap_ci([0.25]) == [0.25, 0.25]
     assert bootstrap_ci([]) == [None, None]
+    assert bootstrap_ci([0.0, 1.0, 1.0], task_ids=["a", "a", "b"]) == bootstrap_ci(
+        [0.0, 1.0, 1.0], task_ids=["a", "a", "b"]
+    )
+
+
+def test_paired_rejects_duplicate_pairing_keys() -> None:
+    row = result(label="A", score=1.0).model_dump(mode="json", exclude={"seed"})
+    with pytest.raises(AnalysisError, match="duplicate pairing key"):
+        _paired([row, dict(row)], [])
 
 
 def test_quality_weighting_excludes_s6_and_persists_artifacts(tmp_path: Path) -> None:
@@ -67,6 +77,55 @@ def test_paired_diffs_mcnemar_and_holm_are_reported(tmp_path: Path) -> None:
     assert comparison["discordant"] == {"a_pass_b_fail": 1, "a_fail_b_pass": 1}
     assert comparison["n"] == 2
     assert "p_holm" in comparison
+
+
+def test_comparisons_are_per_suite_and_holm_family_spans_them(tmp_path: Path) -> None:
+    study = make_study(suites=["quality", "other"])
+    records = [
+        result(label="A", score=1.0, suite=suite, seed=1) for suite in ("quality", "other")
+    ] + [result(label="B", score=0.0, suite=suite, seed=1) for suite in ("quality", "other")]
+    summary = analyze_dataset(make_dataset(tmp_path, records=records, study=study))
+    assert {row["suite"] for row in summary["comparisons"]} == {"quality", "other"}
+    assert all("mcnemar_p" in row and "p_holm" in row for row in summary["comparisons"])
+
+
+def test_hypothesis_uses_ci_fairness_and_common_thinking_modes(tmp_path: Path) -> None:
+    study = make_study(
+        hypotheses=[
+            {
+                "id": "H1",
+                "text": "A is faster",
+                "check": {"metric": "gen_tok_per_s", "compare": ["A", "B"], "expect": ">=2"},
+            }
+        ]
+    )
+    records = []
+    for mode in (True, False):
+        records.extend(
+            [
+                result(
+                    label="A",
+                    score=0.5,
+                    thinking=mode,
+                    seed=1,
+                    tok_per_s=10,
+                    env={"engine": "x", "engine_version": "1", "backend_version": "1"},
+                ).model_copy(update={"task_id": f"shared-{mode}"}),
+                result(
+                    label="B",
+                    score=0.5,
+                    thinking=mode,
+                    seed=1,
+                    tok_per_s=5,
+                    env={"engine": "y", "engine_version": "1", "backend_version": "1"},
+                ).model_copy(update={"task_id": f"shared-{mode}"}),
+            ]
+        )
+    summary = analyze_dataset(make_dataset(tmp_path, records=records, study=study))
+    hypothesis = summary["hypotheses"][0]
+    assert hypothesis["verdict"] == "inconclusive"
+    assert "engine" in hypothesis["reason"]
+    assert {item["label"] for item in hypothesis["evidence"]} == {"pooled", "on", "off"}
 
 
 def test_errors_and_missing_telemetry_are_separate(tmp_path: Path) -> None:
@@ -105,7 +164,14 @@ def test_fairness_and_thinking_effect_are_explicit(tmp_path: Path) -> None:
         ),
     ]
     summary = analyze_dataset(make_dataset(tmp_path, records=records))
-    assert summary["thinking_effect"]["A"] == {"score_delta": 0.5, "n": 1}
+    assert summary["thinking_effect"]["A"] == {
+        "score_delta": 0.5,
+        "latency_delta": 0.0,
+        "format_failure_delta": 0.0,
+        "n": 1,
+        "latency_n": 1,
+        "format_failure_n": 1,
+    }
     assert summary["comparisons"][0]["fairness"]["comparable"] is False
 
 

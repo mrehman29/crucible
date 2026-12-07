@@ -1,19 +1,17 @@
 # WP4 Self-Check
 
-Commit under review: `3202f8d`
+Commit under review: see final `HEAD` after verification.
 
 ## Verification
 
-- `TMPDIR=/home/mrehman/.tmp uv run --extra dev pytest -q`: PASS, 119 tests (80 WP1 + 39 WP4).
-- `TMPDIR=/home/mrehman/.tmp uv run --extra dev pytest -q analysis/tests`: PASS, 39 WP4 tests.
-- `TMPDIR=/home/mrehman/.tmp uv run --extra dev pytest -q tests/test_ci_smoke_e2e.py`: PASS, 2 tests.
+- `TMPDIR=/home/mrehman/.tmp uv run --extra dev pytest -q`: PASS, 125 tests.
 - `TMPDIR=/home/mrehman/.tmp uv run --extra dev ruff check .`: PASS.
-- `TMPDIR=/home/mrehman/.tmp uv run --extra dev mypy`: PASS.
+- `TMPDIR=/home/mrehman/.tmp uv run --extra dev mypy crucible analysis`: PASS.
 - `TMPDIR=/home/mrehman/.tmp uv run --extra dev python -m crucible.api.export_openapi --check`: PASS; frozen OpenAPI unchanged.
 
 The `_ci_smoke` mock-backend run, analysis, chart persistence, and summary report were exercised without a model under test.
 
-The WP4 suite covers the Section 5 acceptance categories: two study shapes and deterministic ordering; bootstrap singleton/no-data/10,000-resample behavior; weighted quality scores with S6 exclusion; paired differences, McNemar discordance, Holm output, fairness refusal, and thinking effects; all frozen error types; malformed/duplicate/empty input and CLI missing-data failure; private seed masking; chart registry, renderer formats, dimensions, ZIP determinism, inapplicable data, and 500 failure; all advertised templates; run selection and `--ack-wording`; fact-check match/mismatch/wording gates; atomic retry preservation; and `stub: false`.
+The WP4 suite covers the Section 5 acceptance categories: two study shapes and deterministic ordering; task-stratified bootstrap singleton/no-data/10,000-resample behavior; weighted quality scores with S6 exclusion; per-suite paired differences, exact McNemar discordance, Holm output, duplicate pairing rejection, CI-based hypotheses, fairness refusal, common thinking modes, and thinking effects; all frozen error types; malformed/duplicate/empty input and CLI missing-data failure; private seed masking; chart registry, all advertised families, captions, skipped reasons, dimensions, ZIP determinism, and traversal denial; all advertised templates; persisted-summary `409` handling; `fact()` match/mismatch/wording gates and `--ack-wording`; atomic retry preservation; and `stub: false`.
 
 ## Reviewer Checklist
 

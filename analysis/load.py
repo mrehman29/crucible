@@ -40,6 +40,8 @@ def _safe_record(result: Result) -> dict[str, Any]:
         meta.pop("private_seed", None)
     if result.seed_set == "private":
         record["private_seed_masked"] = True
+    else:
+        record["pairing_seed"] = str(result.seed)
     return record
 
 
@@ -149,6 +151,28 @@ def load_dataset(
             row["seed_set"],
         )
     )
+    warnings: list[dict[str, str]] = []
+    present_suites = {str(row["suite"]) for row in records}
+    for suite in study.suites:
+        if suite not in present_suites:
+            warnings.append(
+                {
+                    "code": "missing_suite",
+                    "message": f"Configured suite {suite!r} has no records",
+                    "source": study_name,
+                }
+            )
+    declared_modes = {str(mode) for mode in study.thinking_modes}
+    for row in records:
+        mode = "on" if row["thinking"] else "off"
+        if mode not in declared_modes:
+            warnings.append(
+                {
+                    "code": "unsupported_thinking_mode",
+                    "message": f"Record uses undeclared thinking mode {mode!r}",
+                    "source": str(row["task_id"]),
+                }
+            )
     run_ids = sorted({str(row["run_id"]) for row in records})
     effective_run = run_id or (run_ids[0] if len(run_ids) == 1 else None)
     return Dataset(
@@ -158,7 +182,7 @@ def load_dataset(
         records=tuple(records),
         source_files=tuple(str(path) for path in paths),
         errors=tuple(errors),
-        warnings=(),
+        warnings=tuple(warnings),
         models=models,
         analysis_dir=resolved_results / study_name / "analysis",
     )

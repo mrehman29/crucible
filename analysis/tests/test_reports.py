@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 from crucible.cli import app
 from crucible.service import ServiceContext, ServiceError, reports
+from crucible.service.analysis import get_analysis
 from typer.testing import CliRunner
 
 from .conftest import result, write_jsonl
@@ -32,6 +33,7 @@ def test_all_templates_and_fact_check_output(
     _fixture_root(tmp_path)
     monkeypatch.chdir(tmp_path)
     ctx = ServiceContext(root_dir=tmp_path)
+    get_analysis(ctx, "_ci_smoke", run_id="run1")
     ids = {item["id"] for item in reports.list_templates()}
     assert ids == {"summary", "leaderboard", "hypotheses", "limitations", "blog"}
     for template in sorted(ids):
@@ -58,6 +60,7 @@ def test_fact_check_mismatch_and_atomic_retry(
 ) -> None:
     _fixture_root(tmp_path)
     ctx = ServiceContext(root_dir=tmp_path)
+    get_analysis(ctx, "_ci_smoke", run_id="run1")
     reports.generate_report(ctx, "_ci_smoke", run_id="run1")
     original = (tmp_path / "report/_ci_smoke/run1/summary.md").read_text(encoding="utf-8")
     monkeypatch.setattr(
@@ -70,17 +73,42 @@ def test_fact_check_mismatch_and_atomic_retry(
     assert (tmp_path / "report/_ci_smoke/run1/summary.md").read_text(encoding="utf-8") == original
 
 
+def test_report_requires_persisted_analysis(tmp_path: Path) -> None:
+    _fixture_root(tmp_path)
+    with pytest.raises(ServiceError) as exc:
+        reports.generate_report(ServiceContext(root_dir=tmp_path), "_ci_smoke", run_id="run1")
+    assert exc.value.status_code == 409
+
+
+def test_comparative_wording_requires_acknowledgement(tmp_path: Path) -> None:
+    _fixture_root(tmp_path)
+    ctx = ServiceContext(root_dir=tmp_path)
+    get_analysis(ctx, "_ci_smoke", run_id="run1")
+    study_yaml = tmp_path / "studies/_ci_smoke/study.yaml"
+    study_yaml.write_text(
+        study_yaml.read_text(encoding="utf-8").replace("CI Smoke Study", "A is better"),
+        encoding="utf-8",
+    )
+    with pytest.raises(ServiceError, match="wording") as exc:
+        reports.generate_report(ctx, "_ci_smoke", run_id="run1")
+    assert exc.value.status_code == 409
+    output = reports.generate_report(ctx, "_ci_smoke", run_id="run1", ack_wording=True)
+    assert any(row["status"] == "wording" for row in output["fact_check"])
+
+
 @pytest.mark.parametrize("status", ["mismatch", "wording"])
 def test_fact_check_gates_and_wording_ack(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, status: str
 ) -> None:
     _fixture_root(tmp_path)
     ctx = ServiceContext(root_dir=tmp_path)
+    get_analysis(ctx, "_ci_smoke", run_id="run1")
     monkeypatch.setattr(
         reports,
         "_fact_rows",
-        lambda _summary: [{"claim": "claim", "source": "/x", "value": 1, "status": status}],
+        lambda *_args: [{"claim": "claim", "source": "/x", "value": 1, "status": status}],
     )
+    get_analysis(ctx, "_ci_smoke", run_id="run1")
     with pytest.raises(ServiceError) as exc:
         reports.generate_report(ctx, "_ci_smoke", run_id="run1")
     assert exc.value.status_code == 409

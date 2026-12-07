@@ -6,4 +6,8 @@
 **Verdict:** {{ hypothesis.verdict }}  
 {{ hypothesis.reason }}
 
+{% for evidence in hypothesis.evidence | default([]) -%}
+- {{ evidence.label }} evidence: n={{ evidence.n | default('unknown') }}, CI={{ evidence.ci | default('unknown') }}
+{% endfor %}
+
 {% endfor %}

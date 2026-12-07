@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -11,7 +13,6 @@ from crucible.config import load_raw_yaml
 from crucible.runner import atomic_write_text, validate_run_id
 from crucible.security import PathContainmentError, resolve_contained_path
 from crucible.service import ServiceContext, ServiceError
-from crucible.service.analysis import get_analysis
 from crucible.service.studies import _resolve_study_dir
 
 _TEMPLATES = (
@@ -32,24 +33,34 @@ def _template_dir(ctx: ServiceContext) -> Path:
     return local if local.is_dir() else Path(__file__).resolve().parents[2] / "report" / "templates"
 
 
-def _fact_rows(summary: dict[str, Any]) -> list[dict[str, Any]]:
-    rows = [
-        {
-            "claim": "Total results",
-            "source": "/total_results",
-            "value": summary["total_results"],
-            "status": "match",
-        }
-    ]
-    for row in summary.get("leaderboard", []):
-        rows.append(
-            {
-                "claim": f"{row['label']} score",
-                "source": f"/leaderboard/{row['label']}/score",
-                "value": row["score"],
-                "status": "match",
-            }
-        )
+def _pointer(summary: dict[str, Any], pointer: str) -> Any:
+    current: Any = summary
+    for part in pointer.strip("/").split("/"):
+        if isinstance(current, list):
+            if part.isdigit():
+                current = current[int(part)]
+            else:
+                current = next(
+                    item for item in current if item.get("label", item.get("id")) == part
+                )
+        else:
+            current = current[part]
+    return current
+
+
+def _fact_rows(
+    summary: dict[str, Any], claims: list[dict[str, Any]] | None = None
+) -> list[dict[str, Any]]:
+    claims = claims or []
+    rows: list[dict[str, Any]] = []
+    for claim in claims:
+        try:
+            expected = _pointer(summary, claim["source"])
+            status = "match" if expected == claim["value"] else "mismatch"
+        except (KeyError, IndexError, StopIteration, ValueError):
+            expected = None
+            status = "mismatch"
+        rows.append({**claim, "value": claim["value"], "expected": expected, "status": status})
     return rows
 
 
@@ -73,36 +84,102 @@ def generate_report(
             raise ServiceError(str(exc), status_code=422) from exc
     else:
         effective_run = "latest"
-    summary = get_analysis(ctx, study_dir.name, run_id=run_id)
-    analysis_dir = ctx.resolved_results_dir() / study_dir.name / "analysis"
-    if not (analysis_dir / "summary.json").is_file():
+    try:
+        analysis_dir = resolve_contained_path(
+            ctx.resolved_results_dir(), f"{study_dir.name}/analysis"
+        )
+    except PathContainmentError as exc:
+        raise ServiceError("Invalid analysis path", status_code=403) from exc
+    summary_path = analysis_dir / "summary.json"
+    if not summary_path.is_file():
+        raise ServiceError("Analysis summary is incomplete", status_code=409)
+    try:
+        summary = json.loads(summary_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise ServiceError("Analysis summary is incomplete", status_code=409) from exc
+    required = {
+        "study",
+        "run_id",
+        "stub",
+        "total_results",
+        "leaderboard",
+        "comparisons",
+        "hypotheses",
+        "charts",
+    }
+    if not isinstance(summary, dict) or not required <= set(summary) or summary.get("stub"):
         raise ServiceError("Analysis summary is incomplete", status_code=409)
     _, study_yaml = load_raw_yaml(study_dir / "study.yaml")
-    facts = _fact_rows(summary)
-    wording = [row for row in facts if row["status"] == "wording"]
-    if any(row["status"] == "mismatch" for row in facts):
-        raise ServiceError("Report blocked: fact_check mismatch", status_code=409)
-    if wording and not ack_wording:
-        raise ServiceError("Report blocked: unacknowledged wording issue", status_code=409)
+    claims: list[dict[str, Any]] = []
+    wording_terms = re.compile(r"\b(better|wins|outperforms|faster)\b", re.I)
+
+    def fact(claim: str, pointer: str, value: Any) -> Any:
+        claims.append({"claim": claim, "source": pointer, "value": value})
+        return value
+
     env = Environment(
         loader=FileSystemLoader(_template_dir(ctx)), undefined=StrictUndefined, autoescape=False
     )
-    template_obj = env.get_template(f"{template}.md.j2")
 
     def include_file(identifier: str) -> str:
-        if identifier == "leaderboard":
-            return env.get_template("leaderboard.md.j2").render(study=study_yaml, summary=summary)
-        if identifier == "limitations":
-            return env.get_template("limitations.md.j2").render(study=study_yaml, summary=summary)
+        if identifier in {"leaderboard", "limitations", "hypotheses"}:
+            return env.get_template(f"{identifier}.md.j2").render(
+                study=study_yaml,
+                summary=summary,
+                analysis=summary,
+                fact=fact,
+                include_file=include_file,
+            )
         return ""
+
+    template_obj = env.get_template(f"{template}.md.j2")
 
     content = template_obj.render(
         study=study_yaml,
         summary=summary,
         analysis=summary,
-        fact=lambda *args: args,
+        fact=fact,
         include_file=include_file,
     )
+    facts = _fact_rows(summary, claims)
+    if wording_terms.search(content):
+        for row in facts:
+            if row["status"] == "match" and any(
+                item.get("verdict") in {"no_significant_difference", "inconclusive"}
+                or item.get("fairness", {}).get("comparable") is False
+                for item in summary.get("comparisons", [])
+            ):
+                row["status"] = "wording"
+                break
+
+    def numeric_values(value: Any) -> set[str]:
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            return {str(value)}
+        if isinstance(value, dict):
+            return set().union(*(numeric_values(item) for item in value.values()))
+        if isinstance(value, list):
+            return set().union(*(numeric_values(item) for item in value))
+        return set()
+
+    tracked_numbers = numeric_values(summary)
+    untracked = [
+        token
+        for token in re.findall(r"(?<![A-Za-z])[0-9]+(?:\.[0-9]+)?", content)
+        if token not in tracked_numbers and token not in {"0", "1", "95"}
+    ]
+    if untracked:
+        facts.append(
+            {
+                "claim": "Untracked numeric claim",
+                "source": "",
+                "value": untracked[0],
+                "status": "mismatch",
+            }
+        )
+    if any(row["status"] == "mismatch" for row in facts):
+        raise ServiceError("Report blocked: fact_check mismatch", status_code=409)
+    if any(row["status"] == "wording" for row in facts) and not ack_wording:
+        raise ServiceError("Report blocked: unacknowledged wording issue", status_code=409)
     try:
         out_path = resolve_contained_path(
             ctx.resolved_reports_dir(), f"{study_dir.name}/{effective_run}/{selected['filename']}"
