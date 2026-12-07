@@ -1,0 +1,193 @@
+import { useEffect } from 'react';
+import { useParams, useLocation } from 'react-router-dom';
+import { Icon, type IconName } from '../../components/Icon';
+import { Banner, StatusBadge } from '../../components/ui';
+
+/**
+ * Design-reference harness: renders the non-screen Figma boards (cover, design system,
+ * main flow) from the live tokens/components so the screenshot gate can compare them.
+ * Route: /#/design/<frame>. Not linked from the app navigation.
+ */
+const COLOR_GROUPS: Record<string, string[]> = {
+  bg: ['canvas', 'surface', 'surface-raised', 'subtle', 'accent', 'accent-subtle', 'success-subtle', 'warning-subtle', 'danger-subtle', 'neutral-subtle', 'danger', 'success', 'warning', 'overlay'],
+  text: ['primary', 'secondary', 'on-accent', 'accent', 'success', 'warning', 'danger', 'success-subtle', 'warning-subtle', 'danger-subtle', 'info-subtle', 'neutral-subtle'],
+  border: ['default', 'strong', 'focus', 'danger'],
+  chart: ['grid', 'axis', 'series-1', 'series-2', 'series-3', 'series-4', 'series-5', 'series-6', 'series-7', 'series-8'],
+};
+
+function ColorBoard({ mode }: { mode: 'light' | 'dark' }) {
+  useEffect(() => {
+    document.documentElement.dataset.theme = mode;
+  }, [mode]);
+  return (
+    <div className="reference-board">
+      <h1 className="t-display">Color · {mode === 'light' ? 'Light' : 'Dark'}</h1>
+      <p className="t-secondary" style={{ margin: 0 }}>
+        Semantic color variables (collection Color). Text pairs meet WCAG AA 4.5:1 on canvas, surface and their subtle backgrounds; chart series meet 3:1 on both canvases. Status always pairs color with an icon and a word.
+      </p>
+      {Object.entries(COLOR_GROUPS).map(([g, names]) => (
+        <section key={g} className="grid" style={{ gap: 12 }}>
+          <h2 className="t-h3">{g}</h2>
+          <div className="row" style={{ gap: 16, alignItems: 'flex-start' }}>
+            {names.map((n) => (
+              <div key={n} className="swatch">
+                <div className="swatch-chip" style={{ background: `var(--color-${g}-${n})` }} />
+                <span>{n}</span>
+                <code className="t-secondary">--{g}-{n}</code>
+              </div>
+            ))}
+          </div>
+        </section>
+      ))}
+    </div>
+  );
+}
+
+const TYPE: [string, string, string][] = [
+  ['Display', 't-display', '28 / 36 Semi Bold'],
+  ['Heading/H1', 't-h1', '22 / 28 Semi Bold'],
+  ['Heading/H2', 't-h2', '18 / 24 Semi Bold'],
+  ['Heading/H3', 't-h3', '15 / 20 Semi Bold'],
+  ['Body/Default', '', '14 / 20 Regular'],
+  ['Body/Strong', 't-strong', '14 / 20 Medium'],
+  ['Body/Small', 't-small', '12 / 16 Regular'],
+  ['Label/Caption', 't-caption', '11 / 14 Semi Bold'],
+  ['Numeric/KPI', 't-kpi', '24 / 32 Semi Bold'],
+  ['Mono/Default', 'mono', '13 / 20 JetBrains Mono'],
+];
+
+function TypeBoard() {
+  return (
+    <div className="reference-board">
+      <h1 className="t-display">Type ramp</h1>
+      {TYPE.map(([n, cls, spec]) => (
+        <div key={n} className="row" style={{ gap: 24 }}>
+          <code style={{ width: 160 }} className="t-secondary">
+            {n}
+          </code>
+          <span className={cls} style={cls === 'mono' ? { fontSize: 13, lineHeight: '20px' } : undefined}>
+            Crucible Score 68.5 [66.2–70.8]
+          </span>
+          <span className="t-small t-secondary">{spec}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function SpacingBoard() {
+  const space = [0, 2, 4, 8, 12, 16, 20, 24, 32, 40, 48, 64];
+  const radius: [string, number][] = [['none', 0], ['sm', 4], ['md', 6], ['lg', 10], ['full', 999]];
+  return (
+    <div className="reference-board">
+      <h1 className="t-display">Spacing & radius</h1>
+      <div className="row" style={{ gap: 16, alignItems: 'flex-end' }}>
+        {space.map((s) => (
+          <div key={s} className="grid" style={{ gap: 4, justifyItems: 'center' }}>
+            <div style={{ width: Math.max(2, s), height: Math.max(2, s), background: 'var(--color-bg-accent)' }} />
+            <code>space-{s}</code>
+          </div>
+        ))}
+      </div>
+      <div className="row" style={{ gap: 24 }}>
+        {radius.map(([n, r]) => (
+          <div key={n} className="grid" style={{ gap: 4, justifyItems: 'center' }}>
+            <div style={{ width: 64, height: 64, borderRadius: r, background: 'var(--color-bg-accent-subtle)', border: '1px solid var(--color-text-accent)' }} />
+            <code>radius-{n}</code>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+const ICONS: IconName[] = ['home', 'box', 'server', 'flask', 'play', 'activity', 'table', 'compare', 'chart', 'inspect', 'gauge', 'file', 'search', 'lock', 'moon', 'refresh', 'plus', 'filter', 'download', 'copy', 'pause', 'stop', 'alert', 'info', 'checkCircle', 'xCircle', 'clock', 'loader'];
+
+function ComponentsBoard() {
+  return (
+    <div className="reference-board">
+      <h1 className="t-display">Components</h1>
+      <div className="row">{ICONS.map((i) => <Icon key={i} name={i} size={20} />)}</div>
+      <div className="row">
+        <button className="btn btn-primary" type="button">Primary</button>
+        <button className="btn" type="button">Secondary</button>
+        <button className="btn btn-danger" type="button">Danger</button>
+        <button className="btn btn-ghost" type="button">Ghost</button>
+        <button className="btn" type="button" disabled>Disabled</button>
+      </div>
+      <div className="row">
+        <input className="input" aria-label="Input" defaultValue="Input" style={{ width: 200 }} />
+        <input className="input" aria-label="Invalid input" aria-invalid="true" defaultValue="Invalid" style={{ width: 200 }} />
+        <select className="select" aria-label="Select" style={{ width: 200 }}><option>Select</option></select>
+        <label className="checkbox"><input type="checkbox" defaultChecked /> Checkbox</label>
+        <div className="segment"><button type="button" aria-pressed="true">on</button><button type="button" aria-pressed="false">off</button></div>
+        <span className="chip">family <strong>any</strong></span>
+      </div>
+      <div className="row">
+        {['up', 'down', 'unknown', 'running', 'paused', 'interrupted', 'done', 'cancelled', 'valid', 'invalid', 'masked', 'sha'].map((s) => <StatusBadge key={s} status={s} />)}
+      </div>
+      <div className="grid" style={{ maxWidth: 900 }}>
+        <Banner tone="warning" title="Warning: wrong model loaded">Expected vs found.</Banner>
+        <Banner tone="danger" title="Danger">Host offline.</Banner>
+        <Banner tone="info" title="Info">Overlapping intervals.</Banner>
+        <Banner tone="success" title="Success">Run resumed.</Banner>
+      </div>
+      <div className="progress" style={{ maxWidth: 400 }}><span style={{ width: '55%' }} /></div>
+    </div>
+  );
+}
+
+const FLOW = ['Add model', 'Check', 'Use in study', 'Launch', 'Load remote model', 'Monitor', 'Results', 'Report'];
+
+function FlowBoard() {
+  return (
+    <div className="reference-board">
+      <h1 className="t-display">F01 Main user flow</h1>
+      <div className="row" style={{ gap: 8, flexWrap: 'nowrap' }}>
+        {FLOW.map((f, i) => (
+          <div key={f} className="row" style={{ flexWrap: 'nowrap' }}>
+            <div className="card" style={{ width: 150 }}>
+              <span className="step-num">{i + 1}</span>
+              <span className="t-strong">{f}</span>
+            </div>
+            {i < FLOW.length - 1 ? <Icon name="chevronRight" /> : null}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function Cover() {
+  return (
+    <div className="reference-board">
+      <div className="row">
+        <span className="brand-mark"><Icon name="flask" size={16} /></span>
+        <h1 className="t-display">Crucible Console</h1>
+      </div>
+      <p className="t-secondary" style={{ margin: 0 }}>Local web UI for the Crucible evaluation harness: design system, flows, screens and states.</p>
+    </div>
+  );
+}
+
+export function DesignReference() {
+  const loc = useLocation();
+  const { frame } = useParams();
+  const name = frame ?? loc.pathname.replace('/design/', '');
+  switch (name) {
+    case 'color-light':
+      return <ColorBoard mode="light" />;
+    case 'color-dark':
+      return <ColorBoard mode="dark" />;
+    case 'type-ramp':
+      return <TypeBoard />;
+    case 'spacing-and-radius':
+      return <SpacingBoard />;
+    case 'components':
+      return <ComponentsBoard />;
+    case 'f01-main-user-flow':
+      return <FlowBoard />;
+    default:
+      return <Cover />;
+  }
+}

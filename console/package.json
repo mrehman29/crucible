@@ -1,0 +1,58 @@
+{
+  "name": "crucible-console",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Crucible Console: local web UI for the Crucible service API",
+  "license": "Apache-2.0",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "gen:api": "openapi-typescript ../crucible/api/openapi.json -o src/api/schema.gen.ts",
+    "check:api": "node scripts/check-api-drift.mjs",
+    "dev": "vite --port 5174 --strictPort",
+    "build": "tsc -b && vite build",
+    "build:package": "npm run build && node scripts/copy-dist.mjs",
+    "lint": "eslint . && tsc -b --noEmit",
+    "check:names": "node scripts/check-model-names.mjs",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "e2e": "playwright test",
+    "e2e:screens": "playwright test --project=screens",
+    "e2e:a11y": "playwright test --project=a11y",
+    "e2e:journey": "playwright test --project=journey",
+    "compare:design": "node scripts/compare-design.mjs"
+  },
+  "dependencies": {
+    "@fontsource/inter": "^5.3.1",
+    "@fontsource/jetbrains-mono": "^5.3.1",
+    "openapi-fetch": "^0.17.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-router-dom": "^7.18.7"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@eslint/js": "^10.0.1",
+    "@playwright/test": "1.65.2",
+    "@testing-library/jest-dom": "^8.0.0",
+    "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.14",
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "eslint": "^10.16.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^17.15.0",
+    "jsdom": "^31.0.1",
+    "openapi-typescript": "^7.13.0",
+    "pixelmatch": "^7.2.0",
+    "pngjs": "^7.0.0",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.74.0",
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2"
+  }
+}

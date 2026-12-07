@@ -1,0 +1,121 @@
+import { describe, expect, it } from 'vitest';
+import { analysisCharts, analysisComparisons, analysisEfficiency, analysisErrors, analysisHypotheses, analysisModes, analysisRows, isStub, progressMatrix, toHost, toStudy, type Analysis } from '../../src/api/adapters';
+import { ApiError, describeBody, isValidationResult } from '../../src/api/client';
+import { rowVerdict } from '../../src/features/comparisons/Comparisons';
+import { exportBlocked } from '../../src/features/reports/Reports';
+import { checkStatus } from '../../src/features/models/ModelsList';
+
+/** The WP1 stub analysis payload shape (generic labels only). */
+const stub = {
+  study: 'demo',
+  stub: true,
+  models: {
+    A: { model_id: '_mock-a', n_tasks: 4, crucible_score: 75, pass_rate: 0.75, mean_tok_per_s: 40.2, mean_ttft_s: 0.12 },
+    B: { model_id: '_mock-b', n_tasks: 4, crucible_score: 50, pass_rate: 0.5, mean_tok_per_s: 38.1, mean_ttft_s: 0.2 },
+  },
+  comparisons: [{ id: 'C1', a: 'A', b: 'B', question: 'q', diff: 25, verdict: 'stub_summary' }],
+  hypotheses: [{ id: 'H1', text: 'A beats B', verdict: 'text_only' }],
+  modes: [true, false],
+  charts: ['score_by_model'],
+  efficiency: { A: { mean_tok_per_s: 40.2, mean_ttft_s: 0.12 }, B: { mean_tok_per_s: 38.1, mean_ttft_s: 0.2 } },
+} as unknown as Analysis;
+
+describe('analysis adapters on the WP1 stub', () => {
+  it('reads modes, rows, CIs absent', () => {
+    expect(isStub(stub)).toBe(true);
+    expect(analysisModes(stub)).toEqual(['on', 'off']);
+    const rows = analysisRows(stub, 'on');
+    expect(rows.map((r) => [r.label, r.crucible.score, r.crucible.ci, r.tokS])).toEqual([
+      ['A', 75, null, 40.2],
+      ['B', 50, null, 38.1],
+    ]);
+  });
+  it('a stub comparison gets no significance verdict', () => {
+    const [c] = analysisComparisons(stub);
+    expect(c.rows).toHaveLength(1);
+    expect(rowVerdict(c.rows[0], c.a, c.b)).toEqual({ status: 'unknown', text: 'no CI / p in payload' });
+  });
+  it('text-only hypotheses never get a computed verdict', () => {
+    const [h] = analysisHypotheses(stub);
+    expect(h.hasCheck).toBe(false);
+  });
+  it('charts as ids, efficiency means', () => {
+    expect(analysisCharts(stub).map((c) => [c.id, c.available])).toEqual([['score_by_model', true]]);
+    expect(analysisEfficiency(stub).map((r) => [r.label, r.genTokS, r.ttftS, r.peakVramGb])).toEqual([
+      ['A', 40.2, 0.12, null],
+      ['B', 38.1, 0.2, null],
+    ]);
+    expect(analysisErrors(stub)).toEqual({ byModel: null, totals: {} });
+  });
+});
+
+describe('analysis adapters on a full (G14-style) payload', () => {
+  const full = {
+    models: { A: { model_id: 'a' }, B: { model_id: 'b' } },
+    modes: { on: { A: { crucible: { score: 70, ci: [68, 72] }, suites: { s1: { score: 60, ci: [55, 65], n: 40 } } }, B: { crucible: { score: 69.8, ci: { lo: 67, hi: 72 } } } } },
+    comparisons: { C1: { a: 'A', b: 'B', rows: { crucible_score: { diff: 0.2, ci: [-2.1, 2.5], p: 0.8, p_holm: 0.9 }, s1: { diff: 5, ci: [1, 9], p: 0.01, p_holm: 0.02 } } } },
+    errors: { A: { timeout: 2 }, B: { timeout: 1, parse_error: 3 } },
+  } as unknown as Analysis;
+  it('reads per-mode scores and CI objects', () => {
+    const rows = analysisRows(full, 'on');
+    expect(rows[0].crucible).toMatchObject({ score: 70, ci: [68, 72] });
+    expect(rows[0].suites.s1).toMatchObject({ score: 60, ci: [55, 65], n: 40 });
+    expect(rows[1].crucible.ci).toEqual([67, 72]);
+  });
+  it('verdict rules: overlapping CI → n.s.; CI excludes 0 and Holm p < 0.05 → better', () => {
+    const [c] = analysisComparisons(full);
+    const v = Object.fromEntries(c.rows.map((r) => [r.metric, rowVerdict(r, c.a, c.b).text]));
+    expect(v).toEqual({ crucible_score: 'no significant difference', s1: 'A better' });
+  });
+  it('errors per model with totals', () => {
+    expect(analysisErrors(full).totals).toEqual({ timeout: 3, parse_error: 3 });
+  });
+});
+
+describe('host status mapping', () => {
+  it('maps status values and keeps untyped extras', () => {
+    const h = toHost({ name: 'h1', endpoint: 'http://127.0.0.1:8094/v1', backend: 'openai_compat', remote: false, status: 'down', latency_ms: null, models: [], engine_history: ['v1', 'v2'], http_status: 503, error: 'refused' } as never);
+    expect(h.state).toBe('down');
+    expect(h.httpStatus).toBe(503);
+    expect(h.error).toBe('refused');
+    expect(h.engineHistory).toHaveLength(2);
+    expect(toHost({ name: 'x', endpoint: '', backend: '', remote: false, status: 'weird' } as never).state).toBe('unknown');
+  });
+});
+
+describe('studies & runs', () => {
+  it('toStudy tolerates broken study files', () => {
+    const s = toStudy({ name: 'broken', title: 'Broken', error: 'yaml error' });
+    expect(s.name).toBe('broken');
+    expect(s.error).toBe('yaml error');
+  });
+  it('progressMatrix reads the nested matrix', () => {
+    expect(progressMatrix({ progress: { A: { on: { s1: { done: 1, total: 2 } } } } } as never)).toEqual({ A: { on: { s1: { done: 1, total: 2, errors: 0 } } } });
+    expect(progressMatrix(null)).toEqual({});
+  });
+  it('model check status', () => {
+    expect(checkStatus({ id: 'x', last_check: null } as never)).toBe('never');
+  });
+});
+
+describe('API errors', () => {
+  it('recognizes the shared validation body and builds messages', () => {
+    const body = { valid: false, errors: [{ path: 'models/x.yaml:id', code: 'invalid_id', message: 'bad' }], warnings: [] };
+    expect(isValidationResult(body)).toBe(true);
+    const e = new ApiError(422, body);
+    expect(e.validation?.errors?.[0]?.code).toBe('invalid_id');
+    expect(e.errorId).toMatch(/^ERR-422-/);
+    expect(new ApiError(0, null).isNetwork).toBe(true);
+    expect(describeBody(409, { detail: 'run is not waiting' })).toContain('run is not waiting');
+  });
+});
+
+describe('report export gating', () => {
+  const row = (status: string) => ({ claim: 'c', source: 's', value: 1, status }) as never;
+  it('blocks on mismatch always, on wording until acknowledged', () => {
+    expect(exportBlocked([row('match')], false)).toBeNull();
+    expect(exportBlocked([row('mismatch')], true)).toMatch(/mismatch/);
+    expect(exportBlocked([row('wording')], false)).toMatch(/wording/);
+    expect(exportBlocked([row('wording')], true)).toBeNull();
+  });
+});

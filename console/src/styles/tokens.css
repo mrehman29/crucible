@@ -1,0 +1,134 @@
+/* Design tokens extracted from the Figma "Crucible Console" variables (collections:
+   Color [Light/Dark modes], Spacing, Radius, Typography). Names follow the Figma web
+   code syntax one to one (var(--color-bg-canvas) ...). Do not add screen-specific tokens. */
+:root,
+[data-theme='light'] {
+  color-scheme: light;
+  --color-bg-canvas: #ffffff;
+  --color-bg-surface: #f6f7f9;
+  --color-bg-surface-raised: #ffffff;
+  --color-bg-subtle: #eceef2;
+  --color-bg-accent: #1d4ed8;
+  --color-bg-accent-subtle: #dbeafe;
+  --color-bg-success-subtle: #dcfce7;
+  --color-bg-warning-subtle: #fef3c7;
+  --color-bg-danger-subtle: #fee2e2;
+  --color-bg-neutral-subtle: #eceef2;
+  --color-bg-danger: #b91c1c;
+  --color-bg-success: #15803d;
+  --color-bg-warning: #a15c07;
+  --color-bg-overlay: #111827;
+  --color-text-primary: #111827;
+  --color-text-secondary: #4b5563;
+  --color-text-on-accent: #ffffff;
+  --color-text-accent: #1d4ed8;
+  --color-text-success: #15803d;
+  --color-text-warning: #a15c07;
+  --color-text-danger: #b91c1c;
+  --color-text-success-subtle: #166534;
+  --color-text-warning-subtle: #854d0e;
+  --color-text-danger-subtle: #991b1b;
+  --color-text-info-subtle: #1e40af;
+  --color-text-neutral-subtle: #374151;
+  --color-border-default: #d5d9e0;
+  --color-border-strong: #8c94a1;
+  --color-border-focus: #1d4ed8;
+  --color-border-danger: #b91c1c;
+  --color-chart-grid: #eceef2;
+  --color-chart-axis: #4b5563;
+}
+
+[data-theme='dark'] {
+  color-scheme: dark;
+  --color-bg-canvas: #0e1116;
+  --color-bg-surface: #161b22;
+  --color-bg-surface-raised: #1f2630;
+  --color-bg-subtle: #262d37;
+  --color-bg-accent: #6ea8fe;
+  --color-bg-accent-subtle: #172a4d;
+  --color-bg-success-subtle: #12301e;
+  --color-bg-warning-subtle: #3a2a06;
+  --color-bg-danger-subtle: #3b1414;
+  --color-bg-neutral-subtle: #262d37;
+  --color-bg-danger: #f87171;
+  --color-bg-success: #4ade80;
+  --color-bg-warning: #facc15;
+  --color-bg-overlay: #0e1116;
+  --color-text-primary: #e6edf3;
+  --color-text-secondary: #9da7b3;
+  --color-text-on-accent: #0e1116;
+  --color-text-accent: #6ea8fe;
+  --color-text-success: #4ade80;
+  --color-text-warning: #facc15;
+  --color-text-danger: #f87171;
+  --color-text-success-subtle: #86efac;
+  --color-text-warning-subtle: #fde68a;
+  --color-text-danger-subtle: #fca5a5;
+  --color-text-info-subtle: #bfdbfe;
+  --color-text-neutral-subtle: #d1d5db;
+  --color-border-default: #30363d;
+  --color-border-strong: #6b7480;
+  --color-border-focus: #6ea8fe;
+  --color-border-danger: #f87171;
+  --color-chart-grid: #262d37;
+  --color-chart-axis: #9da7b3;
+}
+
+:root {
+  /* Chart series are identical in both modes (series identity never changes with theme). */
+  --color-chart-series-1: #2f6fdb;
+  --color-chart-series-2: #e07000;
+  --color-chart-series-3: #11998e;
+  --color-chart-series-4: #c2378f;
+  --color-chart-series-5: #7b5ce0;
+  --color-chart-series-6: #7f8f00;
+  --color-chart-series-7: #c2412d;
+  --color-chart-series-8: #6b7a90;
+
+  --space-0: 0px;
+  --space-2: 2px;
+  --space-4: 4px;
+  --space-8: 8px;
+  --space-12: 12px;
+  --space-16: 16px;
+  --space-20: 20px;
+  --space-24: 24px;
+  --space-32: 32px;
+  --space-40: 40px;
+  --space-48: 48px;
+  --space-64: 64px;
+
+  --radius-none: 0px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 10px;
+  --radius-full: 999px;
+
+  --font-family-sans: 'Inter', system-ui, sans-serif;
+  --font-family-mono: 'JetBrains Mono', ui-monospace, monospace;
+  --font-size-display: 28px;
+  --line-height-display: 36px;
+  --font-size-heading-h1: 22px;
+  --line-height-heading-h1: 28px;
+  --font-size-heading-h2: 18px;
+  --line-height-heading-h2: 24px;
+  --font-size-heading-h3: 15px;
+  --line-height-heading-h3: 20px;
+  --font-size-body-default: 14px;
+  --line-height-body-default: 20px;
+  --font-size-body-strong: 14px;
+  --line-height-body-strong: 20px;
+  --font-size-body-small: 12px;
+  --line-height-body-small: 16px;
+  --font-size-label-caption: 11px;
+  --line-height-label-caption: 14px;
+  --font-size-numeric-kpi: 24px;
+  --line-height-numeric-kpi: 32px;
+  --font-size-mono-default: 13px;
+  --line-height-mono-default: 20px;
+  --font-size-mono-small: 12px;
+  --line-height-mono-small: 16px;
+
+  --focus-ring: 0 0 0 2px var(--color-bg-canvas), 0 0 0 4px var(--color-border-focus);
+  --shadow-dialog: 0 12px 32px rgb(17 24 39 / 0.24);
+}
