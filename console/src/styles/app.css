@@ -1530,6 +1530,51 @@ legend {
 .type-board {
   gap: var(--space-16);
 }
+.spacing-board {
+  gap: var(--space-16);
+}
+.spacing-board > p {
+  margin-bottom: 8px !important;
+}
+.space-list {
+  display: grid;
+  gap: 16px;
+}
+.space-row {
+  display: grid;
+  grid-template-columns: 136px 16px 1fr;
+  align-items: center;
+  gap: 0;
+  height: 20px;
+}
+.space-row code {
+  color: var(--color-text-secondary);
+}
+.space-sample {
+  display: block;
+  max-width: 64px;
+  background: var(--color-bg-accent);
+}
+.space-row > span:last-child {
+  padding-left: 16px;
+  color: var(--color-text-secondary);
+}
+.radius-row {
+  display: flex;
+  gap: 24px;
+  align-items: flex-start;
+}
+.radius-sample {
+  display: grid;
+  gap: 4px;
+  justify-items: center;
+}
+.radius-sample > div {
+  width: 80px;
+  height: 80px;
+  background: var(--color-bg-accent-subtle);
+  border: 1px solid var(--color-text-accent);
+}
 .eff-chart {
   display: grid;
   gap: var(--space-12);
@@ -1623,7 +1668,7 @@ legend {
 .form-summary:empty {
   display: none;
 }
-.model-form .detail-main > .card:last-child {
+.model-form .detail-main > .card:nth-child(4) {
   padding-bottom: 18px;
 }
 .form-summary:focus {

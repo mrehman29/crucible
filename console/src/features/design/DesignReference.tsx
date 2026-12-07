@@ -78,20 +78,16 @@ function SpacingBoard() {
   const space = [0, 2, 4, 8, 12, 16, 20, 24, 32, 40, 48, 64];
   const radius: [string, number][] = [['none', 0], ['sm', 4], ['md', 6], ['lg', 10], ['full', 999]];
   return (
-    <div className="reference-board">
+    <div className="reference-board spacing-board">
       <h1 className="t-display">Spacing & radius</h1>
-      <div className="row" style={{ gap: 16, alignItems: 'flex-end' }}>
-        {space.map((s) => (
-          <div key={s} className="grid" style={{ gap: 4, justifyItems: 'center' }}>
-            <div style={{ width: Math.max(2, s), height: Math.max(2, s), background: 'var(--color-bg-accent)' }} />
-            <code>space-{s}</code>
-          </div>
-        ))}
+      <p className="t-secondary" style={{ margin: 0 }}>4-px base. Only these steps are used for padding and gaps (collection Spacing). Radius from collection Radius.</p>
+      <div className="space-list">
+        {space.map((s) => <div key={s} className="space-row"><code>space/{s}</code><span className="space-sample" style={{ width: s, height: 16 }} /><span>{s} px</span></div>)}
       </div>
-      <div className="row" style={{ gap: 24 }}>
+      <div className="radius-row">
         {radius.map(([n, r]) => (
-          <div key={n} className="grid" style={{ gap: 4, justifyItems: 'center' }}>
-            <div style={{ width: 64, height: 64, borderRadius: r, background: 'var(--color-bg-accent-subtle)', border: '1px solid var(--color-text-accent)' }} />
+          <div key={n} className="radius-sample">
+            <div style={{ borderRadius: r }} />
             <code>radius-{n}</code>
           </div>
         ))}
