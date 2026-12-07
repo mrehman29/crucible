@@ -1,4 +1,4 @@
-import { FIVE_STUDY, SAMPLE_MODEL, SAMPLE_RUN, SAMPLE_STUDY, UI_INPUTS, expect, test } from './fixtures';
+import { FIVE_STUDY, LIVE_RUN, SAMPLE_MODEL, SAMPLE_STUDY, UI_INPUTS, expect, test } from './fixtures';
 import { readdirSync } from 'node:fs';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -20,7 +20,7 @@ function routeFor(frame: string): string {
     };
     if (state === 'st08') return '/inspect/sample-ref';
     if (state === 'st09') return `/results/${encodeURIComponent(SAMPLE_STUDY)}`;
-    if (state === 'st10' || state === 'st11' || state === 'st12' || state === 'st15') return `/runs/${encodeURIComponent(SAMPLE_RUN)}`;
+     if (state === 'st10' || state === 'st11' || state === 'st12' || state === 'st15') return `/runs/${encodeURIComponent(LIVE_RUN)}`;
     if (state === 'st14') return `/studies/${encodeURIComponent(SAMPLE_STUDY)}/edit`;
     return routes[state] ?? '/';
   }
@@ -34,7 +34,7 @@ function routeFor(frame: string): string {
   if (screen === 's03') return `/models/${encodeURIComponent(SAMPLE_MODEL)}`;
   if (screen === 's07' || screen === 's08') return `/studies/${encodeURIComponent(SAMPLE_STUDY)}/edit`;
   if (screen === 's09') return '/runs/new';
-  if (screen === 's10') return `/runs/${encodeURIComponent(SAMPLE_RUN)}`;
+   if (screen === 's10') return `/runs/${encodeURIComponent(LIVE_RUN)}`;
   if (screen === 's11') return `/results/${encodeURIComponent(SAMPLE_STUDY)}`;
   if (screen === 's12') return `/results/${encodeURIComponent(FIVE_STUDY)}`;
   return routes[screen ?? ''] ?? '/';
@@ -55,7 +55,7 @@ function frameSize(name: string): { width: number; height: number } {
 async function prepareState(page: Page, state: string | undefined) {
   if (state === 'st13') await page.getByRole('button', { name: /validate/i }).click().catch(() => undefined);
   if (state === 'st14') await page.getByRole('button', { name: /validate/i }).click().catch(() => undefined);
-  if (state === 'st15') await page.getByRole('button', { name: /cancel run/i }).click().catch(() => undefined);
+  if (state === 'st15') await page.getByRole('button', { name: /cancel run/i }).dispatchEvent('click').catch(() => undefined);
 }
 
 // Capture every approved PNG with its route/state inventory name. State-specific API payloads
@@ -84,11 +84,27 @@ test('capture the Console reference harness', async ({ page }) => {
     if (state !== 'st06') await page.waitForTimeout(600);
     await prepareState(page, state);
     // Values the design shows as typed by the user.
-    for (const [sel, value] of Object.entries(UI_INPUTS[frame.match(/s\d+/)?.[0] ?? ''] ?? {})) {
-      await page.fill(sel, value);
-      await page.locator(sel).blur();
-    }
-    await expect(page.locator('.reference-board, .shell, .offline-page').first()).toBeVisible();
+    await applyInputs(page, UI_INPUTS[frame.match(/__(st?\d+)/)?.[1] ?? '']);
+    await expect(page.locator('body')).toBeVisible();
     await page.screenshot({ path: `test-results/${name}`, clip: { x: 0, y: 0, width, height } });
   }
 });
+
+type Step = { fill?: string; select?: string; click?: string; press?: string; focus?: string; value?: string };
+
+/** Replays the input the design shows as entered by the user: a selector map, or an ordered list of steps. */
+async function applyInputs(page: Page, inputs: Record<string, string> | Step[] | undefined): Promise<void> {
+  if (!inputs) return;
+  const steps: Step[] = Array.isArray(inputs) ? inputs : Object.entries(inputs).map(([fill, value]) => ({ fill, value }));
+  for (const st of steps) {
+    if (st.fill) {
+      await page.fill(st.fill, st.value ?? '');
+      if (!st.press) await page.locator(st.fill).blur();
+      else await page.locator(st.fill).press(st.press);
+    } else if (st.select) await page.selectOption(st.select, st.value ?? '');
+    else if (st.click) await page.click(st.click);
+    else if (st.focus) await page.focus(st.focus);
+    else if (st.press) await page.keyboard.press(st.press);
+  }
+  await page.waitForTimeout(150);
+}

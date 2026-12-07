@@ -239,7 +239,7 @@ function EngineHistory({ h }: { h: HostView }) {
   return (
     <Card className="engine-card" title="Engine history" sub="Engine version seen per run. fairness.same_engine_required compares these before any speed comparison.">
       {runs.length ? (
-        <div className="table-wrap">
+        <div className="table-wrap" tabIndex={0}>
           <table className="data fixed">
             <caption className="sr-only">Engine version per run</caption>
             <colgroup>

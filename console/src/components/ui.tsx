@@ -448,19 +448,19 @@ export function Field({
   const errId = `${fid}-err`;
   const hintId = `${fid}-hint`;
   const has = Boolean(issues && issues.length);
-  const describedBy = [has ? errId : null, hint ? hintId : null].filter(Boolean).join(' ') || undefined;
+  const describedBy = [has ? errId : null, hint && !has ? hintId : null].filter(Boolean).join(' ') || undefined;
   return (
     <div className="field">
       <label htmlFor={fid}>{label}</label>
       {children({ id: fid, 'aria-invalid': has, 'aria-describedby': describedBy })}
-      {hint ? (
+      {hint && !has ? (
         <div className="hint" id={hintId}>
           {hint}
         </div>
       ) : null}
       {has ? (
         <div className="error" id={errId}>
-          <Icon name="xCircle" size={14} />
+          <Icon name="alertCircle" size={16} />
           <span>{issues!.map((i) => i.message).join('; ')}</span>
         </div>
       ) : null}

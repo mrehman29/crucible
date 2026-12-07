@@ -713,7 +713,7 @@
    "hypotheses": []
   }
  ],
- "runs": [
+  "runs": [
   {
    "run_id": "2026-12-12T09-30Z_private",
    "study": "quantduel",
@@ -759,12 +759,146 @@
    "started_at": "2026-12-08T11:05:00Z",
    "tasks_done": 6360,
    "tasks_total": 6360
-  }
- ],
- "ui_inputs": {
+   }
+  ],
+  "run_live_extra": {
+   "current_task": {
+    "model_label": "M2",
+    "model_id": "qwen4-35b-a3b-unsloth-ud-q5kxl",
+    "thinking": false,
+    "suite": "s3_longctx",
+    "task_id": "s3-multihop-0117",
+    "seed": "#a41f...9c",
+    "elapsed_s": 18.4,
+    "tok_per_s": 74.2,
+    "prompt_tokens": 16384,
+    "completion_tokens": 812
+   },
+   "prompt": {
+    "prompt_id": "op-1",
+    "host": "gpu-box",
+    "server_model_key": "qwen4-35b-a3b@ud-q5_k_xl",
+    "ctx_len": 65536
+   },
+   "errors": {
+    "parse_error": 21,
+    "timeout": 18,
+    "context_overflow": 14,
+    "tool_loop_limit": 11,
+    "api_error": 2
+   }
+  },
+  "ui_inputs": {
   "s06": {
    "#new-study-name": "qwen4-quants"
-  }
+  },
+  "s04": [
+   {
+    "fill": "#f-id",
+    "value": "qwen4-35b-a3b-unsloth-ud-q4kxl"
+   },
+   {
+    "fill": "#f-display_name",
+    "value": "Qwen4-35B-A3B · Unsloth UD-Q4_K_XL"
+   },
+   {
+    "click": "#add-tag"
+   },
+   {
+    "fill": "#tag-input",
+    "value": "family: qwen4",
+    "press": "Enter"
+   },
+   {
+    "fill": "#tag-input",
+    "value": "vendor: qwen",
+    "press": "Enter"
+   },
+   {
+    "fill": "#tag-input",
+    "value": "arch: moe",
+    "press": "Enter"
+   },
+   {
+    "fill": "#tag-input",
+    "value": "params_total: 35B",
+    "press": "Enter"
+   },
+   {
+    "fill": "#tag-input",
+    "value": "params_active: 3B",
+    "press": "Enter"
+   },
+   {
+    "fill": "#tag-input",
+    "value": "source: unsloth",
+    "press": "Enter"
+   },
+   {
+    "fill": "#tag-input",
+    "value": "quant: UD-Q4_K_XL",
+    "press": "Enter"
+   },
+   {
+    "fill": "#tag-input",
+    "value": "bits: 4",
+    "press": "Enter"
+   },
+   {
+    "press": "Escape"
+   },
+   {
+    "fill": "#f-artifact-hf_repo",
+    "value": "unsloth/Qwen4-35B-A3B-GGUF"
+   },
+   {
+    "fill": "#f-artifact-hf_file",
+    "value": "Qwen4-35B-A3B-UD-Q4_K_XL.gguf"
+   },
+   {
+    "select": "#f-serving-backend",
+    "value": "lmstudio"
+   },
+   {
+    "fill": "#f-serving-engine",
+    "value": "llama.cpp"
+   },
+   {
+    "fill": "#f-serving-server_model_key",
+    "value": "qwen4-35b-a3b@ud-q4_k_xl"
+   },
+   {
+    "fill": "#f-serving-endpoint",
+    "value": "${CRUCIBLE_ENDPOINT:-http://localhost:1234/v1}"
+   },
+   {
+    "fill": "#f-serving-api_key_env",
+    "value": "CRUCIBLE_ENDPOINT_KEY"
+   },
+   {
+    "fill": "#f-serving-ctx_len",
+    "value": "65536"
+   },
+   {
+    "click": "#f-supports-thinking"
+   },
+   {
+    "fill": "#f-license",
+    "value": "apache-2.0"
+   },
+   {
+    "click": "button:has-text('Validate')"
+   },
+   {
+    "focus": "#f-serving-api_key_env"
+   }
+  ],
+  "s11": [
+   {
+    "select": "select[aria-label='Run']",
+    "value": "2026-12-10T14-00Z_core"
+   }
+  ]
  },
  "env_st02": {
   "hosts": [

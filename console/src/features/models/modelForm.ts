@@ -10,7 +10,7 @@ function samplingForm(p: Sampling | null | undefined): ModelForm['sampling'] {
     temperature: s(p?.temperature ?? 0.6),
     top_p: s(p?.top_p ?? 0.95),
     top_k: s(p?.top_k ?? 20),
-    min_p: s(p?.min_p ?? 0),
+    min_p: p?.min_p === undefined || p?.min_p === null || p.min_p === 0 ? '0.0' : String(p.min_p),
     max_tokens: s(p?.max_tokens ?? ''),
   };
 }
@@ -23,7 +23,7 @@ export function emptyModelForm(): ModelForm {
     tags: [{ key: 'family', value: '' }],
     artifact: { format: 'gguf', hf_repo: '', hf_file: '', sha256: '' },
     serving: { backend: '', engine: '', server_model_key: '', endpoint: '', api_key_env: '', ctx_len: '', timeout_s: '600' },
-    reasoning: { supports_thinking: false, toggle: '', on: '', off: '', output: 'auto' },
+    reasoning: { supports_thinking: false, toggle: 'chat_template_kwargs', on: '', off: '', output: 'auto' },
     sampling: samplingForm(null),
     thinking_off: null,
   };
@@ -125,10 +125,55 @@ export function payloadFromForm(f: ModelForm): Record<string, unknown> {
       endpoint: f.serving.endpoint,
       api_key_env: f.serving.api_key_env.trim() === '' ? null : f.serving.api_key_env.trim(),
       ctx_len: numOr(f.serving.ctx_len),
-      timeout_s: f.serving.timeout_s.trim() === '' ? 600 : numOr(f.serving.timeout_s),
+      ...(f.serving.timeout_s.trim() === '' || f.serving.timeout_s.trim() === '600' ? {} : { timeout_s: numOr(f.serving.timeout_s) }),
     },
     reasoning,
     sampling,
     license: f.license,
   };
+}
+
+/* ---------- YAML preview (S04) ---------- */
+
+const RESERVED = /^(true|false|null|yes|no|on|off|~|-?\d+(\.\d+)?)$/i;
+
+function yScalar(v: unknown): string {
+  if (v === null || v === undefined || v === '') return 'null';
+  if (typeof v === 'number' || typeof v === 'boolean') return String(v);
+  const t = String(v);
+  // Plain unless YAML would read it differently: spaces, non-ASCII, ": ", " #", reserved words, indicator first char.
+  if (RESERVED.test(t) || /\s|[^\x21-\x7e]|: | #|^[-?:,[\]{}#&*!|>'"%@`]/.test(t)) return JSON.stringify(t);
+  return t;
+}
+
+function yFlow(v: unknown): string {
+  if (v && typeof v === 'object' && !Array.isArray(v)) {
+    const e = Object.entries(v as Record<string, unknown>);
+    return e.length ? `{ ${e.map(([k, x]) => `${k}: ${yFlow(x)}`).join(', ')} }` : '{}';
+  }
+  return yScalar(v);
+}
+
+/**
+ * The file as it will be written, in the layout of the shipped model files: identity and serving
+ * as block mappings, reasoning and sampling on one line each. Numbers keep the form's spelling (0.0).
+ */
+export function modelYaml(f: ModelForm): string {
+  const p = payloadFromForm(f);
+  const raw = (v: string) => (v.trim() === '' ? 'null' : /^-?\d+(\.\d+)?$/.test(v.trim()) ? v.trim() : yScalar(v));
+  const lines: string[] = [`id: ${yScalar(f.id)}`, `display_name: ${yScalar(f.display_name)}`, 'tags:'];
+  for (const t of f.tags) if (t.key.trim()) lines.push(`  ${t.key.trim()}: ${raw(t.value)}`);
+  lines.push('artifact:', `  format: ${yScalar(f.artifact.format)}`, `  hf_repo: ${yScalar(f.artifact.hf_repo)}`, `  hf_file: ${yScalar(f.artifact.hf_file)}`, `  sha256: ${yScalar(f.artifact.sha256)}`);
+  const sv = p.serving as Record<string, unknown>;
+  lines.push('serving:', `  backend: ${yScalar(f.serving.backend)}`, `  engine: ${yScalar(f.serving.engine)}`, `  server_model_key: ${yScalar(f.serving.server_model_key)}`, `  endpoint: ${yScalar(f.serving.endpoint)}`, `  api_key_env: ${yScalar(sv.api_key_env)}`, `  ctx_len: ${raw(f.serving.ctx_len)}`);
+  if ('timeout_s' in sv) lines.push(`  timeout_s: ${raw(f.serving.timeout_s)}`);
+  lines.push(`reasoning: ${yFlow(p.reasoning)}`);
+  const samp = (x: ModelForm['sampling']) => {
+    const parts = [`temperature: ${raw(x.temperature)}`, `top_p: ${raw(x.top_p)}`, `top_k: ${raw(x.top_k)}`, `min_p: ${raw(x.min_p)}`];
+    if (x.max_tokens.trim()) parts.push(`max_tokens: ${raw(x.max_tokens)}`);
+    return `{ ${parts.join(', ')} }`;
+  };
+  lines.push(`sampling: { default: ${samp(f.sampling)}${f.thinking_off ? `, thinking_off: ${samp(f.thinking_off)}` : ''} }`);
+  lines.push(`license: ${yScalar(f.license)}`);
+  return lines.join('\n');
 }

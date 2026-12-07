@@ -26,7 +26,7 @@ function ColorBoard({ mode }: { mode: 'light' | 'dark' }) {
         Semantic color variables (collection Color). Text pairs meet WCAG AA 4.5:1 on canvas, surface and their subtle backgrounds; chart series meet 3:1 on both canvases. Status always pairs color with an icon and a word.
       </p>
       {Object.entries(COLOR_GROUPS).map(([g, names]) => (
-        <section key={g} className="grid" style={{ gap: 32 }}>
+        <section key={g} className="grid" style={{ gap: 24 }}>
           <h2 className="t-h3">{g}</h2>
           <div className="row" style={{ gap: 16, alignItems: 'flex-start' }}>
             {names.map((n) => (
@@ -44,31 +44,30 @@ function ColorBoard({ mode }: { mode: 'light' | 'dark' }) {
 }
 
 const TYPE: [string, string, string][] = [
-  ['Display', 't-display', '28 / 36 Semi Bold'],
-  ['Heading/H1', 't-h1', '22 / 28 Semi Bold'],
-  ['Heading/H2', 't-h2', '18 / 24 Semi Bold'],
-  ['Heading/H3', 't-h3', '15 / 20 Semi Bold'],
-  ['Body/Default', '', '14 / 20 Regular'],
-  ['Body/Strong', 't-strong', '14 / 20 Medium'],
-  ['Body/Small', 't-small', '12 / 16 Regular'],
-  ['Label/Caption', 't-caption', '11 / 14 Semi Bold'],
-  ['Numeric/KPI', 't-kpi', '24 / 32 Semi Bold'],
-  ['Mono/Default', 'mono', '13 / 20 JetBrains Mono'],
+  ['Display · Inter Semi Bold · 28px', 't-display', 'Crucible Score 71.4 [69.1–73.6]'],
+  ['Heading/H1 · Inter Semi Bold · 22px', 't-h1', 'Crucible Score 71.4 [69.1–73.6]'],
+  ['Heading/H2 · Inter Semi Bold · 18px', 't-h2', 'Crucible Score 71.4 [69.1–73.6]'],
+  ['Heading/H3 · Inter Semi Bold · 15px', 't-h3', 'Crucible Score 71.4 [69.1–73.6]'],
+  ['Body/Default · Inter Regular · 14px', '', 'Crucible Score 71.4 [69.1–73.6]'],
+  ['Body/Strong · Inter Medium · 14px', 't-strong', 'Crucible Score 71.4 [69.1–73.6]'],
+  ['Body/Small · Inter Regular · 12px', 't-small', 'Crucible Score 71.4 [69.1–73.6]'],
+  ['Label/Caption · Inter Semi Bold · 11px', 't-caption', 'CRUCIBLE SCORE 71.4 [69.1–73.6]'],
+  ['Numeric/KPI · Inter Semi Bold · 24px', 't-kpi', '71.4'],
+  ['Mono/Default · JetBrains Mono Regular · 13px', 'mono', 's3-multineedle-0213 · 32,768'],
+  ['Mono/Small · JetBrains Mono Regular · 12px', 'mono-small', 's3-multineedle-0213 · 32,768'],
 ];
 
 function TypeBoard() {
   return (
-    <div className="reference-board">
+    <div className="reference-board type-board">
       <h1 className="t-display">Type ramp</h1>
+      <p className="t-secondary" style={{ margin: '0 0 8px' }}>Inter for UI text, JetBrains Mono for ids, paths, numbers in tables and code. Text styles bind to the Typography collection.</p>
       {TYPE.map(([n, cls, spec]) => (
-        <div key={n} className="row" style={{ gap: 24 }}>
-          <code style={{ width: 160 }} className="t-secondary">
+        <div key={n} className="row" style={{ gap: 24, flexWrap: 'nowrap' }}>
+          <code style={{ width: 360, flex: 'none' }} className="t-secondary">
             {n}
           </code>
-          <span className={cls} style={cls === 'mono' ? { fontSize: 13, lineHeight: '20px' } : undefined}>
-            Crucible Score 68.5 [66.2–70.8]
-          </span>
-          <span className="t-small t-secondary">{spec}</span>
+          <span className={cls}>{spec}</span>
         </div>
       ))}
     </div>

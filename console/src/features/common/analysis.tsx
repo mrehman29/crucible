@@ -105,7 +105,6 @@ export function TagFilters({
             type="button"
             className="chip"
             aria-pressed={cur !== undefined}
-            aria-label={`${k}: ${cur ?? 'any'}. Activate to show ${next ?? 'any'}`}
             onClick={() => onChange(k, next)}
           >
             <span className="chip-key">{k}</span>

@@ -1,13 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ApiError, call, client, isValidationResult, type ValidationIssue, type ValidationResult } from '../../api/client';
-import { modelReasoning, modelServing } from '../../api/adapters';
 import { usePageMeta, useShellData } from '../../app/shellData';
 import { Banner, Card, ErrorBanner, Field, ProblemsTable, SkeletonCard, useToast } from '../../components/ui';
 import { Icon } from '../../components/Icon';
-import { ARTIFACT_FORMATS, REASONING_OUTPUTS, clientModelIssues, fieldPath, issuesByField, type ModelForm } from '../../lib/validation';
-import { toYaml } from '../../lib/yaml';
-import { emptyModelForm, formFromSpec, payloadFromForm } from './modelForm';
+import { ARTIFACT_FORMATS, BACKENDS, REASONING_OUTPUTS, REASONING_TOGGLES, clientModelIssues, fieldPath, issuesByField, type ModelForm } from '../../lib/validation';
+import { emptyModelForm, formFromSpec, modelYaml, payloadFromForm } from './modelForm';
 
 type Path = string;
 
@@ -19,7 +17,7 @@ export function ModelFormPage() {
   const nav = useNavigate();
   const toast = useToast();
   const shell = useShellData();
-  usePageMeta([{ label: 'Models', to: '/models' }, ...(id ? [{ label: id, to: `/models/${encodeURIComponent(id)}` }, { label: 'Edit' }] : [{ label: 'New model' }])]);
+  usePageMeta([{ label: 'Models', to: '/models' }, ...(id ? [{ label: id, to: `/models/${encodeURIComponent(id)}` }, { label: 'Edit' }] : [{ label: 'Add model' }])]);
 
   const [form, setForm] = useState<ModelForm | null>(isNew && !from ? emptyModelForm() : null);
   const [loadErr, setLoadErr] = useState<ApiError | null>(null);
@@ -29,6 +27,7 @@ export function ModelFormPage() {
   const [pending, setPending] = useState<null | 'validate' | 'save'>(null);
   const [reqErr, setReqErr] = useState<ApiError | null>(null);
   const summaryRef = useRef<HTMLDivElement>(null);
+  const [tagDraft, setTagDraft] = useState<string | null>(null);
 
   useEffect(() => {
     const src = id ?? from;
@@ -54,7 +53,7 @@ export function ModelFormPage() {
 
   const payload = useMemo(() => (form ? payloadFromForm(form) : null), [form]);
   const payloadJson = useMemo(() => JSON.stringify(payload), [payload]);
-  const yaml = useMemo(() => (payload ? toYaml(payload) : ''), [payload]);
+  const yaml = useMemo(() => (form ? modelYaml(form) : ''), [form]);
   const existingIds = (shell.models ?? []).map((m) => m.id);
   const clientIssues = useMemo(() => (form ? clientModelIssues(form, { existingIds, isNew }) : []), [form, existingIds.join(','), isNew]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -68,8 +67,6 @@ export function ModelFormPage() {
   };
   const blocking = (serverCurrent && !serverCurrent.valid) || clientIssues.length > 0;
 
-  const backendOptions = [...new Set((shell.models ?? []).map((m) => modelServing(m).backend).filter(Boolean) as string[])];
-  const toggleOptions = [...new Set((shell.models ?? []).map((m) => modelReasoning(m).toggle).filter(Boolean) as string[])];
 
   if (loadErr) return <ErrorBanner error={loadErr} what={`Model ${id ?? from}`} onRetry={() => window.location.reload()} />;
   if (!form) return <SkeletonCard rows={10} />;
@@ -145,12 +142,12 @@ export function ModelFormPage() {
   const errCount = serverCurrent ? serverCurrent.errors?.length ?? 0 : attempted ? clientIssues.length : 0;
   const unmapped = (serverCurrent?.errors ?? []).filter((i) => !KNOWN_PATHS.some((p) => fieldPath(i.path) === p || fieldPath(i.path).startsWith(`${p}.`) || fieldPath(i.path).startsWith(`${p}[`)));
 
-  const text = (label: string, path: Path, get: (f: ModelForm) => string, put: (f: ModelForm, v: string) => void, opts: { mono?: boolean; hint?: string; list?: string; placeholder?: string; disabled?: boolean } = {}) => (
+  const text = (label: string, path: Path, get: (f: ModelForm) => string, put: (f: ModelForm, v: string) => void, opts: { mono?: boolean; hint?: string; list?: string; placeholder?: string; disabled?: boolean; ghost?: boolean } = {}) => (
     <Field label={label} issues={issuesAt(path)} hint={opts.hint} id={`f-${path.replace(/[.[\]]/g, '-')}`}>
       {(p) => (
         <input
           {...p}
-          className={`input${opts.mono ? ' mono' : ''}`}
+          className={`input${opts.mono !== false ? ' mono' : ''}${opts.ghost ? ' placeholder-strong' : ''}`}
           value={get(form)}
           list={opts.list}
           placeholder={opts.placeholder}
@@ -163,150 +160,168 @@ export function ModelFormPage() {
     </Field>
   );
 
-  const samplingFields = (prefix: 'sampling.default' | 'sampling.thinking_off', key: 'sampling' | 'thinking_off') => (
-    <div className="form-grid-4">
-      {(['temperature', 'top_p', 'top_k', 'min_p'] as const).map((k) => (
-        <div key={k} style={{ display: 'contents' }}>
-          {text(k, `${prefix}.${k}`, (f) => (f[key] ? f[key]![k] : ''), (f, v) => (f[key]![k] = v), { mono: true })}
-        </div>
-      ))}
-      {text('max_tokens', `${prefix}.max_tokens`, (f) => (f[key] ? f[key]!.max_tokens : ''), (f, v) => (f[key]!.max_tokens = v), { mono: true, hint: 'Empty = unbounded' })}
-    </div>
-  );
+  const choice = (label: string, path: Path, options: readonly string[], get: (f: ModelForm) => string, put: (f: ModelForm, v: string) => void) => {
+    const value = get(form);
+    const all = value && !options.includes(value) ? [value, ...options] : options;
+    return (
+      <Field label={label} issues={issuesAt(path)} hint={options.join(' | ')} id={`f-${path.replace(/[.[\]]/g, '-')}`}>
+        {(p) => (
+          <select {...p} className="select mono" name={path} value={value} onChange={(e) => set((f) => put(f, e.target.value), path)}>
+            {value ? null : <option value="">Choose…</option>}
+            {all.map((x) => (
+              <option key={x}>{x}</option>
+            ))}
+          </select>
+        )}
+      </Field>
+    );
+  };
+
+  const addTag = (raw: string) => {
+    const m = /^\s*([^:=\s]+)\s*[:=]\s*(.*)$/.exec(raw);
+    if (!m) return false;
+    const [, k, v] = m;
+    set((f) => {
+      const i = f.tags.findIndex((t) => t.key === k || (!t.key && !t.value));
+      if (i >= 0) f.tags[i] = { key: k, value: v.trim() };
+      else f.tags.push({ key: k, value: v.trim() });
+    }, 'tags');
+    return true;
+  };
+  const tags = form.tags.filter((t) => t.key.trim());
 
   return (
     <form
-      className="grid"
+      className="model-form"
       noValidate
       onSubmit={(e) => {
         e.preventDefault();
         void save();
       }}
     >
-      <h1 className="sr-only">{isNew ? 'New model' : `Edit ${id}`}</h1>
-      <div ref={summaryRef} tabIndex={-1} aria-live="polite">
-        {errCount > 0 ? (
-          <Banner tone="danger" title={`${errCount} ${errCount === 1 ? 'field needs' : 'fields need'} attention`} role="alert">
-            {serverCurrent ? `${server!.source} returned ${errCount} error${errCount === 1 ? '' : 's'}. ` : 'Client checks found problems. '}Nothing was written to models/.
-          </Banner>
-        ) : serverCurrent?.valid ? (
-          <Banner tone="success" title="Valid">
-            {server!.source} accepted this model{serverCurrent.warnings?.length ? ` with ${serverCurrent.warnings.length} warning(s)` : ''}. Save writes models/{form.id}.yaml.
-          </Banner>
-        ) : null}
+      <div className="page-head">
+        <div className="page-title">
+          <h1 className="t-h1">{isNew ? 'Add model' : `Edit ${id}`}</h1>
+          <span className="t-small t-secondary">Writes one file: models/{'<id>'}.yaml. Validated with the same pydantic schema as the CLI.</span>
+        </div>
+        <Link className="btn" to={id ? `/models/${encodeURIComponent(id)}` : '/models'}>
+          Cancel
+        </Link>
+        <button type="button" className="btn" onClick={() => void validate()} disabled={pending !== null}>
+          <Icon name="check" /> {pending === 'validate' ? 'Validating…' : 'Validate'}
+        </button>
+        <button type="submit" className="btn btn-primary" disabled={blocking || pending !== null} aria-describedby={blocking ? 'save-why' : undefined}>
+          <Icon name="checkCircle" /> {pending === 'save' ? 'Saving…' : 'Save & check'}
+        </button>
       </div>
+      {blocking ? (
+        <span id="save-why" className="sr-only">
+          {serverCurrent && !serverCurrent.valid ? 'Fix the server errors to save.' : `Fix ${clientIssues.length} problem${clientIssues.length === 1 ? '' : 's'} to save.`}
+        </span>
+      ) : null}
       {reqErr ? <ErrorBanner error={reqErr} what="Model request" /> : null}
-      <div className="grid grid-main-side">
-        <div className="grid">
-          <Card title="Identity" sub="Writes models/<id>.yaml">
-            <div className="form-grid">
-              {text('ID', 'id', (f) => f.id, (f, v) => (f.id = v), { mono: true, disabled: !isNew, hint: isNew ? 'Lowercase letters, digits, dot, dash, underscore; equals the file name.' : 'The id is the file name and cannot change.' })}
-              {text('Display name', 'display_name', (f) => f.display_name, (f, v) => (f.display_name = v))}
-              {text('License', 'license', (f) => f.license, (f, v) => (f.license = v))}
+      <div className="detail-body">
+        <div className="detail-main">
+          <Card title="Identity">
+            <div className="field-row">
+              {text('id', 'id', (f) => f.id, (f, v) => (f.id = v), { disabled: !isNew, hint: isNew ? 'Lowercase, digits, . - _ · must equal the file name' : 'The id is the file name and cannot change' })}
+              {text('display_name', 'display_name', (f) => f.display_name, (f, v) => (f.display_name = v), { hint: 'Shown in tables and charts' })}
             </div>
-            <fieldset className="grid" style={{ gap: 8 }}>
-              <legend className="t-strong">Tags</legend>
-              {form.tags.map((t, i) => (
-                <div className="row" key={i} style={{ alignItems: 'flex-start' }}>
-                  <div style={{ flex: 1 }}>
-                    {text(`Tag ${i + 1} key`, `tags[${i}]`, (f) => f.tags[i]?.key ?? '', (f, v) => (f.tags[i].key = v), { mono: true })}
-                  </div>
-                  <div style={{ flex: 1 }}>
-                    {text(`Tag ${i + 1} value`, `tags.${t.key || i}`, (f) => f.tags[i]?.value ?? '', (f, v) => (f.tags[i].value = v), { mono: true })}
-                  </div>
-                  <button type="button" className="btn icon-btn" style={{ marginTop: 24 }} aria-label={`Remove tag ${t.key || i + 1}`} onClick={() => set((f) => f.tags.splice(i, 1))}>
-                    <Icon name="x" />
+          </Card>
+          <Card title="Tags" sub="Free-form key: value pairs. Studies and charts group by these; nothing in code branches on them.">
+            <div className="tag-edit" role="group" aria-label="Tags">
+              {tags.map((t) => (
+                <span key={t.key} className="tag-chip-edit">
+                  <Icon name="check" size={12} />
+                  <span>{t.key}</span>
+                  <span>{t.value}</span>
+                  <button type="button" aria-label={`Remove tag ${t.key}`} onClick={() => set((f) => (f.tags = f.tags.filter((x) => x.key !== t.key)), 'tags')}>
+                    <Icon name="x" size={12} />
                   </button>
-                </div>
+                </span>
               ))}
-              <div>
-                <button type="button" className="btn btn-sm" onClick={() => set((f) => f.tags.push({ key: '', value: '' }))}>
-                  <Icon name="plus" size={14} /> Add tag
+              {tagDraft === null ? (
+                <button type="button" className="btn btn-ghost" id="add-tag" onClick={() => setTagDraft('')}>
+                  <Icon name="plus" /> Add tag
                 </button>
-              </div>
-            </fieldset>
+              ) : (
+                <input
+                  className="input mono tag-input"
+                  id="tag-input"
+                  aria-label="New tag as key: value"
+                  placeholder="key: value"
+                  autoFocus
+                  value={tagDraft}
+                  onChange={(e) => setTagDraft(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      if (addTag(tagDraft)) setTagDraft('');
+                    } else if (e.key === 'Escape') setTagDraft(null);
+                  }}
+                  onBlur={() => {
+                    if (tagDraft.trim()) addTag(tagDraft);
+                    setTagDraft(null);
+                  }}
+                />
+              )}
+            </div>
+            {issuesAt('tags').length ? <Field label="Tag problems" issues={issuesAt('tags')}>{() => null}</Field> : null}
           </Card>
           <Card title="Artifact">
-            <div className="form-grid">
-              <Field label="Format" issues={issuesAt('artifact.format')} id="f-artifact-format">
-                {(p) => (
-                  <select {...p} className="select" value={form.artifact.format} onChange={(e) => set((f) => (f.artifact.format = e.target.value), 'artifact.format')}>
-                    {ARTIFACT_FORMATS.map((x) => (
-                      <option key={x}>{x}</option>
-                    ))}
-                  </select>
-                )}
-              </Field>
-              {text('HF repo', 'artifact.hf_repo', (f) => f.artifact.hf_repo, (f, v) => (f.artifact.hf_repo = v), { mono: true, hint: 'owner/name, or <VERIFY>' })}
-              {text('HF file', 'artifact.hf_file', (f) => f.artifact.hf_file, (f, v) => (f.artifact.hf_file = v), { mono: true })}
-              {text('sha256', 'artifact.sha256', (f) => f.artifact.sha256, (f, v) => (f.artifact.sha256 = v), { mono: true, hint: 'Empty or 64 hex characters' })}
+            <div className="field-row">
+              {choice('format', 'artifact.format', ARTIFACT_FORMATS, (f) => f.artifact.format, (f, v) => (f.artifact.format = v))}
+              {text('hf_repo', 'artifact.hf_repo', (f) => f.artifact.hf_repo, (f, v) => (f.artifact.hf_repo = v), { hint: 'Hugging Face repo id' })}
+            </div>
+            <div className="field-row">
+              {text('hf_file', 'artifact.hf_file', (f) => f.artifact.hf_file, (f, v) => (f.artifact.hf_file = v), { hint: 'File inside the repo' })}
+              {text('sha256', 'artifact.sha256', (f) => f.artifact.sha256, (f, v) => (f.artifact.sha256 = v), { hint: 'Leave empty until the file is downloaded', placeholder: '(empty — filled by scripts/model_fingerprint.py)', ghost: true })}
             </div>
           </Card>
           <Card title="Serving">
-            <div className="form-grid">
-              {text('Backend', 'serving.backend', (f) => f.serving.backend, (f, v) => (f.serving.backend = v), { mono: true, list: 'backend-options', hint: 'A registered backend; the server lists valid names on error.' })}
-              {text('Engine', 'serving.engine', (f) => f.serving.engine, (f, v) => (f.serving.engine = v), { mono: true })}
-              {text('Server model key', 'serving.server_model_key', (f) => f.serving.server_model_key, (f, v) => (f.serving.server_model_key = v), { mono: true })}
-              {text('Endpoint', 'serving.endpoint', (f) => f.serving.endpoint, (f, v) => (f.serving.endpoint = v), { mono: true, hint: 'URL, or ${NAME_ENDPOINT:-http://…}', placeholder: 'http://127.0.0.1:1234/v1' })}
-              {text('API key env var', 'serving.api_key_env', (f) => f.serving.api_key_env, (f, v) => (f.serving.api_key_env = v), { mono: true, hint: 'Name only. The value stays in your environment.' })}
-              {text('Context length', 'serving.ctx_len', (f) => f.serving.ctx_len, (f, v) => (f.serving.ctx_len = v), { mono: true })}
-              {text('Timeout (s)', 'serving.timeout_s', (f) => f.serving.timeout_s, (f, v) => (f.serving.timeout_s = v), { mono: true })}
+            <div className="field-row">
+              {choice('backend', 'serving.backend', BACKENDS, (f) => f.serving.backend, (f, v) => (f.serving.backend = v))}
+              {text('engine', 'serving.engine', (f) => f.serving.engine, (f, v) => (f.serving.engine = v), { hint: 'Reported engine; used by fairness checks' })}
+              {text('server_model_key', 'serving.server_model_key', (f) => f.serving.server_model_key, (f, v) => (f.serving.server_model_key = v), { hint: 'Id as GET /v1/models lists it' })}
             </div>
-            <datalist id="backend-options">
-              {backendOptions.map((b) => (
-                <option key={b} value={b} />
-              ))}
-            </datalist>
+            <div className="field-row">
+              {text('endpoint', 'serving.endpoint', (f) => f.serving.endpoint, (f, v) => (f.serving.endpoint = v), { hint: 'Env-var expansion allowed', placeholder: '${NAME_ENDPOINT:-http://127.0.0.1:1234/v1}' })}
+              {text('api_key_env', 'serving.api_key_env', (f) => f.serving.api_key_env, (f, v) => (f.serving.api_key_env = v), { hint: 'Name of an env var only. Never paste a key here.' })}
+              {text('ctx_len', 'serving.ctx_len', (f) => f.serving.ctx_len, (f, v) => (f.serving.ctx_len = v), { hint: 'Loaded context; must match the server' })}
+            </div>
           </Card>
-          <Card title="Reasoning">
-            <div className="form-grid">
-              <label className="checkbox">
-                <input type="checkbox" checked={form.reasoning.supports_thinking} onChange={(e) => set((f) => (f.reasoning.supports_thinking = e.target.checked), 'reasoning.supports_thinking')} />
-                Supports thinking (on / off)
-              </label>
-              <span />
-              {text('Toggle', 'reasoning.toggle', (f) => f.reasoning.toggle, (f, v) => (f.reasoning.toggle = v), { mono: true, list: 'toggle-options', hint: 'A registered reasoning toggle.' })}
-              <Field label="Reasoning output" issues={issuesAt('reasoning.output')} id="f-reasoning-output">
-                {(p) => (
-                  <select {...p} className="select" value={form.reasoning.output} onChange={(e) => set((f) => (f.reasoning.output = e.target.value), 'reasoning.output')}>
-                    {REASONING_OUTPUTS.map((x) => (
-                      <option key={x}>{x}</option>
-                    ))}
-                  </select>
-                )}
-              </Field>
+          <Card title="Reasoning & sampling">
+            <div className="toggle-row">
+              <button
+                type="button"
+                role="switch"
+                className="switch"
+                id="f-supports-thinking"
+                aria-checked={form.reasoning.supports_thinking}
+                aria-labelledby="f-supports-thinking-label"
+                onClick={() => set((f) => (f.reasoning.supports_thinking = !f.reasoning.supports_thinking), 'reasoning.supports_thinking')}
+              >
+                <span className="switch-knob" />
+              </button>
+              <span id="f-supports-thinking-label">supports_thinking</span>
+              <span className="t-strong">{form.reasoning.supports_thinking ? 'On' : 'Off'}</span>
+            </div>
+            <div className="field-row">
+              {choice('toggle', 'reasoning.toggle', REASONING_TOGGLES, (f) => f.reasoning.toggle, (f, v) => (f.reasoning.toggle = v))}
               {(['on', 'off'] as const).map((side) => (
-                <Field key={side} label={`Request fields when thinking ${side} (JSON)`} issues={issuesAt(`reasoning.${side}`)} id={`f-reasoning-${side}`}>
-                  {(p) => (
-                    <textarea
-                      {...p}
-                      className="textarea"
-                      value={form.reasoning[side]}
-                      onChange={(e) => set((f) => (f.reasoning[side] = e.target.value))}
-                      onBlur={() => touch(`reasoning.${side}`)}
-                      placeholder='{"chat_template_kwargs": {"enable_thinking": true}}'
-                    />
-                  )}
-                </Field>
+                <div key={side} style={{ display: 'contents' }}>
+                  {text(side, `reasoning.${side}`, (f) => f.reasoning[side], (f, v) => (f.reasoning[side] = v), { hint: 'JSON merged into the request', placeholder: `{ "enable_thinking": ${side === 'on'} }` })}
+                </div>
               ))}
+              {choice('output', 'reasoning.output', REASONING_OUTPUTS, (f) => f.reasoning.output, (f, v) => (f.reasoning.output = v))}
             </div>
-            <datalist id="toggle-options">
-              {toggleOptions.map((b) => (
-                <option key={b} value={b} />
-              ))}
-            </datalist>
-          </Card>
-          <Card title="Sampling" sub="Sent explicitly with every request; from the model card.">
-            {samplingFields('sampling.default', 'sampling')}
-            <label className="checkbox">
-              <input
-                type="checkbox"
-                checked={form.thinking_off !== null}
-                onChange={(e) => set((f) => (f.thinking_off = e.target.checked ? { ...f.sampling } : null))}
-              />
-              Separate sampling when thinking is off
-            </label>
-            {form.thinking_off ? samplingFields('sampling.thinking_off', 'thinking_off') : null}
+            <div className="field-row">
+              {text('temperature', 'sampling.default.temperature', (f) => f.sampling.temperature, (f, v) => (f.sampling.temperature = v), { hint: '0–2' })}
+              {text('top_p', 'sampling.default.top_p', (f) => f.sampling.top_p, (f, v) => (f.sampling.top_p = v), { hint: '0–1' })}
+              {text('top_k', 'sampling.default.top_k', (f) => f.sampling.top_k, (f, v) => (f.sampling.top_k = v), { hint: 'integer ≥ 0' })}
+              {text('min_p', 'sampling.default.min_p', (f) => f.sampling.min_p, (f, v) => (f.sampling.min_p = v), { hint: '0–1' })}
+              {text('license', 'license', (f) => f.license, (f, v) => (f.license = v), { hint: 'From the model card' })}
+            </div>
           </Card>
           {unmapped.length || serverCurrent?.warnings?.length ? (
             <Card title="Problems" sub="From the server validation result">
@@ -315,29 +330,37 @@ export function ModelFormPage() {
             </Card>
           ) : null}
         </div>
-        <div className="grid" style={{ alignContent: 'start' }}>
-          <Card title="YAML preview" sub={`models/${form.id || '<id>'}.yaml · rendered from the form; the server validates it`}>
-            <pre className="yaml-preview" aria-label="YAML preview" data-testid="yaml-preview">
-              {yaml}
-            </pre>
+        <div className="form-side">
+          <div ref={summaryRef} tabIndex={-1} aria-live="polite" className="form-summary">
+            {errCount > 0 ? (
+              <Banner tone="danger" title={`${errCount} ${errCount === 1 ? 'field needs' : 'fields need'} attention`} role="alert">
+                {serverCurrent ? `${server!.source} returned ${errCount} error${errCount === 1 ? '' : 's'}. ` : 'Client checks found problems. '}Nothing was written to models/.
+              </Banner>
+            ) : serverCurrent?.valid ? (
+              <Banner tone="success" title="Valid">
+                Schema check passed ({server!.source}). Save writes the file and runs Check.
+                {serverCurrent.warnings?.length ? ` ${serverCurrent.warnings.length} warning(s) below.` : ''}
+              </Banner>
+            ) : null}
+          </div>
+          <Card title="YAML preview" sub={`models/${form.id || '<id>'}.yaml`}>
+            <div className="code-lines" aria-label="YAML preview" data-testid="yaml-preview" role="region">
+              {yaml.split('\n').map((l, i) => {
+                const indent = /^ */.exec(l)![0].length;
+                return (
+                  <div key={i} className="code-line">
+                    <span className="ln" aria-hidden="true">
+                      {i + 1}
+                    </span>
+                    <span className="code-text" style={indent ? { paddingLeft: `${indent}ch` } : undefined}>
+                      {l.slice(indent)}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
           </Card>
         </div>
-      </div>
-      <div className="row">
-        <button type="submit" className="btn btn-primary" disabled={blocking || pending !== null} aria-describedby={blocking ? 'save-why' : undefined}>
-          <Icon name="check" /> {pending === 'save' ? 'Saving…' : 'Save & check'}
-        </button>
-        <button type="button" className="btn" onClick={() => void validate()} disabled={pending !== null}>
-          {pending === 'validate' ? 'Validating…' : 'Validate'}
-        </button>
-        <Link className="btn btn-ghost" to={id ? `/models/${encodeURIComponent(id)}` : '/models'}>
-          Cancel
-        </Link>
-        {blocking ? (
-          <span id="save-why" className="t-small t-secondary">
-            {serverCurrent && !serverCurrent.valid ? 'Fix the server errors to save.' : `Fix ${clientIssues.length} problem${clientIssues.length === 1 ? '' : 's'} to save.`}
-          </span>
-        ) : null}
       </div>
     </form>
   );

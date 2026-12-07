@@ -79,7 +79,7 @@ export function Shell({ children }: { children: ReactNode }) {
         Skip to content
       </a>
       <nav className="sidebar" aria-label="Main">
-        <Link to="/" className="brand" aria-label="Crucible Console home">
+        <Link to="/" className="brand">
           <span className="brand-mark">
             <Icon name="flask" size={16} />
           </span>

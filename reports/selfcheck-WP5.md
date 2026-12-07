@@ -23,8 +23,8 @@ OpenAPI document.
    8094, build/package commands, HashRouter, API generation, and screenshot tolerance.
 4. **Run the docs:** Pass for `npm run lint`, `npm test -- --run`, `npm run check:api`,
    `npm run check:names`, `npm run build:package`, `npm run e2e:journey`, `npm run e2e:a11y`,
-   and `npm run e2e:screens`. `npm run compare:design` was run and failed on real dimension and
-   pixel differences; see Visual Gate below.
+    and `npm run e2e:screens`. `npm run compare:design` was run and remains blocked by residual
+    visual pixel differences; see Visual Gate below.
 5. **No overclaims:** Pass. The README and this report explicitly distinguish completed checks
    from the unproven visual/live-service checks.
 6. **Concurrency:** Partial. SSE has one active stream per monitor and generation-based abort;
@@ -49,9 +49,10 @@ OpenAPI document.
     displayed model/study data comes from API payloads. `_ci_smoke` Python tests remain green.
 14. **WP5 design match/A6/accessibility:** Accessibility route gate passes for all 13 primary
     route entry points with no serious or critical axe violations; setup journey passes; all
-     49 baseline PNGs are captured at exact baseline dimensions by the screenshot harness with
-     runtime sample and ST01-ST16 state payloads. The design comparison does not pass yet because
-     the rendered Console still has genuine pixel differences above 1% against the Figma exports.
+      49 baseline PNGs are captured at exact baseline dimensions by the screenshot harness with
+      runtime sample and ST01-ST16 state payloads. The design comparison does not pass yet because
+      36 frames remain above the strict 0.01 pixel-difference threshold; the worst monitor-state
+      mismatch was reduced from 0.91 to approximately 0.08 without changing the comparator.
      This is an explicit acceptance blocker, not waived by the test.
 
 ## Verification output
@@ -61,14 +62,14 @@ OpenAPI document.
 - `npm test -- --run`: **5 files, 55 tests passed**.
 - `npm run check:api`: **pass**.
 - `npm run check:names`: **pass**.
-- `npm run build:package`: **pass**, copied 54 assets to `crucible/console_dist/`.
+- `npm run build:package`: **pass**, copied 33 assets to `crucible/console_dist/`.
 - `npm run e2e:journey`: **pass**.
 - `npm run e2e:a11y`: **13 passed**.
 - `npm run e2e:screens`: **pass**, captured all 49 frame names at the exact baseline PNG dimensions.
-- `npm run compare:design`: **fail**, all 49 captures exist and dimensions match, but real pixel
-  differences remain above the documented 1% tolerance. The largest remaining mismatches are
-  the five-model analysis, efficiency, and interrupted/resumed state frames; the reference boards
-  also differ from their Figma exports. The comparator tolerance and frame set were not changed.
+- `npm run compare:design`: **fail**, all 49 captures exist and dimensions match; 13 frames pass
+  and 36 remain above the strict `<= 0.01` requirement. Remaining differences are concentrated
+  in the reference boards, run launcher/monitor state content, five-model analysis, efficiency,
+  and inspector/report screens. The comparator tolerance and frame set were not changed.
 - `crucible ui --host 127.0.0.1 --port 7864`: **pass**; `/api/health` and packaged JS asset
   returned successfully without Node.
 
@@ -76,5 +77,5 @@ OpenAPI document.
 
 The remaining blocker is the visual acceptance gate: the deterministic state fixtures and exact
 frame-sized captures are implemented, but the rendered Console still differs from the approved
-Figma exports above the 1% threshold. No contract workaround, frame skip, tolerance change, or
-frozen-file edit was made.
+Figma exports above the strict 0.01 threshold. No contract workaround, frame skip, tolerance
+change, or frozen-file edit was made.

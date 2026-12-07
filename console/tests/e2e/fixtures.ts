@@ -17,7 +17,8 @@ const sampleFive = JSON.parse(readFileSync(join(root, 'design', 'sample-data-stu
 export const FIVE_STUDY = String(sampleFive.study);
 export const SAMPLE_STUDY = String(sample.study);
 export const SAMPLE_RUN = String(sample.run_id);
-export const UI_INPUTS = (frames.ui_inputs ?? {}) as Record<string, Record<string, string>>;
+export const LIVE_RUN = String(frames.runs?.find((run: Obj) => run.status === 'running')?.run_id ?? SAMPLE_RUN);
+export const UI_INPUTS = (frames.ui_inputs ?? {}) as Record<string, Record<string, string> | { fill?: string; select?: string; click?: string; press?: string; focus?: string; value?: string }[]>;
 export const SAMPLE_MODEL = String(frames.model_detail.model.id);
 const json = (body: unknown, status = 200) => ({ status, contentType: 'application/json', body: JSON.stringify(body) });
 
@@ -63,10 +64,24 @@ function analysis(data: Obj): Obj {
       crucible: { score: (value as Obj).crucible, ci: (value as Obj).ci }, suites: Object.fromEntries(Object.entries((value as Obj).suites ?? {}).map(([k, score]) => [k, { score }])),
     }])), modes: [], comparisons: [], hypotheses: [], charts: [], errors: {}, efficiency: {} };
   }
-  const modes = Object.fromEntries(Object.entries(data.modes ?? {}).map(([mode, values]) => [mode, Object.fromEntries(Object.entries(values as Obj).map(([label, value]) => [label, {
-    crucible: (value as Obj).crucible, suites: (value as Obj).suites,
-  }]))]));
-  return { models: Object.fromEntries(Object.keys(data.modes?.on ?? {}).map((label) => [label, { model_id: label, display_name: label, tags: { family: label } }])), modes, comparisons: data.comparisons ?? [], hypotheses: data.hypotheses ?? [], charts: ['score_by_model', 'suite_scores', 'thinking_effect', 'error_breakdown', 'speed', 'vram'], errors: data.errors_on ?? {}, efficiency: Object.fromEntries(Object.entries(data.efficiency_on ?? {}).map(([label, e]) => [label, { ...(e as Obj), runs: data.s6_runs, ...frames.efficiency_extra }])), run_id: data.run_id };
+  const modelsById = Object.fromEntries((frames.models ?? []).map((model: Obj) => [model.id, model]));
+  const labelsByName = Object.fromEntries(Object.entries((frames.studies ?? []).find((item: Obj) => item.name === data.study)?.models ?? {}));
+  const modes = Object.fromEntries(Object.entries(data.modes ?? {}).map(([mode, values]) => {
+    const rows = Object.fromEntries(Object.entries(values as Obj).map(([label, value]) => {
+      const model = modelsById[(value as Obj).model_id] ?? modelsById[labelsByName[label] as string] ?? {};
+      return [label, {
+        model_id: (value as Obj).model_id,
+        display_name: model.display_name ?? label,
+        tags: model.tags ?? {},
+        crucible: (value as Obj).crucible, suites: (value as Obj).suites,
+      }];
+    }));
+    return [mode, rows];
+  }));
+  return { models: Object.fromEntries(Object.entries(data.modes?.on ?? {}).map(([label, value]) => {
+    const model = modelsById[(value as Obj).model_id] ?? modelsById[labelsByName[label] as string] ?? {};
+    return [label, { model_id: (value as Obj).model_id ?? labelsByName[label], display_name: model.display_name ?? label, tags: model.tags ?? {} }];
+  })), modes, comparisons: data.comparisons ?? [], hypotheses: data.hypotheses ?? [], charts: ['score_by_model', 'suite_scores', 'thinking_effect', 'error_breakdown', 'speed', 'vram'], errors: data.errors_on ?? {}, efficiency: Object.fromEntries(Object.entries(data.efficiency_on ?? {}).map(([label, e]) => [label, { ...(e as Obj), runs: data.s6_runs, ...frames.efficiency_extra }])), run_id: data.run_id };
 }
 
 function study(data: Obj): Obj {
@@ -113,10 +128,29 @@ export const test = base.extend({
         return route.fulfill(json({ model: item, yaml: '', last_check: item.last_check, used_in: item.used_in ?? [] }));
       }
       if (path.endsWith('/studies')) return route.fulfill(json({ items: ctx.state === 'st02' ? frames.studies.slice(0, 1) : frames.studies }));
-      if (path.includes('/studies/')) return route.fulfill(json({ study: study(data) }));
+       if (path.includes('/studies/')) {
+         const name = decodeURIComponent(path.split('/studies/')[1]?.split('/')[0] ?? '');
+         const configured = (frames.studies ?? []).find((item: Obj) => item.name === name);
+         return route.fulfill(json({ study: configured ?? study(data) }));
+       }
       if (path.endsWith('/runs')) return route.fulfill(json({ items: ctx.state === 'st02' ? [] : frames.runs }));
       if (path.includes('/runs/preflight')) return route.fulfill(json({ ok: ctx.state !== 'st07', checked_at: '2026-12-10T14:00:00Z', estimate: { tasks_total: 12, minutes: 4 }, checks: [{ name: 'config_valid', status: 'pass', detail: 'Valid' }, { name: 'model_loaded', status: ctx.state === 'st07' ? 'fail' : 'pass', detail: 'Expected model is not loaded' }], operator_steps: [] }));
-      if (path.includes('/runs/')) return route.fulfill(json(run(data, ctx.state === 'st11' ? 'interrupted' : ctx.state === 'st10' ? 'paused' : ctx.state === 'st15' ? 'running' : 'done')));
+       if (path.includes('/runs/')) {
+         const name = decodeURIComponent(path.split('/runs/')[1]?.split('/')[0] ?? '');
+         const configured = (frames.runs ?? []).find((item: Obj) => item.run_id === name);
+         if (configured?.status === 'running') {
+           const suites = ['s1', 's2', 's3', 's4', 's5', 's6', 's7'];
+           const totals = [120, 360, 288, 450, 360, 90, 240];
+           const complete = (done: number[]) => Object.fromEntries(suites.map((suite, i) => [suite, { done: done[i], total: totals[i], errors: 0 }]));
+           const needsPrompt = ctx.state === 'st10';
+           return route.fulfill(json({ ...configured, elapsed_s: 25920, eta_s: 20820, errors: { parse_error: 21, timeout: 18, context_overflow: 14, tool_loop_limit: 11, api_error: 2 }, progress: {
+             M1: { on: complete(totals), off: complete(totals) },
+             M2: { on: complete(totals), off: complete([120, 360, 142, 0, 0, 0, 0]) },
+             M3: { on: complete([0, 0, 0, 0, 0, 0, 0]), off: complete([0, 0, 0, 0, 0, 0, 0]) },
+           }, ...frames.run_live_extra, status: ctx.state === 'st11' ? 'interrupted' : 'running', tasks_done: 6346, tasks_total: 11448, sub_state: needsPrompt ? 'waiting_operator' : null, prompt: needsPrompt ? frames.run_live_extra.prompt : null }));
+         }
+         return route.fulfill(json(configured ?? run(data, ctx.state === 'st11' ? 'interrupted' : ctx.state === 'st10' ? 'paused' : ctx.state === 'st15' ? 'running' : 'done')));
+       }
       if (path.endsWith('/env')) return route.fulfill(json(ctx.state === 'st05' ? frames.env_st05 : ctx.state === 'st02' ? frames.env_st02 : frames.env));
       if (path.includes('/analysis/')) return route.fulfill(json(ctx.state === 'st04' ? { detail: 'analysis unavailable' } : analysis(data), ctx.state === 'st04' ? 500 : 200));
       if (path.endsWith('/results')) return route.fulfill(json(results(data, ctx.state === 'st09')));
