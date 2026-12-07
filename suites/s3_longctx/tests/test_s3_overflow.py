@@ -105,7 +105,7 @@ def test_s3_real_context_overflow_server_400_and_loaded_ctx(
         assert by_len1[16384].error == "context_overflow"
         assert by_len1[16384].score == 0.0
 
-    # Case 2: Server has large ctx_len (32768), but runner LoadedInfo.loaded_ctx=8192 -> prompt_tokens > loaded_ctx
+    # Case 2: Large server ctx_len (32768), but runner LoadedInfo.loaded_ctx=8192
     cfg2 = MockBackendConfig(model_id="mock-model-a", ctx_len=32768)
     with MockServerThread(cfg2) as srv2:
         monkeypatch.setenv("CRUCIBLE_MOCK_ENDPOINT", srv2.base_url)

@@ -8,6 +8,7 @@ from decimal import Decimal
 from typing import Any
 
 from crucible.schema import Completion, Grade, Task
+
 from s5_ifeval._common import normalize_text
 from s5_ifeval.adherence import check_adherence_rule
 from s5_ifeval.constraints import CHECKERS
@@ -117,6 +118,14 @@ def grade_task(task: Task, completion: Completion) -> Grade:
 
         if task_type in {"constraints", "persistence"}:
             constraints: list[dict[str, Any]] = list(task.meta.get("constraints", []))
+            if not completion.text.strip():
+                return Grade(
+                    score=0.0,
+                    passed=False,
+                    reason="empty response",
+                    rules=[{"text": "non-empty response", "passed": False}],
+                    detail={"met": 0, "total": len(constraints), "facets": {"type": task_type}},
+                )
             rules_out: list[dict[str, Any]] = []
             met = 0
             for c in constraints:
@@ -162,7 +171,9 @@ def grade_task(task: Task, completion: Completion) -> Grade:
             return Grade(
                 score=score,
                 passed=score == 1.0,
-                reason="json exact" if score == 1.0 else (parse_err or f"schema_valid={schema_valid}, field_acc={field_acc:.2f}"),
+                reason="json exact"
+                if score == 1.0
+                else (parse_err or f"schema_valid={schema_valid}, field_acc={field_acc:.2f}"),
                 rules=[
                     {"text": "parse_ok", "passed": parse_ok},
                     {"text": "schema_valid", "passed": schema_valid},

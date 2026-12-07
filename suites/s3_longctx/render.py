@@ -8,7 +8,7 @@ import random
 from typing import Any
 
 from s3_longctx.filler import FINE_TUNE_SENTENCE, render_filler_paragraph
-from s3_longctx.tokens import TokenCalibration, estimate_text_tokens
+from s3_longctx.tokens import TokenCalibration, estimate_text_tokens_float
 from s3_longctx.world import World, build_world
 
 SYSTEM_PROMPT = (
@@ -57,6 +57,8 @@ def render_haystack_text(recipe: dict[str, Any]) -> tuple[str, list[dict[str, An
     doc_titles = ("Internal Wiki", "Team Meeting Notes", "Operations Log")
 
     lines: list[str] = [f"Task: {task_stmt}", ""]
+    running_chars = sum(len(ln) + 1 for ln in lines)
+    running_tokens = sum(estimate_text_tokens_float(ln, cal) for ln in lines)
     needle_offsets: list[dict[str, Any]] = []
     cur_doc = -1
 
@@ -65,27 +67,33 @@ def render_haystack_text(recipe: dict[str, Any]) -> tuple[str, list[dict[str, An
         if doc_idx != cur_doc:
             cur_doc = doc_idx
             genre_hint = doc_titles[doc_idx % len(doc_titles)]
-            lines.append(f"=== DOCUMENT {doc_idx + 1}: {genre_hint} #{doc_idx + 1} ===")
+            hdr = f"=== DOCUMENT {doc_idx + 1}: {genre_hint} #{doc_idx + 1} ==="
+            lines.append(hdr)
+            running_chars += len(hdr) + 1
+            running_tokens += estimate_text_tokens_float(hdr, cal)
 
         if p_idx in by_idx:
             for nd in by_idx[p_idx]:
                 txt = str(nd["text"])
-                char_offset = sum(len(ln) + 1 for ln in lines)
                 lines.append(txt)
                 needle_offsets.append(
                     {
                         "id": nd["id"],
                         "depth": nd["depth"],
-                        "char_offset": char_offset,
-                        "token_offset": estimate_text_tokens("\n".join(lines[:-1]), cal),
+                        "char_offset": running_chars,
+                        "token_offset": round(running_tokens),
                         "expected": nd.get("expected", ""),
                         "line_idx": len(lines) - 1,
                     }
                 )
+                running_chars += len(txt) + 1
+                running_tokens += estimate_text_tokens_float(txt, cal)
         else:
             genre = _choose_genre(rng, filler_mix)
             para = render_filler_paragraph(rng, world, genre, doc_idx, p_idx)
             lines.append(para)
+            running_chars += len(para) + 1
+            running_tokens += estimate_text_tokens_float(para, cal)
 
     if fine_tune_sentences > 0:
         ft = " ".join([FINE_TUNE_SENTENCE] * fine_tune_sentences)

@@ -31,10 +31,7 @@ def accuracy_by_length(records: list[dict[str, Any]]) -> dict[int, dict[str, Any
         facets = rec.get("facets") or facets_from_task_id(str(rec.get("task_id", "")))
         if "length" in facets:
             buckets[int(facets["length"])].append(float(rec.get("score", 0.0)))
-    return {
-        ln: {"n": len(vs), "accuracy": sum(vs) / len(vs)}
-        for ln, vs in sorted(buckets.items())
-    }
+    return {ln: {"n": len(vs), "accuracy": sum(vs) / len(vs)} for ln, vs in sorted(buckets.items())}
 
 
 def accuracy_by_type(records: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
@@ -44,10 +41,7 @@ def accuracy_by_type(records: list[dict[str, Any]]) -> dict[str, dict[str, Any]]
         facets = rec.get("facets") or facets_from_task_id(str(rec.get("task_id", "")))
         if "type" in facets:
             buckets[str(facets["type"])].append(float(rec.get("score", 0.0)))
-    return {
-        t: {"n": len(vs), "accuracy": sum(vs) / len(vs)}
-        for t, vs in sorted(buckets.items())
-    }
+    return {t: {"n": len(vs), "accuracy": sum(vs) / len(vs)} for t, vs in sorted(buckets.items())}
 
 
 def accuracy_by_depth(records: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:

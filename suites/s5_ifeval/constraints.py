@@ -11,40 +11,223 @@ from typing import Any
 _STOPWORDS: dict[str, frozenset[str]] = {
     "fr": frozenset(
         {
-            "le", "la", "les", "un", "une", "des", "du", "de", "et", "ou", "mais", "donc",
-            "car", "ni", "que", "qui", "quoi", "dont", "dans", "sur", "sous", "avec", "sans",
-            "pour", "par", "chez", "vers", "entre", "est", "sont", "etre", "avoir", "fait",
-            "plus", "moins", "tres", "bien", "tout", "tous", "cette", "cet", "ces", "mon",
-            "ton", "son", "nous", "vous", "ils", "elles", "je", "tu", "il", "elle", "on",
-            "ne", "pas", "jamais", "rien", "toujours", "ici", "alors", "apres", "avant",
+            "le",
+            "la",
+            "les",
+            "un",
+            "une",
+            "des",
+            "du",
+            "de",
+            "et",
+            "ou",
+            "mais",
+            "donc",
+            "car",
+            "ni",
+            "que",
+            "qui",
+            "quoi",
+            "dont",
+            "dans",
+            "sur",
+            "sous",
+            "avec",
+            "sans",
+            "pour",
+            "par",
+            "chez",
+            "vers",
+            "entre",
+            "est",
+            "sont",
+            "etre",
+            "avoir",
+            "fait",
+            "plus",
+            "moins",
+            "tres",
+            "bien",
+            "tout",
+            "tous",
+            "cette",
+            "cet",
+            "ces",
+            "mon",
+            "ton",
+            "son",
+            "nous",
+            "vous",
+            "ils",
+            "elles",
+            "je",
+            "tu",
+            "il",
+            "elle",
+            "on",
+            "ne",
+            "pas",
+            "jamais",
+            "rien",
+            "toujours",
+            "ici",
+            "alors",
+            "apres",
+            "avant",
         }
     ),
     "es": frozenset(
         {
-            "el", "la", "los", "las", "un", "una", "unos", "unas", "de", "del", "y", "o",
-            "pero", "porque", "que", "quien", "cual", "en", "sobre", "bajo", "con", "sin",
-            "para", "por", "entre", "hacia", "es", "son", "ser", "estar", "tiene", "hacer",
-            "mas", "menos", "muy", "bien", "todo", "todos", "esta", "este", "estos", "mi",
-            "tu", "su", "nosotros", "vosotros", "ellos", "ellas", "yo", "no", "nunca", "nada",
-            "siempre", "aqui", "entonces", "despues", "antes", "como", "cuando", "donde",
+            "el",
+            "la",
+            "los",
+            "las",
+            "un",
+            "una",
+            "unos",
+            "unas",
+            "de",
+            "del",
+            "y",
+            "o",
+            "pero",
+            "porque",
+            "que",
+            "quien",
+            "cual",
+            "en",
+            "sobre",
+            "bajo",
+            "con",
+            "sin",
+            "para",
+            "por",
+            "entre",
+            "hacia",
+            "es",
+            "son",
+            "ser",
+            "estar",
+            "tiene",
+            "hacer",
+            "mas",
+            "menos",
+            "muy",
+            "bien",
+            "todo",
+            "todos",
+            "esta",
+            "este",
+            "estos",
+            "mi",
+            "tu",
+            "su",
+            "nosotros",
+            "vosotros",
+            "ellos",
+            "ellas",
+            "yo",
+            "no",
+            "nunca",
+            "nada",
+            "siempre",
+            "aqui",
+            "entonces",
+            "despues",
+            "antes",
+            "como",
+            "cuando",
+            "donde",
         }
     ),
     "de": frozenset(
         {
-            "der", "die", "das", "ein", "eine", "einen", "einem", "einer", "und", "oder", "aber",
-            "denn", "weil", "dass", "wer", "was", "wo", "in", "auf", "unter", "mit", "ohne",
-            "fur", "durch", "zwischen", "gegen", "ist", "sind", "sein", "haben", "wird", "hat",
-            "mehr", "weniger", "sehr", "gut", "alle", "alles", "diese", "dieser", "dieses",
-            "mein", "dein", "sein", "wir", "ihr", "sie", "ich", "du", "er", "es", "nicht",
-            "nie", "nichts", "immer", "hier", "dann", "nach", "vor", "wie", "wenn", "als",
+            "der",
+            "die",
+            "das",
+            "ein",
+            "eine",
+            "einen",
+            "einem",
+            "einer",
+            "und",
+            "oder",
+            "aber",
+            "denn",
+            "weil",
+            "dass",
+            "wer",
+            "was",
+            "wo",
+            "in",
+            "auf",
+            "unter",
+            "mit",
+            "ohne",
+            "fur",
+            "durch",
+            "zwischen",
+            "gegen",
+            "ist",
+            "sind",
+            "sein",
+            "haben",
+            "wird",
+            "hat",
+            "mehr",
+            "weniger",
+            "sehr",
+            "gut",
+            "alle",
+            "alles",
+            "diese",
+            "dieser",
+            "dieses",
+            "mein",
+            "dein",
+            "wir",
+            "ihr",
+            "sie",
+            "ich",
+            "du",
+            "er",
+            "es",
+            "nicht",
+            "nie",
+            "nichts",
+            "immer",
+            "hier",
+            "dann",
+            "nach",
+            "vor",
+            "wie",
+            "wenn",
+            "als",
         }
     ),
 }
 
 _EN_STOPWORDS = frozenset(
     {
-        "the", "and", "is", "are", "was", "were", "have", "has", "that", "this",
-        "with", "from", "they", "which", "would", "there", "their", "about", "could",
+        "the",
+        "and",
+        "is",
+        "are",
+        "was",
+        "were",
+        "have",
+        "has",
+        "that",
+        "this",
+        "with",
+        "from",
+        "they",
+        "which",
+        "would",
+        "there",
+        "their",
+        "about",
+        "could",
     }
 )
 
@@ -67,7 +250,10 @@ def checker(
     *,
     conflicts: frozenset[str] = frozenset(),
     describe: Callable[[dict[str, Any]], str],
-) -> Callable[[Callable[[str, dict[str, Any]], tuple[bool, str]]], Callable[[str, dict[str, Any]], tuple[bool, str]]]:
+) -> Callable[
+    [Callable[[str, dict[str, Any]], tuple[bool, str]]],
+    Callable[[str, dict[str, Any]], tuple[bool, str]],
+]:
     """Decorator registering a constraint checker."""
 
     def deco(
@@ -97,7 +283,16 @@ def check_word_count_range(text: str, params: dict[str, Any]) -> tuple[bool, str
 
 @checker(
     "word_count_exact",
-    conflicts=frozenset({"word_count_range", "paragraph_count", "bullet_count_exact", "numbered_list_count", "section_headers", "respond_in_language"}),
+    conflicts=frozenset(
+        {
+            "word_count_range",
+            "paragraph_count",
+            "bullet_count_exact",
+            "numbered_list_count",
+            "section_headers",
+            "respond_in_language",
+        }
+    ),
     describe=lambda p: f"Use exactly {p['n']} words.",
 )
 def check_word_count_exact(text: str, params: dict[str, Any]) -> tuple[bool, str]:
@@ -120,8 +315,18 @@ def check_sentence_count(text: str, params: dict[str, Any]) -> tuple[bool, str]:
 
 @checker(
     "paragraph_count",
-    conflicts=frozenset({"word_count_exact", "quoted_response", "bullet_count_exact", "numbered_list_count", "section_headers"}),
-    describe=lambda p: f"Organize the response into exactly {p['n']} paragraphs separated by blank lines.",
+    conflicts=frozenset(
+        {
+            "word_count_exact",
+            "quoted_response",
+            "bullet_count_exact",
+            "numbered_list_count",
+            "section_headers",
+        }
+    ),
+    describe=lambda p: (
+        f"Organize the response into exactly {p['n']} paragraphs separated by blank lines."
+    ),
 )
 def check_paragraph_count(text: str, params: dict[str, Any]) -> tuple[bool, str]:
     paras = [p for p in re.split(r"\n\s*\n", text.strip()) if p.strip()]
@@ -131,7 +336,15 @@ def check_paragraph_count(text: str, params: dict[str, Any]) -> tuple[bool, str]
 
 @checker(
     "bullet_count_exact",
-    conflicts=frozenset({"word_count_exact", "sentence_count", "paragraph_count", "numbered_list_count", "quoted_response"}),
+    conflicts=frozenset(
+        {
+            "word_count_exact",
+            "sentence_count",
+            "paragraph_count",
+            "numbered_list_count",
+            "quoted_response",
+        }
+    ),
     describe=lambda p: f"Include exactly {p['n']} bullet points starting with '- ' or '* '.",
 )
 def check_bullet_count_exact(text: str, params: dict[str, Any]) -> tuple[bool, str]:
@@ -142,8 +355,18 @@ def check_bullet_count_exact(text: str, params: dict[str, Any]) -> tuple[bool, s
 
 @checker(
     "numbered_list_count",
-    conflicts=frozenset({"word_count_exact", "sentence_count", "paragraph_count", "bullet_count_exact", "quoted_response"}),
-    describe=lambda p: f"Include a numbered list with exactly {p['n']} items (1. ..., 2. ..., etc.).",
+    conflicts=frozenset(
+        {
+            "word_count_exact",
+            "sentence_count",
+            "paragraph_count",
+            "bullet_count_exact",
+            "quoted_response",
+        }
+    ),
+    describe=lambda p: (
+        f"Include a numbered list with exactly {p['n']} items (1. ..., 2. ..., etc.)."
+    ),
 )
 def check_numbered_list_count(text: str, params: dict[str, Any]) -> tuple[bool, str]:
     items = [ln for ln in text.splitlines() if re.match(r"^\s*\d+\.\s+\S", ln)]
@@ -165,7 +388,9 @@ def check_no_commas(text: str, params: dict[str, Any]) -> tuple[bool, str]:
 @checker(
     "all_lowercase",
     conflicts=frozenset({"section_headers", "all_uppercase_words_max"}),
-    describe=lambda p: "Write the entire response in lowercase letters only (no uppercase letters).",
+    describe=lambda p: (
+        "Write the entire response in lowercase letters only (no uppercase letters)."
+    ),
 )
 def check_all_lowercase(text: str, params: dict[str, Any]) -> tuple[bool, str]:
     _ = params
@@ -224,7 +449,9 @@ def check_include_keywords(text: str, params: dict[str, Any]) -> tuple[bool, str
 )
 def check_exclude_keywords(text: str, params: dict[str, Any]) -> tuple[bool, str]:
     low = text.lower()
-    found = [kw for kw in params["keywords"] if re.search(rf"\b{re.escape(str(kw).lower())}\b", low)]
+    found = [
+        kw for kw in params["keywords"] if re.search(rf"\b{re.escape(str(kw).lower())}\b", low)
+    ]
     return not found, f"forbidden_found={found}" if found else "no forbidden words"
 
 
@@ -264,8 +491,17 @@ def check_title_double_angle(text: str, params: dict[str, Any]) -> tuple[bool, s
 
 @checker(
     "quoted_response",
-    conflicts=frozenset({"starts_with", "ends_with", "title_double_angle", "paragraph_count", "bullet_count_exact", "numbered_list_count"}),
-    describe=lambda p: "Wrap your entire response in double quotation marks (\"...\").",
+    conflicts=frozenset(
+        {
+            "starts_with",
+            "ends_with",
+            "title_double_angle",
+            "paragraph_count",
+            "bullet_count_exact",
+            "numbered_list_count",
+        }
+    ),
+    describe=lambda p: 'Wrap your entire response in double quotation marks ("...").',
 )
 def check_quoted_response(text: str, params: dict[str, Any]) -> tuple[bool, str]:
     _ = params
@@ -276,7 +512,9 @@ def check_quoted_response(text: str, params: dict[str, Any]) -> tuple[bool, str]
 
 @checker(
     "section_headers",
-    conflicts=frozenset({"all_lowercase", "all_uppercase_words_max", "paragraph_count", "word_count_exact"}),
+    conflicts=frozenset(
+        {"all_lowercase", "all_uppercase_words_max", "paragraph_count", "word_count_exact"}
+    ),
     describe=lambda p: f"Include {p['n']} section headers formatted as SECTION 1, SECTION 2, etc.",
 )
 def check_section_headers(text: str, params: dict[str, Any]) -> tuple[bool, str]:
@@ -299,7 +537,10 @@ def check_max_chars_per_line(text: str, params: dict[str, Any]) -> tuple[bool, s
 @checker(
     "respond_in_language",
     conflicts=frozenset({"word_count_exact"}),
-    describe=lambda p: f"Write your entire response in { {'fr':'French','es':'Spanish','de':'German'}[p['lang']] }.",
+    describe=lambda p: (
+        "Write your entire response in "
+        f"{ {'fr': 'French', 'es': 'Spanish', 'de': 'German'}[p['lang']] }."
+    ),
 )
 def check_respond_in_language(text: str, params: dict[str, Any]) -> tuple[bool, str]:
     lang = str(params["lang"])
@@ -335,7 +576,9 @@ def build_witness(constraints: list[dict[str, Any]]) -> str | None:
     """Construct a synthetic witness response satisfying all `constraints`, or None."""
     by_id = {c["id"]: c["params"] for c in constraints}
     lang = str(by_id["respond_in_language"]["lang"]) if "respond_in_language" in by_id else None
-    base_phrase = _LANG_SAMPLE[lang] if lang else "the plan is clear and the team reviews each item carefully"
+    base_phrase = (
+        _LANG_SAMPLE[lang] if lang else "the plan is clear and the team reviews each item carefully"
+    )
 
     # Build body lines
     lines: list[str] = []
@@ -394,7 +637,11 @@ def build_witness(constraints: list[dict[str, Any]]) -> str | None:
         lo = int(by_id["word_count_range"]["min_words"])
         pad_words = _words(base_phrase)
         while len(_words(text)) < lo:
-            text += " " + " ".join(pad_words[: max(1, min(len(pad_words), lo - len(_words(text))))]) + "."
+            text += (
+                " "
+                + " ".join(pad_words[: max(1, min(len(pad_words), lo - len(_words(text))))])
+                + "."
+            )
     elif "word_count_exact" in by_id:
         target = int(by_id["word_count_exact"]["n"])
         cur = _words(text)

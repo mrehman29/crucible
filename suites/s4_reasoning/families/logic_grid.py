@@ -206,11 +206,20 @@ def _render_clue(c: dict[str, Any]) -> str:
     if kind == "neq":
         return f"The person with {c['a1']} = {c['v1']} does not have {c['a2']} = {c['v2']}."
     if kind == "next_to":
-        return f"The person with {c['a1']} = {c['v1']} is immediately next to the person with {c['a2']} = {c['v2']}."
+        return (
+            f"The person with {c['a1']} = {c['v1']} is immediately next to "
+            f"the person with {c['a2']} = {c['v2']}."
+        )
     if kind == "left_of":
-        return f"The person with {c['a1']} = {c['v1']} is in a strictly lower position than the person with {c['a2']} = {c['v2']}."
+        return (
+            f"The person with {c['a1']} = {c['v1']} is in a strictly lower position "
+            f"than the person with {c['a2']} = {c['v2']}."
+        )
     if kind == "imm_left":
-        return f"The person with {c['a1']} = {c['v1']} is immediately to the left of (position one less than) the person with {c['a2']} = {c['v2']}."
+        return (
+            f"The person with {c['a1']} = {c['v1']} is immediately to the left of "
+            f"(position one less than) the person with {c['a2']} = {c['v2']}."
+        )
     raise ValueError(f"unknown clue kind: {kind}")
 
 
@@ -228,7 +237,7 @@ def generate(rng: random.Random, level: int) -> Instance:
             rng.shuffle(perm)
             grid[a] = perm
 
-        # Build pool of true clues: strong relational clues first, then pos_eq, then a small neq sample
+        # Pool of true clues: strong relational clues first, then pos_eq, then neq sample
         strong_clues: list[dict[str, Any]] = []
         pos_clues: list[dict[str, Any]] = []
         neq_clues: list[dict[str, Any]] = []
@@ -321,7 +330,12 @@ def generate(rng: random.Random, level: int) -> Instance:
                 if c in clues:
                     continue
                 clues.append(c)
-                if len(enumerate_solutions({"n_pos": n_pos, "attrs": attrs, "clues": clues}, cap=2)) == 1:
+                if (
+                    len(
+                        enumerate_solutions({"n_pos": n_pos, "attrs": attrs, "clues": clues}, cap=2)
+                    )
+                    == 1
+                ):
                     break
             else:
                 continue

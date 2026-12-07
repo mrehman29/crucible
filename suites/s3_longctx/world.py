@@ -3,30 +3,79 @@
 from __future__ import annotations
 
 import random
-import re
 from dataclasses import dataclass
 
-_FORBIDDEN_RE = re.compile(
-    r"(?:qwen|gemma|mistral|quantduel|\bllama(?!(?:cpp|_cpp|\.cpp|-server)))",
-    re.IGNORECASE,
-)
-
 _FIRST_SYL = (
-    "Al", "Br", "Cor", "Dar", "El", "Fen", "Gar", "Hal", "Ir", "Jon",
-    "Kel", "Lor", "Mar", "Nor", "Or", "Pel", "Quin", "Rav", "Sol", "Tar",
-    "Ul", "Val", "Wen", "Xan", "Yor", "Zan",
+    "Al",
+    "Br",
+    "Cor",
+    "Dar",
+    "El",
+    "Fen",
+    "Gar",
+    "Hal",
+    "Ir",
+    "Jon",
+    "Kel",
+    "Lor",
+    "Mar",
+    "Nor",
+    "Or",
+    "Pel",
+    "Quin",
+    "Rav",
+    "Sol",
+    "Tar",
+    "Ul",
+    "Val",
+    "Wen",
+    "Xan",
+    "Yor",
+    "Zan",
 )
 _LAST_SYL = (
-    "ber", "den", "ford", "gate", "holt", "kin", "land", "mont", "ner", "park",
-    "quist", "ridge", "shaw", "ton", "vale", "ward", "well", "wick", "wood", "worth",
+    "ber",
+    "den",
+    "ford",
+    "gate",
+    "holt",
+    "kin",
+    "land",
+    "mont",
+    "ner",
+    "park",
+    "quist",
+    "ridge",
+    "shaw",
+    "ton",
+    "vale",
+    "ward",
+    "well",
+    "wick",
+    "wood",
+    "worth",
 )
 _TEAMS = (
-    "Platform", "Telemetry", "Storage", "Logistics", "Billing",
-    "Security", "Scheduler", "Analytics", "Compliance", "Gateway",
+    "Platform",
+    "Telemetry",
+    "Storage",
+    "Logistics",
+    "Billing",
+    "Security",
+    "Scheduler",
+    "Analytics",
+    "Compliance",
+    "Gateway",
 )
 _SERVICES = (
-    "auth-proxy", "ledger-sync", "blob-store", "queue-router", "metric-ingest",
-    "index-worker", "cache-edge", "cron-runner",
+    "auth-proxy",
+    "ledger-sync",
+    "blob-store",
+    "queue-router",
+    "metric-ingest",
+    "index-worker",
+    "cache-edge",
+    "cron-runner",
 )
 _REGIONS = ("us-east", "us-west", "eu-central", "ap-south", "ca-central")
 _QUARTERS = ("Q1", "Q2", "Q3", "Q4")
@@ -71,7 +120,7 @@ def _make_name(rng: random.Random, used: set[str]) -> str:
         first = rng.choice(_FIRST_SYL) + rng.choice(("a", "en", "is", "or", "an", "el"))
         last = rng.choice(_FIRST_SYL) + rng.choice(_LAST_SYL)
         full = f"{first} {last}"
-        if full not in used and not _FORBIDDEN_RE.search(full):
+        if full not in used:
             used.add(full)
             return full
     raise RuntimeError("failed to generate unique safe name")
@@ -117,7 +166,9 @@ def build_world(seed: int, n_people: int = 48) -> World:
             inv_id = f"#{base_num + 900 + i}"
         used_inv.add(inv_id)
         approver = rng.choice(people[6:]).name
-        invoices.append(Invoice(invoice_id=inv_id, approver=approver, amount=rng.randint(400, 9500)))
+        invoices.append(
+            Invoice(invoice_id=inv_id, approver=approver, amount=rng.randint(400, 9500))
+        )
 
     # Incidents across quarters and severities
     incidents: list[Incident] = []

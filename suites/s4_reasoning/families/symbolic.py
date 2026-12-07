@@ -103,7 +103,9 @@ def generate(rng: random.Random, level: int) -> Instance:
         if len(final_str) > 36 or len(set(trace)) < min(steps, 3):
             continue
 
-        rule_lines = "\n".join(f"  Rule {i + 1}: {lhs} -> {rhs}" for i, (lhs, rhs) in enumerate(rules))
+        rule_lines = "\n".join(
+            f"  Rule {i + 1}: {lhs} -> {rhs}" for i, (lhs, rhs) in enumerate(rules)
+        )
         prompt_body = (
             f"String Rewriting (Level {level}):\n"
             f"Initial string: {initial}\n"

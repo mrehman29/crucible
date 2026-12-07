@@ -117,7 +117,7 @@ CHECKER_CASES: list[tuple[str, dict[str, Any], list[str], list[str]]] = [
         "quoted_response",
         {},
         ['"This is quoted."', '  "Another quoted line."  '],
-        ['"Missing end quote.', 'Not quoted at all.'],
+        ['"Missing end quote.', "Not quoted at all."],
     ),
     (
         "section_headers",
@@ -135,7 +135,10 @@ CHECKER_CASES: list[tuple[str, dict[str, Any], list[str], list[str]]] = [
         "respond_in_language",
         {"lang": "fr"},
         [
-            "le système est fiable et les données sont claires pour tous les utilisateurs dans le bureau",
+            (
+                "le système est fiable et les données sont claires pour tous les utilisateurs "
+                "dans le bureau"
+            ),
             "nous avons un plan simple et les équipes sont avec nous pour faire le travail",
         ],
         [

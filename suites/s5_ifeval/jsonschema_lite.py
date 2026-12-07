@@ -70,7 +70,11 @@ def validate(instance: Any, schema: dict[str, Any], path: str = "$") -> list[str
     if "enum" in schema and instance not in schema["enum"]:
         errors.append(f"{path}: {instance!r} not in enum {schema['enum']!r}")
 
-    if "minimum" in schema and isinstance(instance, (int, float)) and not isinstance(instance, bool):
+    if (
+        "minimum" in schema
+        and isinstance(instance, (int, float))
+        and not isinstance(instance, bool)
+    ):
         mn = schema["minimum"]
         if instance < mn:
             errors.append(f"{path}: {instance} < minimum {mn}")

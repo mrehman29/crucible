@@ -47,15 +47,14 @@ def _build_needles_and_question(
         task_stmt = "Find the assigned security badge codes for four named employees."
         question = (
             f"What are the security badge codes for {names_str}? "
-            f"Format your answer as: <name1>=<code>; <name2>=<code>; <name3>=<code>; <name4>=<code>."
+            "Format your answer as: "
+            "<name1>=<code>; <name2>=<code>; <name3>=<code>; <name4>=<code>."
         )
         return task_stmt, question, expected, needles
 
     if t_type == "multi_hop":
         by_name = {p.name: p for p in world.people}
-        eligible_invs = [
-            inv for inv in world.invoices if by_name[inv.approver].manager is not None
-        ]
+        eligible_invs = [inv for inv in world.invoices if by_name[inv.approver].manager is not None]
         inv = rng.choice(eligible_invs)
         approver = by_name[inv.approver]
         assert approver.manager is not None
@@ -68,7 +67,10 @@ def _build_needles_and_question(
                 "id": "hop1",
                 "depth": depth,
                 "rel_pos": rel1,
-                "text": f"Invoice approval log: invoice {inv.invoice_id} for ${inv.amount} was approved by {inv.approver}.",
+                "text": (
+                    f"Invoice approval log: invoice {inv.invoice_id} for ${inv.amount} "
+                    f"was approved by {inv.approver}."
+                ),
                 "expected": inv.approver,
             },
             {
@@ -88,7 +90,10 @@ def _build_needles_and_question(
                     "id": f"dist{j + 1}",
                     "depth": round(d_rel * 100),
                     "rel_pos": d_rel,
-                    "text": f"Invoice approval log: invoice {d_inv.invoice_id} for ${d_inv.amount} was approved by {d_inv.approver}.",
+                    "text": (
+                        f"Invoice approval log: invoice {d_inv.invoice_id} for ${d_inv.amount} "
+                        f"was approved by {d_inv.approver}."
+                    ),
                     "expected": "",
                 }
             )
@@ -100,9 +105,7 @@ def _build_needles_and_question(
         target_sev = rng.choice(("sev-1", "sev-2"))
         target_q = rng.choice(("Q1", "Q2", "Q3", "Q4"))
         matches = [
-            inc
-            for inc in world.incidents
-            if inc.severity == target_sev and inc.quarter == target_q
+            inc for inc in world.incidents if inc.severity == target_sev and inc.quarter == target_q
         ]
         needles = []
         n_inc = len(world.incidents)
@@ -113,41 +116,64 @@ def _build_needles_and_question(
                     "id": f"inc{i + 1}",
                     "depth": "uniform",
                     "rel_pos": rel,
-                    "text": f"Incident record {inc.incident_id}: severity {inc.severity} in {inc.quarter} on {inc.service}.",
-                    "expected": inc.incident_id if (inc.severity == target_sev and inc.quarter == target_q) else "",
+                    "text": (
+                        f"Incident record {inc.incident_id}: severity {inc.severity} "
+                        f"in {inc.quarter} on {inc.service}."
+                    ),
+                    "expected": inc.incident_id
+                    if (inc.severity == target_sev and inc.quarter == target_q)
+                    else "",
                 }
             )
         task_stmt = "Count matching operational incidents across all documents."
-        question = f"How many {target_sev} incidents occurred in {target_q}? Reply with the integer count."
+        question = (
+            f"How many {target_sev} incidents occurred in {target_q}? Reply with the integer count."
+        )
         return task_stmt, question, str(len(matches)), needles
 
     # conflict
     team, initial_reg = rng.choice(world.team_regions)
-    other_regs = [r for r in ("us-east", "us-west", "eu-central", "ap-south", "ca-central") if r != initial_reg]
+    other_regs = [
+        r
+        for r in ("us-east", "us-west", "eu-central", "ap-south", "ca-central")
+        if r != initial_reg
+    ]
     r_mid, r_final = rng.sample(other_regs, 2)
     rel_final = depth / 100.0
     rel_old1 = max(0.02, rel_final - 0.30) if rel_final > 0.35 else max(0.01, rel_final * 0.25)
-    rel_old2 = max(rel_old1 + 0.02, rel_final - 0.12) if rel_final > 0.20 else max(rel_old1 + 0.01, rel_final * 0.6)
+    rel_old2 = (
+        max(rel_old1 + 0.02, rel_final - 0.12)
+        if rel_final > 0.20
+        else max(rel_old1 + 0.01, rel_final * 0.6)
+    )
     needles = [
         {
             "id": "old1",
             "depth": round(rel_old1 * 100),
             "rel_pos": rel_old1,
-            "text": f"Regional routing (2026-01-10): the primary region for team {team} is {initial_reg}.",
+            "text": (
+                f"Regional routing (2026-01-10): the primary region for team {team} "
+                f"is {initial_reg}."
+            ),
             "expected": "",
         },
         {
             "id": "old2",
             "depth": round(rel_old2 * 100),
             "rel_pos": rel_old2,
-            "text": f"Correction (2026-04-15): the primary region for team {team} was updated to {r_mid}.",
+            "text": (
+                f"Correction (2026-04-15): the primary region for team {team} "
+                f"was updated to {r_mid}."
+            ),
             "expected": "",
         },
         {
             "id": "latest",
             "depth": depth,
             "rel_pos": rel_final,
-            "text": f"Correction as of 2026-09-01: the primary region for team {team} is now {r_final}.",
+            "text": (
+                f"Correction as of 2026-09-01: the primary region for team {team} is now {r_final}."
+            ),
             "expected": r_final,
         },
     ]
@@ -186,21 +212,28 @@ def generate_task_row(
     cal: TokenCalibration,
     max_tokens_budget: int | None,
     allow_overflow: bool | None,
+    task_id_idx: int | None = None,
 ) -> dict[str, Any]:
     """Generate one S3 task recipe hitting `nominal_length` within `length_tolerance`."""
-    world_seed = int(derived_rng(suite_name, gen_version, seed, t_type, nominal_length, depth, idx).randint(1, 2**31 - 1))
+    world_seed = int(
+        derived_rng(suite_name, gen_version, seed, t_type, nominal_length, depth, idx).randint(
+            1, 2**31 - 1
+        )
+    )
     world = build_world(world_seed)
     rng = derived_rng(suite_name, gen_version, seed, "needles", t_type, nominal_length, depth, idx)
 
-    task_stmt, question, expected, raw_needles = _build_needles_and_question(t_type, depth, world, rng)
+    task_stmt, question, expected, raw_needles = _build_needles_and_question(
+        t_type, depth, world, rng
+    )
     n_docs = max(3, min(12, nominal_length // 4096 * 2 + 2))
 
-    # Estimate initial n_paras (~26 tokens per filler paragraph on average)
-    avg_para_toks = 26.0 * (cal.tokens_per_word / 1.3)
+    # Estimate initial n_paras (~23.5 tokens per filler paragraph on average)
+    avg_para_toks = 23.5 * (cal.tokens_per_word / 1.3)
     n_paras = max(len(raw_needles) + 4, round((nominal_length - 120) / max(10.0, avg_para_toks)))
     fine_tune = 0
 
-    for _ in range(12):
+    for _ in range(8):
         needles = _assign_para_indices(raw_needles, n_paras)
         recipe = {
             "world_seed": world_seed,
@@ -220,8 +253,9 @@ def generate_task_row(
         if err <= length_tolerance:
             break
         diff = nominal_length - est
-        if abs(diff) > avg_para_toks * 1.5:
-            delta_paras = round(diff / avg_para_toks)
+        obs_avg = max(10.0, (est - 120) / max(1, n_paras))
+        if abs(diff) > obs_avg * 1.5:
+            delta_paras = round(diff / obs_avg)
             if delta_paras == 0:
                 delta_paras = 1 if diff > 0 else -1
             n_paras = max(len(raw_needles) + 2, n_paras + delta_paras)
@@ -236,7 +270,8 @@ def generate_task_row(
 
     depth_label: str | int = "uniform" if t_type == "aggregation" else depth
     depth_tag = "Duni" if t_type == "aggregation" else f"D{depth}"
-    task_id = f"s3v{gen_version}-{t_type}-L{nominal_length}-{depth_tag}-{idx:03d}"
+    id_num = idx if task_id_idx is None else task_id_idx
+    task_id = f"s3v{gen_version}-{t_type}-L{nominal_length}-{depth_tag}-{id_num:03d}"
 
     return {
         "task_id": task_id,

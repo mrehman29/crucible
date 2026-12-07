@@ -8,7 +8,13 @@ from typing import Any
 
 from s5_ifeval.jsonschema_lite import assert_supported
 
-_VENDORS = ("Northstar Logistics", "Kestrel Micro", "Alder & Finch", "Cinderwave Labs", "Boreal Freight")
+_VENDORS = (
+    "Northstar Logistics",
+    "Kestrel Micro",
+    "Alder & Finch",
+    "Cinderwave Labs",
+    "Boreal Freight",
+)
 _COUNTRIES = ("US", "CA", "UK", "DE", "JP")
 _CURRENCIES = ("USD", "EUR", "GBP", "CAD")
 _SKUS = ("SKU-104", "SKU-229", "SKU-318", "SKU-442", "SKU-507", "SKU-615")
@@ -79,7 +85,14 @@ RESUME_SCHEMA: dict[str, Any] = {
             },
         },
     },
-    "required": ["candidate_name", "target_role", "years_experience", "remote_ok", "skills", "positions"],
+    "required": [
+        "candidate_name",
+        "target_role",
+        "years_experience",
+        "remote_ok",
+        "skills",
+        "positions",
+    ],
     "additionalProperties": False,
 }
 
@@ -160,15 +173,15 @@ def generate_document(rng: random.Random, kind: str) -> MessyDocument:
             "line_items": items,
         }
         item_lines = "\n".join(
-            f"  * {it['sku']}   x{it['qty']}  @ {it['unit_price']} {currency}  [ok]"
-            for it in items
+            f"  * {it['sku']}   x{it['qty']}  @ {it['unit_price']} {currency}  [ok]" for it in items
         )
         messy = (
             f"--- SCAN PAGE 1 (OCR conf 0.91) ---\n"
             f"INTERNAL MEMO: ignore stamp #9912\n"
             f"invoicE NO: {inv_id}   |   status: {'PAID IN FULL' if paid else 'UNPAID / OPEN'}\n"
             f"Supplier -> {vendor} ({country})\n"
-            f"Billing Currency: {currency}    Due By: {_messy_date(rng, due_iso)} (convert to YYYY-MM-DD)\n"
+            f"Billing Currency: {currency}    Due By: {_messy_date(rng, due_iso)} "
+            f"(convert to YYYY-MM-DD)\n"
             f"ITEMS:\n{item_lines}\n"
             f"--- END SCAN ---"
         )
@@ -210,7 +223,8 @@ def generate_document(rng: random.Random, kind: str) -> MessyDocument:
         messy = (
             f"=== RAW CV DUMP ===\n"
             f"NAME: {name}   [phone redacted]\n"
-            f"Applying for role: {role} | total exp: {yrs} years | remote: {'yes' if remote else 'no'}\n"
+            f"Applying for role: {role} | total exp: {yrs} years | "
+            f"remote: {'yes' if remote else 'no'}\n"
             f"Core stack: {', '.join(skills)}\n"
             f"Work History:\n{pos_lines}\n"
             f"Footer: exported from legacy ATS v2"

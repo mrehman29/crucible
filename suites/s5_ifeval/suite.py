@@ -15,6 +15,7 @@ if _SUITES_DIR not in sys.path:
 
 from crucible.registry import register_suite  # noqa: E402
 from crucible.schema import Completion, Grade, Task  # noqa: E402
+
 from s5_ifeval._common import validate_unknown_options  # noqa: E402
 from s5_ifeval.generator import generate_all_tasks  # noqa: E402
 from s5_ifeval.grader import grade_task  # noqa: E402
@@ -62,9 +63,7 @@ def _resolve_options(options: dict[str, Any]) -> S5Options:
     persistence = int(options.get("persistence", 30))
     json_doc_kinds = tuple(str(x) for x in options.get("json_doc_kinds", DEFAULT_DOC_KINDS))
     n_tasks = (
-        int(options["n_tasks"])
-        if "n_tasks" in options and options["n_tasks"] is not None
-        else None
+        int(options["n_tasks"]) if "n_tasks" in options and options["n_tasks"] is not None else None
     )
     if not types or any(t not in DEFAULT_TYPES for t in types):
         raise ValueError(f"s5_ifeval: types must be subset of {DEFAULT_TYPES}")

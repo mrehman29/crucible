@@ -107,6 +107,23 @@ def _build_tree(rng: random.Random, depth: int, max_leaf: int) -> tuple[dict[str
     return {"op": op, "left": left, "right": right}, val
 
 
+def _emit_tree(
+    node: dict[str, Any],
+    inits: list[tuple[str, int]],
+    steps: list[tuple[int, str, str, str, str]],
+) -> str:
+    if node["op"] == "const":
+        name = f"v{len(inits)}"
+        inits.append((name, int(node["val"])))
+        return name
+    a_name = _emit_tree(node["left"], inits, steps)
+    b_name = _emit_tree(node["right"], inits, steps)
+    step_num = len(steps) + 1
+    out_name = f"s{step_num}"
+    steps.append((step_num, out_name, a_name, str(node["op"]), b_name))
+    return out_name
+
+
 def generate(rng: random.Random, level: int) -> Instance:
     """Generate an arithmetic expression-tree word problem with distractors."""
     depth, max_leaf, n_dist = _LEVEL_PARAMS[level]
@@ -118,24 +135,7 @@ def generate(rng: random.Random, level: int) -> Instance:
 
         inits: list[tuple[str, int]] = []
         steps: list[tuple[int, str, str, str, str]] = []
-        var_idx = 0
-        step_idx = 0
-
-        def emit(node: dict[str, Any]) -> str:
-            nonlocal var_idx, step_idx
-            if node["op"] == "const":
-                name = f"v{var_idx}"
-                var_idx += 1
-                inits.append((name, int(node["val"])))
-                return name
-            a_name = emit(node["left"])
-            b_name = emit(node["right"])
-            step_idx += 1
-            out_name = f"s{step_idx}"
-            steps.append((step_idx, out_name, a_name, str(node["op"]), b_name))
-            return out_name
-
-        final_var = emit(tree)
+        final_var = _emit_tree(tree, inits, steps)
         distractors = [f"d{i} = {rng.randint(5, 200)}" for i in range(n_dist)]
         init_str = ", ".join(f"{k} = {v}" for k, v in inits)
         dist_str = "; ".join(distractors)

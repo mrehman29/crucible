@@ -69,3 +69,33 @@ def test_s4_metrics_helpers() -> None:
         ]
     )
     assert res == {1: {"n": 2, "accuracy": 0.5}, 2: {"n": 1, "accuracy": 1.0}}
+
+
+def test_s4_readme_examples_and_human_timing_table() -> None:
+    """§6.3: README has 5 family example headings and L1/L5 timing table for current GEN_VERSION."""
+    import re
+
+    from s4_reasoning.suite import GEN_VERSION
+
+    readme = (Path(__file__).resolve().parent.parent / "README.md").read_text(encoding="utf-8")
+    for fam in ("logic_grid", "arithmetic", "graph", "scheduling", "symbolic"):
+        assert re.search(rf"^###\s+\d+\.\s+.*\(`{fam}`\)", readme, re.MULTILINE), fam
+
+    rows: list[tuple[str, str, int, str, str, int]] = []
+    for line in readme.splitlines():
+        if line.startswith("| s4v"):
+            parts = [p.strip() for p in line.strip("|").split("|")]
+            assert len(parts) == 6
+            rows.append((parts[0], parts[1], int(parts[2]), parts[3], parts[4], int(parts[5])))
+
+    assert len(rows) == 40
+    for fam in ("logic_grid", "arithmetic", "graph", "scheduling", "symbolic"):
+        l1 = [r for r in rows if r[1] == fam and r[2] == 1]
+        l5 = [r for r in rows if r[1] == fam and r[2] == 5]
+        assert len(l1) == 5
+        assert len(l5) == 3
+        for r in l1:
+            assert int(r[3]) < 60
+            assert r[5] == GEN_VERSION
+        for r in l5:
+            assert r[5] == GEN_VERSION

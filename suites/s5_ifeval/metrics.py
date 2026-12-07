@@ -32,7 +32,4 @@ def score_by_constraint_count(records: list[dict[str, Any]]) -> dict[int, dict[s
         facets = rec.get("facets") or facets_from_task_id(str(rec.get("task_id", "")))
         if facets.get("type") == "constraints" and "k" in facets:
             buckets[int(facets["k"])].append(float(rec.get("score", 0.0)))
-    return {
-        k: {"n": len(vs), "mean_score": sum(vs) / len(vs)}
-        for k, vs in sorted(buckets.items())
-    }
+    return {k: {"n": len(vs), "mean_score": sum(vs) / len(vs)} for k, vs in sorted(buckets.items())}

@@ -50,7 +50,9 @@ def _sse_ok(text: str = "ANSWER: 42", prompt_tokens: int = 20) -> bytes:
     chunk1 = {
         "id": "chatcmpl-1",
         "object": "chat.completion.chunk",
-        "choices": [{"index": 0, "delta": {"role": "assistant", "content": text}, "finish_reason": None}],
+        "choices": [
+            {"index": 0, "delta": {"role": "assistant", "content": text}, "finish_reason": None}
+        ],
     }
     chunk2 = {
         "id": "chatcmpl-1",
@@ -145,12 +147,18 @@ def test_b1_retry_429_then_200_and_503_through_runner(
         )
         assert summary.status == "done"
         assert summary.errors_by_type.get("api_error", 0) == 0
-        lines = (tmp_path / "results" / "b1_study" / "raw" / "b1_run" / "results.jsonl").read_text(encoding="utf-8").splitlines()
+        lines = (
+            (tmp_path / "results" / "b1_study" / "raw" / "b1_run" / "results.jsonl")
+            .read_text(encoding="utf-8")
+            .splitlines()
+        )
         assert len(lines) == 1
         assert Result.model_validate_json(lines[0]).error is None
 
 
-def test_b2_500_exhausts_retries_records_one_api_error(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_b2_500_exhausts_retries_records_one_api_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """B2: 500 on every attempt exhausts retries (4 requests), scores 0, 1 row."""
     load_plugins(REPO_ROOT)
     model = load_model_spec(REPO_ROOT / "models" / "_mock-a.yaml")
@@ -183,7 +191,11 @@ def test_b2_500_exhausts_retries_records_one_api_error(tmp_path: Path, monkeypat
             backend_factory=lambda m: _FakeBackend(),
         )
         assert summary.errors_by_type["api_error"] == 1
-        lines = (tmp_path / "results" / "b2_study" / "raw" / "b2_run" / "results.jsonl").read_text(encoding="utf-8").splitlines()
+        lines = (
+            (tmp_path / "results" / "b2_study" / "raw" / "b2_run" / "results.jsonl")
+            .read_text(encoding="utf-8")
+            .splitlines()
+        )
         assert len(lines) == 1
         res = Result.model_validate_json(lines[0])
         assert res.error == "api_error"
@@ -242,7 +254,11 @@ def test_b4_timeout_retries_and_records_timeout(
         backend_factory=lambda m: _FakeBackend(),
     )
     assert summary.errors_by_type["timeout"] == 1
-    lines = (tmp_path / "results" / "b4_study" / "raw" / "b4_run" / "results.jsonl").read_text(encoding="utf-8").splitlines()
+    lines = (
+        (tmp_path / "results" / "b4_study" / "raw" / "b4_run" / "results.jsonl")
+        .read_text(encoding="utf-8")
+        .splitlines()
+    )
     assert len(lines) == 1
     assert Result.model_validate_json(lines[0]).error == "timeout"
 
@@ -302,8 +318,13 @@ def test_b5_b6_interrupt_crash_torn_write_and_resume(
         )
         assert resumed.status == "done"
         assert resumed.tasks_done == resumed.tasks_total == 6
-        rows = [Result.model_validate_json(line) for line in jsonl_path.read_text(encoding="utf-8").splitlines()]
-        keys = [(r.study, r.suite, r.task_id, r.seed_set, r.seed, r.model_id, r.thinking) for r in rows]
+        rows = [
+            Result.model_validate_json(line)
+            for line in jsonl_path.read_text(encoding="utf-8").splitlines()
+        ]
+        keys = [
+            (r.study, r.suite, r.task_id, r.seed_set, r.seed, r.model_id, r.thinking) for r in rows
+        ]
         assert len(keys) == len(set(keys)) == 6
 
         # (ii) Backend raises mid-run after 2 tasks, then resume with healthy backend
@@ -346,9 +367,13 @@ def test_b5_b6_interrupt_crash_torn_write_and_resume(
         assert recovered.tasks_done == recovered.tasks_total == 5
         rows2 = [
             Result.model_validate_json(line)
-            for line in (results_dir / "b5_crash_study" / "raw" / "b5_crash" / "results.jsonl").read_text(encoding="utf-8").splitlines()
+            for line in (results_dir / "b5_crash_study" / "raw" / "b5_crash" / "results.jsonl")
+            .read_text(encoding="utf-8")
+            .splitlines()
         ]
-        keys2 = [(r.study, r.suite, r.task_id, r.seed_set, r.seed, r.model_id, r.thinking) for r in rows2]
+        keys2 = [
+            (r.study, r.suite, r.task_id, r.seed_set, r.seed, r.model_id, r.thinking) for r in rows2
+        ]
         assert len(keys2) == len(set(keys2)) == 5
 
 
@@ -381,7 +406,11 @@ def test_b7_public_and_private_seed_persistence_and_non_leakage(
             backend_factory=lambda m: _FakeBackend(),
         )
         assert pub_summary.status == "done"
-        pub_lines = (pub_res_dir / f"pub_{suite_name}" / "raw" / "pub_run" / "results.jsonl").read_text(encoding="utf-8").splitlines()
+        pub_lines = (
+            (pub_res_dir / f"pub_{suite_name}" / "raw" / "pub_run" / "results.jsonl")
+            .read_text(encoding="utf-8")
+            .splitlines()
+        )
         assert len(pub_lines) == 4
         for line in pub_lines:
             r = Result.model_validate_json(line)
@@ -391,7 +420,13 @@ def test_b7_public_and_private_seed_persistence_and_non_leakage(
 
         # (b) private run
         priv_study = tmp_path / "studies" / f"priv_{suite_name}"
-        _write_study(priv_study, suite_name, n_tasks=4, public_seeds=[1], private_env="CRUCIBLE_PRIVATE_SEEDS")
+        _write_study(
+            priv_study,
+            suite_name,
+            n_tasks=4,
+            public_seeds=[1],
+            private_env="CRUCIBLE_PRIVATE_SEEDS",
+        )
         priv_res_dir = tmp_path / "results_priv"
         events: list[tuple[str, dict[str, Any]]] = []
         priv_summary = execute_run(
@@ -408,7 +443,9 @@ def test_b7_public_and_private_seed_persistence_and_non_leakage(
         )
         assert priv_summary.status == "done"
         study_out_dir = priv_res_dir / f"priv_{suite_name}"
-        jsonl_text = (study_out_dir / "raw" / "priv_run" / "results.jsonl").read_text(encoding="utf-8")
+        jsonl_text = (study_out_dir / "raw" / "priv_run" / "results.jsonl").read_text(
+            encoding="utf-8"
+        )
         for line in jsonl_text.splitlines():
             r = Result.model_validate_json(line)
             assert isinstance(r.seed, str)
@@ -416,7 +453,7 @@ def test_b7_public_and_private_seed_persistence_and_non_leakage(
             assert r.seed_set == "private"
             assert r.content_masked is True
 
-        # Raw private seed must not appear in results.jsonl, state.json, config.json, SSE events, outputs, task_ids, prompts
+        # Raw private seed must not appear in results.jsonl, state.json, config.json, SSE, outputs
         assert raw_private_seed not in jsonl_text
         for fname in ("state.json", "config.json"):
             fpath = study_out_dir / "runs" / "priv_run" / fname

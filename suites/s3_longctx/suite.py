@@ -15,6 +15,7 @@ if _SUITES_DIR not in sys.path:
 
 from crucible.registry import register_suite  # noqa: E402
 from crucible.schema import Completion, Grade, Task  # noqa: E402
+
 from s3_longctx._common import validate_unknown_options  # noqa: E402
 from s3_longctx.generator import generate_task_row  # noqa: E402
 from s3_longctx.grader import grade_task  # noqa: E402
@@ -63,9 +64,7 @@ def _resolve_options(options: dict[str, Any]) -> S3Options:
     types = tuple(str(x) for x in options.get("types", DEFAULT_TYPES))
     per_cell = int(options.get("per_cell", 4))
     n_tasks = (
-        int(options["n_tasks"])
-        if "n_tasks" in options and options["n_tasks"] is not None
-        else None
+        int(options["n_tasks"]) if "n_tasks" in options and options["n_tasks"] is not None else None
     )
     length_tolerance = float(options.get("length_tolerance", 0.03))
     raw_mix = options.get("filler_mix", DEFAULT_FILLER_MIX)
@@ -112,14 +111,15 @@ def _resolve_options(options: dict[str, Any]) -> S3Options:
 def _generate_cached(seed: int, options_json: str) -> tuple[dict[str, Any], ...]:
     opts = _resolve_options(json.loads(options_json))
     cells = [
-        (t, length, depth)
+        (t, length, depth, d_pos)
         for t in opts.types
         for length in opts.lengths
-        for depth in opts.depths
+        for d_pos, depth in enumerate(opts.depths)
     ]
     rows: list[dict[str, Any]] = []
     for idx in range(opts.per_cell):
-        for t, length, depth in cells:
+        for t, length, depth, d_pos in cells:
+            agg_idx = idx * len(opts.depths) + d_pos if t == "aggregation" else idx
             row = generate_task_row(
                 SUITE_NAME,
                 GEN_VERSION,
@@ -133,6 +133,7 @@ def _generate_cached(seed: int, options_json: str) -> tuple[dict[str, Any], ...]
                 cal=opts.token_calibration,
                 max_tokens_budget=opts.max_tokens_budget,
                 allow_overflow=opts.allow_overflow,
+                task_id_idx=agg_idx,
             )
             rows.append(row)
             if opts.n_tasks is not None and len(rows) >= opts.n_tasks:

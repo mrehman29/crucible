@@ -24,7 +24,7 @@ def facets_from_task_id(task_id: str) -> dict[str, Any]:
 
 
 def over_refusal_and_hallucination(records: list[dict[str, Any]]) -> dict[str, Any]:
-    """Compute over-refusal rate (abstains on controls) and hallucination rate (answers on negatives)."""
+    """Compute over-refusal rate (controls) and hallucination rate (negatives)."""
     n_controls = 0
     n_over_refusal = 0
     n_negatives = 0

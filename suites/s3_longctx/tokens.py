@@ -6,9 +6,7 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
-_WORD_RE = re.compile(r"[A-Za-z]+(?:'[A-Za-z]+)?")
-_DIGIT_RE = re.compile(r"\d")
-_PUNCT_RE = re.compile(r"[^\w\s]")
+_TOKEN_PARTS_RE = re.compile(r"([A-Za-z]+(?:'[A-Za-z]+)?)|(\d)|([^\w\s])")
 
 
 @dataclass(frozen=True)
@@ -51,11 +49,20 @@ class TokenCalibration:
 
 
 def estimate_text_tokens_float(text: str, cal: TokenCalibration) -> float:
-    """Return unrounded token estimate for `text`."""
-    words = len(_WORD_RE.findall(text))
-    digits = len(_DIGIT_RE.findall(text))
-    punct = len(_PUNCT_RE.findall(text))
-    return words * cal.tokens_per_word + digits * cal.tokens_per_digit + punct * cal.tokens_per_punct
+    """Return unrounded token estimate for `text` in a single regex pass."""
+    words = 0
+    digits = 0
+    punct = 0
+    for m in _TOKEN_PARTS_RE.finditer(text):
+        if m.group(1) is not None:
+            words += 1
+        elif m.group(2) is not None:
+            digits += 1
+        else:
+            punct += 1
+    return (
+        words * cal.tokens_per_word + digits * cal.tokens_per_digit + punct * cal.tokens_per_punct
+    )
 
 
 def estimate_text_tokens(text: str, cal: TokenCalibration) -> int:

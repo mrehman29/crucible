@@ -100,7 +100,9 @@ def _topo_orders(nodes: list[str], edges: list[tuple[str, str, int]], cap: int) 
     return orders
 
 
-def _simple_cycles(nodes: list[str], edges: list[tuple[str, str, int]], cap: int) -> list[list[str]]:
+def _simple_cycles(
+    nodes: list[str], edges: list[tuple[str, str, int]], cap: int
+) -> list[list[str]]:
     adj: dict[str, list[str]] = {u: [] for u in nodes}
     for u, v, _ in edges:
         adj[u].append(v)
@@ -111,26 +113,32 @@ def _simple_cycles(nodes: list[str], edges: list[tuple[str, str, int]], cap: int
     sorted_nodes = sorted(nodes)
 
     for start in sorted_nodes:
-        # Only traverse nodes >= start so each simple cycle is discovered once, starting at its min node
+        # Traverse nodes >= start so each simple cycle is discovered once at its min node
         allowed = {u for u in sorted_nodes if u >= start}
         path = [start]
         on_path = {start}
 
-        def dfs(u: str) -> None:
+        def dfs(
+            u: str,
+            start_node: str = start,
+            allowed_set: set[str] = allowed,
+            path_list: list[str] = path,
+            on_set: set[str] = on_path,
+        ) -> None:
             if len(cycles) >= cap:
                 return
             for v in adj[u]:
-                if v == start:
-                    if len(path) >= 2:
-                        cycles.append(list(path))
+                if v == start_node:
+                    if len(path_list) >= 2:
+                        cycles.append(list(path_list))
                         if len(cycles) >= cap:
                             return
-                elif v in allowed and v not in on_path:
-                    on_path.add(v)
-                    path.append(v)
+                elif v in allowed_set and v not in on_set:
+                    on_set.add(v)
+                    path_list.append(v)
                     dfs(v)
-                    path.pop()
-                    on_path.remove(v)
+                    path_list.pop()
+                    on_set.remove(v)
                     if len(cycles) >= cap:
                         return
 
@@ -165,10 +173,16 @@ def generate(rng: random.Random, level: int, *, subtype_idx: int = 0) -> Instanc
         edges: list[tuple[str, str, int]] = []
         seen_edges: set[tuple[str, str]] = set()
 
-        def add_edge(u: str, v: str, w: int) -> None:
-            if u != v and (u, v) not in seen_edges:
-                seen_edges.add((u, v))
-                edges.append((u, v, w))
+        def add_edge(
+            u: str,
+            v: str,
+            w: int,
+            seen: set[tuple[str, str]] = seen_edges,
+            edge_list: list[tuple[str, str, int]] = edges,
+        ) -> None:
+            if u != v and (u, v) not in seen:
+                seen.add((u, v))
+                edge_list.append((u, v, w))
 
         if subtype == "shortest_path":
             # Build a random DAG-biased weighted graph with a clear start->end path + extra edges
@@ -236,7 +250,8 @@ def generate(rng: random.Random, level: int, *, subtype_idx: int = 0) -> Instanc
                 f"Directed Acyclic Graph — Topological Order (Level {level}):\n"
                 f"Nodes: {', '.join(nodes)}\n"
                 f"Directed edges: {edge_str}\n"
-                f"Give the unique valid topological ordering of all nodes as a comma-separated list."
+                "Give the unique valid topological ordering of all nodes as a "
+                "comma-separated list."
             )
             return Instance(
                 prompt_body=prompt_body,

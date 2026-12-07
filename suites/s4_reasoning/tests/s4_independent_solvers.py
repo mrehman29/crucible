@@ -124,15 +124,16 @@ def solve_graph(spec: dict[str, Any], cap: int = 2) -> list[Any]:
         adj_c[u].append(v)
     cycles: list[list[str]] = []
     for s in sorted(nodes):
-        def dfs_c(u: str, path: list[str]) -> None:
+
+        def dfs_c(u: str, path: list[str], start_node: str = s) -> None:
             if len(cycles) >= cap:
                 return
             for v in sorted(adj_c[u]):
-                if v == s and len(path) >= 2:
+                if v == start_node and len(path) >= 2:
                     cycles.append(list(path))
                     if len(cycles) >= cap:
                         return
-                elif v > s and v not in path:
+                elif v > start_node and v not in path:
                     path.append(v)
                     dfs_c(v, path)
                     path.pop()

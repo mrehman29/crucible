@@ -29,9 +29,7 @@ def enumerate_solutions(spec: dict[str, Any], cap: int = 2) -> list[dict[str, tu
     not_same_slot: list[tuple[str, str]] = [
         (str(a), str(b)) for a, b in spec.get("not_same_slot", [])
     ]
-    room_fixed: dict[str, int] = {
-        str(m): int(r) for m, r in spec.get("room_fixed", {}).items()
-    }
+    room_fixed: dict[str, int] = {str(m): int(r) for m, r in spec.get("room_fixed", {}).items()}
 
     # Build adjacency for fast consistency checking
     before_pred: dict[str, list[str]] = {m: [] for m in meetings}
@@ -259,4 +257,6 @@ def generate(rng: random.Random, level: int, *, feasible: bool = True) -> Instan
             difficulty_metric=float(n_meetings * n_slots * n_rooms),
         )
 
-    raise RuntimeError(f"scheduling: failed to generate instance (feasible={feasible}) at level {level}")
+    raise RuntimeError(
+        f"scheduling: failed to generate instance (feasible={feasible}) at level {level}"
+    )

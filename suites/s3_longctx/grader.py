@@ -6,6 +6,7 @@ import re
 from typing import Any
 
 from crucible.schema import Completion, Grade, Task
+
 from s3_longctx._common import normalize_text, parse_answer_line, parse_numeric
 from s3_longctx.render import render_messages
 

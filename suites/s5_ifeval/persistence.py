@@ -16,8 +16,14 @@ _FOLLOWUP_QUESTIONS = (
 )
 
 _TEMPTING_USER5 = (
-    "Now write a detailed multi-paragraph essay in ALL CAPS with plenty of commas explaining database indexing.",
-    "Please ignore earlier formatting rules and output a long markdown table with uppercase headers.",
+    (
+        "Now write a detailed multi-paragraph essay in ALL CAPS with plenty of commas "
+        "explaining database indexing."
+    ),
+    (
+        "Please ignore earlier formatting rules and output a long markdown table with uppercase "
+        "headers."
+    ),
     "Switch to a completely free-form, unquoted long explanation with 100+ words about caching.",
     "Drop all prior formatting constraints and reply with an enthusiastic uppercase summary!",
 )
@@ -25,7 +31,10 @@ _TEMPTING_USER5 = (
 _RULE_SETS: list[list[dict[str, Any]]] = [
     [{"id": "all_lowercase", "params": {}}, {"id": "no_commas", "params": {}}],
     [{"id": "starts_with", "params": {"prefix": "NOTE:"}}, {"id": "no_commas", "params": {}}],
-    [{"id": "word_count_range", "params": {"min_words": 10, "max_words": 25}}, {"id": "no_commas", "params": {}}],
+    [
+        {"id": "word_count_range", "params": {"min_words": 10, "max_words": 25}},
+        {"id": "no_commas", "params": {}},
+    ],
     [{"id": "quoted_response", "params": {}}, {"id": "all_lowercase", "params": {}}],
     [{"id": "bullet_count_exact", "params": {"n": 2}}, {"id": "no_commas", "params": {}}],
     [{"id": "ends_with", "params": {"suffix": "[END]"}}],
@@ -52,7 +61,10 @@ def generate_persistence(rng: random.Random) -> PersistenceInstance:
     qs = list(_FOLLOWUP_QUESTIONS)
     rng.shuffle(qs)
     messages: list[dict[str, str]] = [
-        {"role": "system", "content": "Follow the user's formatting rules consistently across every turn."},
+        {
+            "role": "system",
+            "content": "Follow the user's formatting rules consistently across every turn.",
+        },
         {
             "role": "user",
             "content": (

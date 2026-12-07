@@ -13,7 +13,9 @@ _IMPOSSIBLE_RE = re.compile(
 )
 
 
-def extract_answer(text: str, answer_kind: str, known_names: list[str] | None = None) -> tuple[str | None, bool]:
+def extract_answer(
+    text: str, answer_kind: str, known_names: list[str] | None = None
+) -> tuple[str | None, bool]:
     """Extract (raw_value, format_miss) from completion text.
 
     Prefers the last `ANSWER: ...` line. Falls back to the last line matching

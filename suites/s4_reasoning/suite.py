@@ -16,6 +16,7 @@ if _SUITES_DIR not in sys.path:
 
 from crucible.registry import register_suite  # noqa: E402
 from crucible.schema import Completion, Grade, Task  # noqa: E402
+
 from s4_reasoning._common import derived_rng, validate_unknown_options  # noqa: E402
 from s4_reasoning.families import (  # noqa: E402
     arithmetic,
@@ -50,9 +51,7 @@ def _resolve_options(options: dict[str, Any]) -> S4Options:
     per_level = int(options.get("per_level", 8))
     infeasible_ratio = float(options.get("infeasible_ratio", 0.2))
     n_tasks = (
-        int(options["n_tasks"])
-        if "n_tasks" in options and options["n_tasks"] is not None
-        else None
+        int(options["n_tasks"]) if "n_tasks" in options and options["n_tasks"] is not None else None
     )
     if not families or any(f not in DEFAULT_FAMILIES for f in families):
         raise ValueError(f"s4_reasoning: families must be subset of {DEFAULT_FAMILIES}")
@@ -74,7 +73,7 @@ def _resolve_options(options: dict[str, Any]) -> S4Options:
 
 
 def _infeasible_indices(per_level: int, ratio: float) -> set[int]:
-    """Deterministically space `ceil(ratio * per_level)` infeasible indices across `0..per_level-1`."""
+    """Deterministically space `ceil(ratio * per_level)` infeasible indices across `0..n-1`."""
     k = math.ceil(ratio * per_level)
     if k <= 0:
         return set()
@@ -167,7 +166,9 @@ class S4ReasoningSuite:
             "messages": [
                 {
                     "role": "system",
-                    "content": "Solve the puzzle carefully. End with a final line: ANSWER: <value>.",
+                    "content": (
+                        "Solve the puzzle carefully. End with a final line: ANSWER: <value>."
+                    ),
                 },
                 {"role": "user", "content": task.prompt or ""},
             ]

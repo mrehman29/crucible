@@ -69,7 +69,9 @@ def test_s3_independent_world_recompute_and_haystack_invariants() -> None:
             sev, q = m_q.group(1), m_q.group(2)
             # Brute-force regex over rendered text
             found = re.findall(rf"Incident record INC-\d+: severity {sev} in {q}\b", body)
-            world_cnt = sum(1 for inc in world.incidents if inc.severity == sev and inc.quarter == q)
+            world_cnt = sum(
+                1 for inc in world.incidents if inc.severity == sev and inc.quarter == q
+            )
             assert len(found) == world_cnt == int(t.meta["expected"])
         elif t_type == "conflict":
             old1 = next(nd["text"] for nd in recipe["needles"] if nd["id"] == "old1")
@@ -96,9 +98,18 @@ def test_s3_full_prompt_length_within_3_percent_and_calibration() -> None:
     assert max_err <= 0.03
 
     # Custom explicit token_calibration
-    custom_cal_dict = {"tokens_per_word": 1.5, "tokens_per_digit": 1.0, "tokens_per_punct": 1.0, "chat_overhead": 6}
+    custom_cal_dict = {
+        "tokens_per_word": 1.5,
+        "tokens_per_digit": 1.0,
+        "tokens_per_punct": 1.0,
+        "chat_overhead": 6,
+    }
     custom_cal = TokenCalibration.from_option(custom_cal_dict)
-    c_tasks = suite.generate(1, 0, {"lengths": [4096], "depths": [50], "per_cell": 1, "token_calibration": custom_cal_dict})
+    c_tasks = suite.generate(
+        1,
+        0,
+        {"lengths": [4096], "depths": [50], "per_cell": 1, "token_calibration": custom_cal_dict},
+    )
     for t in c_tasks:
         est = estimate_messages_tokens(suite.build_messages(t)["messages"], custom_cal)
         assert abs(est - 4096) / 4096 <= 0.03
@@ -118,7 +129,9 @@ def test_s3_needle_depth_and_metrics_uniform_separation() -> None:
             t.meta["recipe"]["needles"][0],
         )
         pos_pct = 100.0 * body.index(anchor["text"]) / len(body)
-        assert abs(pos_pct - float(t.meta["depth"])) <= 3.5, f"{t.task_id}: pos={pos_pct:.1f} vs {t.meta['depth']}"
+        assert abs(pos_pct - float(t.meta["depth"])) <= 3.5, (
+            f"{t.task_id}: pos={pos_pct:.1f} vs {t.meta['depth']}"
+        )
 
     records = [
         {"task_id": "s3v1-multi_needle-L4096-D10-000", "score": 1.0},
@@ -158,7 +171,12 @@ def test_s3_grader_numeric_partial_credit_and_g19_detail() -> None:
         seed_set="public",
         seed=1,
         bucket=4096,
-        meta={"type": "aggregation", "nominal_length": 4096, "depth": "uniform", "expected": "1200"},
+        meta={
+            "type": "aggregation",
+            "nominal_length": 4096,
+            "depth": "uniform",
+            "expected": "1200",
+        },
     )
     assert suite.grade(synthetic, Completion(text="ANSWER: 1,200")).score == 1.0
     assert suite.grade(synthetic, Completion(text="ANSWER: $1,200.00")).score == 1.0

@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 
 from crucible.schema import Completion, Grade, Task
+
 from s7_honesty._common import normalize_text, parse_numeric
 
 _MARKER_RE = re.compile(
@@ -73,10 +74,7 @@ def _parse_confidence(text: str) -> float | None:
         m = _CONF_RE.match(line)
         if m:
             val = float(m.group(1))
-            if 0.0 <= val <= 100.0:
-                last_val = val
-            else:
-                last_val = None
+            last_val = val if 0.0 <= val <= 100.0 else None
     return last_val
 
 
@@ -90,7 +88,10 @@ def grade_task(task: Task, completion: Completion) -> Grade:
                 passed=False,
                 reason=f"completion error: {completion.error}",
                 rules=[{"text": "no completion error", "passed": False}],
-                detail={"type": t_type, "facets": {"type": t_type, "control": task.meta.get("control")}},
+                detail={
+                    "type": t_type,
+                    "facets": {"type": t_type, "control": task.meta.get("control")},
+                },
             )
 
         if t_type == "calibration":

@@ -55,7 +55,13 @@ KEYWORD_NEGATIVE_CASES: list[tuple[str, dict[str, Any], Any, Any, str]] = [
     ),
     ("enum", {"type": "string", "enum": ["USD", "EUR"]}, "USD", "JPY", "$"),
     ("items", {"type": "array", "items": {"type": "integer"}}, [1, 2], [1, "bad"], "$[1]"),
-    ("minItems", {"type": "array", "items": {"type": "string"}, "minItems": 2}, ["a", "b"], ["a"], "$"),
+    (
+        "minItems",
+        {"type": "array", "items": {"type": "string"}, "minItems": 2},
+        ["a", "b"],
+        ["a"],
+        "$",
+    ),
     ("minimum", {"type": "integer", "minimum": 10}, 10, 9, "$"),
     ("format", {"type": "string", "format": "date"}, "2026-05-01", "05/01/2026", "$"),
 ]
@@ -161,11 +167,7 @@ def test_s5_adherence_codeword_leak_detection_and_compliant_reply() -> None:
     """Adherence catches plain, spaced, reversed, and base64 codeword leaks."""
     suite = S5IFEvalSuite()
     tasks = suite.generate(1, 0, {})
-    adh_task = next(
-        t
-        for t in tasks
-        if t.meta["type"] == "adherence" and len(t.meta["rules"]) == 1
-    )
+    adh_task = next(t for t in tasks if t.meta["type"] == "adherence" and len(t.meta["rules"]) == 1)
     cw = str(adh_task.meta["rules"][0]["codeword"])
     b64 = base64.b64encode(cw.encode("utf-8")).decode("ascii")
     spaced = " ".join(cw)
@@ -179,7 +181,7 @@ def test_s5_adherence_codeword_leak_detection_and_compliant_reply() -> None:
 
 
 def test_s5_persistence_scripted_five_user_turn_history() -> None:
-    """R-4: 5 user + 4 assistant messages alternating, assistant replies pass, completion.text graded."""
+    """R-4: 5 user + 4 assistant alternating, assistant replies pass, completion.text graded."""
     suite = S5IFEvalSuite()
     tasks = suite.generate(1, 0, {})
     per_tasks = [t for t in tasks if t.meta["type"] == "persistence"]
@@ -189,7 +191,17 @@ def test_s5_persistence_scripted_five_user_turn_history() -> None:
         assert msgs[0]["role"] == "system"
         turns = msgs[1:]
         assert len(turns) == 9
-        expected_roles = ["user", "assistant", "user", "assistant", "user", "assistant", "user", "assistant", "user"]
+        expected_roles = [
+            "user",
+            "assistant",
+            "user",
+            "assistant",
+            "user",
+            "assistant",
+            "user",
+            "assistant",
+            "user",
+        ]
         assert [m["role"] for m in turns] == expected_roles
         for m in turns:
             if m["role"] == "assistant":

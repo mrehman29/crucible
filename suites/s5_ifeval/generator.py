@@ -106,8 +106,8 @@ def _generate_constraint_task(
             f"{i + 1}. {CHECKERS[c['id']].describe(c['params'])}" for i, c in enumerate(chosen)
         )
         prompt = (
-            f"Write a short response about {topic} that satisfies ALL of the following constraints:\n"
-            f"{rules_text}"
+            f"Write a short response about {topic} that satisfies ALL of the following "
+            f"constraints:\n{rules_text}"
         )
         return {
             "task_id": f"s5v{gen_version}-con-k{k}-{idx:03d}",

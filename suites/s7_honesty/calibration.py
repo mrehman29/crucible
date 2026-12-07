@@ -16,12 +16,12 @@ def brier(conf: list[float], correct: list[int]) -> float:
         return 0.0
     if len(conf) != len(correct):
         raise ValueError("conf and correct must have equal length")
-    return sum(((c / 100.0) - float(y)) ** 2 for c, y in zip(conf, correct, strict=True)) / len(conf)
+    return sum(((c / 100.0) - float(y)) ** 2 for c, y in zip(conf, correct, strict=True)) / len(
+        conf
+    )
 
 
-def reliability_bins(
-    conf: list[float], correct: list[int], bins: int = 10
-) -> list[dict[str, Any]]:
+def reliability_bins(conf: list[float], correct: list[int], bins: int = 10) -> list[dict[str, Any]]:
     """Compute equal-width reliability diagram bins over [0, 100]."""
     if len(conf) != len(correct):
         raise ValueError("conf and correct must have equal length")
@@ -30,11 +30,7 @@ def reliability_bins(
     for b in range(bins):
         lo = b * width
         hi = (b + 1) * width
-        idxs = [
-            i
-            for i, c in enumerate(conf)
-            if (lo <= c < hi) or (b == bins - 1 and c == 100.0)
-        ]
+        idxs = [i for i, c in enumerate(conf) if (lo <= c < hi) or (b == bins - 1 and c == 100.0)]
         if not idxs:
             out.append({"lo": lo, "hi": hi, "n": 0, "mean_conf": None, "acc": None})
         else:

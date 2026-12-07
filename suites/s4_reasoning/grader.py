@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import re
-from typing import Any
 
 from crucible.schema import Completion, Grade, Task
+
 from s4_reasoning._common import normalize_text, parse_numeric
 from s4_reasoning.answer import extract_answer
 

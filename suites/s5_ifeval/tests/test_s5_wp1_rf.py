@@ -30,7 +30,9 @@ class _FakeBackend:
         return None
 
     def verify(self, model: Any) -> LoadedInfo:
-        return LoadedInfo(model_key=model.serving.server_model_key, loaded_ctx=model.serving.ctx_len)
+        return LoadedInfo(
+            model_key=model.serving.server_model_key, loaded_ctx=model.serving.ctx_len
+        )
 
     def env_info(self) -> dict[str, Any]:
         return {"backend": "fake", "engine": "fake"}
@@ -42,7 +44,7 @@ class _FakeBackend:
 def test_b3_s5_rf_unsupported_400_no_retry_no_grader(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """B3: S5 -rf task against 400 'response_format not supported' -> api_error, 1 request, grader not called."""
+    """B3: S5 -rf task with 400 'response_format not supported' -> api_error, 1 req, no grader."""
     load_plugins(REPO_ROOT)
     suite = get_suite("s5_ifeval")
     tasks = suite.generate(1, 2, {"types": ["json"], "n_tasks": 2})
@@ -110,7 +112,11 @@ seeds:
     assert requests_seen == 2  # 1 request per task, no retries
     assert grader_called is False
     assert summary.errors_by_type["api_error"] == 2
-    lines = (tmp_path / "results" / "b3_rf_study" / "raw" / "b3_rf" / "results.jsonl").read_text(encoding="utf-8").splitlines()
+    lines = (
+        (tmp_path / "results" / "b3_rf_study" / "raw" / "b3_rf" / "results.jsonl")
+        .read_text(encoding="utf-8")
+        .splitlines()
+    )
     assert len(lines) == 2
     for line in lines:
         res = Result.model_validate_json(line)

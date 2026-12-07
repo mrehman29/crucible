@@ -51,7 +51,9 @@ def test_s4_all_families_levels_unique_by_independent_solver(seed: int) -> None:
         else:
             assert task.meta["family"] == "scheduling"
             assert task.meta["answer"] == "IMPOSSIBLE"
-            assert len(sols) == 0, f"{task.task_id}: infeasible expected 0 solutions, got {len(sols)}"
+            assert len(sols) == 0, (
+                f"{task.task_id}: infeasible expected 0 solutions, got {len(sols)}"
+            )
 
 
 def test_s4_uniqueness_filter_rejects_multi_solution_with_stable_queried_value() -> None:
