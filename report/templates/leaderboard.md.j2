@@ -3,5 +3,5 @@
 | Label | Score | 95% CI | Tasks | Pass rate | Errors | Generation tok/s |
 |---|---:|---|---:|---:|---:|---:|
 {% for row in summary.leaderboard -%}
-| {{ row.label }} | {{ fact(row.label ~ ' score', '/leaderboard/' ~ row.label ~ '/score', row.score) }} | {{ row.ci[0] }}–{{ row.ci[1] }} | {{ row.n }} | {{ row.pass_rate }} | {{ row.errors.values() | sum }} | {{ row.efficiency.gen_tok_per_s }} |
+| {{ row.label }} | {{ fact(row.label ~ ' score', '/leaderboard/' ~ row.label ~ '/score', row.score) }} | {{ row.ci[0] }}–{{ row.ci[1] }} | {{ row.n }} | {{ row.pass_rate }} | {{ row.error_total }} | {{ row.efficiency.gen_tok_per_s }} |
 {% endfor %}

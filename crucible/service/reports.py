@@ -143,14 +143,24 @@ def generate_report(
     )
     facts = _fact_rows(summary, claims)
     if wording_terms.search(content):
+        comparable_issue = any(
+            item.get("verdict") in {"no_significant_difference", "inconclusive"}
+            or item.get("fairness", {}).get("comparable") is False
+            for item in summary.get("comparisons", [])
+        )
         for row in facts:
-            if row["status"] == "match" and any(
-                item.get("verdict") in {"no_significant_difference", "inconclusive"}
-                or item.get("fairness", {}).get("comparable") is False
-                for item in summary.get("comparisons", [])
-            ):
+            if row["status"] == "match" and comparable_issue:
                 row["status"] = "wording"
                 break
+        if comparable_issue and not facts:
+            facts.append(
+                {
+                    "claim": "Comparative wording",
+                    "source": "",
+                    "value": "",
+                    "status": "wording",
+                }
+            )
 
     def numeric_values(value: Any) -> set[str]:
         if isinstance(value, (int, float)) and not isinstance(value, bool):

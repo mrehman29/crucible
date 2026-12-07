@@ -32,6 +32,11 @@ def _summary(root: Path) -> None:
                 ],
                 "comparisons": [],
                 "thinking_effect": {},
+                "reliability": [{"confidence": 0.8, "accuracy": 1.0, "n": 1}],
+                "long_context": [{"model": "A", "length": 4096, "accuracy": 1.0, "n": 1}],
+                "format_failures": [
+                    {"model": "A", "parse_error_rate": 0.1, "s5_format_failure_rate": 0.2}
+                ],
             }
         ),
         encoding="utf-8",
@@ -55,6 +60,7 @@ def test_all_applicable_chart_formats_and_registry(tmp_path: Path) -> None:
         ServiceContext(root_dir=tmp_path), "fixture", "suite_scores", "svg"
     )
     assert data.startswith(b"<?xml") and media == "image/svg+xml"
+    assert {"long_context", "format_failures", "reliability"} <= set(generated)
 
 
 @pytest.mark.parametrize("chart_id", ["suite_scores", "tradeoff_frontier", "speed", "reliability"])

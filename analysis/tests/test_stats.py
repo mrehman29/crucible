@@ -128,6 +128,63 @@ def test_hypothesis_uses_ci_fairness_and_common_thinking_modes(tmp_path: Path) -
     assert {item["label"] for item in hypothesis["evidence"]} == {"pooled", "on", "off"}
 
 
+@pytest.mark.parametrize(
+    ("scores", "expect", "verdict"),
+    [([(1.0, 0.0)], ">=50", "supported"), ([(0.0, 1.0)], ">=50", "rejected")],
+)
+def test_hypothesis_metric_verdicts_use_metric_scale(
+    tmp_path: Path, scores: list[tuple[float, float]], expect: str, verdict: str
+) -> None:
+    study = make_study(
+        hypotheses=[
+            {
+                "id": "H1",
+                "text": "A score hypothesis",
+                "check": {"metric": "crucible_score", "compare": ["A", "B"], "expect": expect},
+            }
+        ]
+    )
+    records = []
+    for seed, (score_a, score_b) in enumerate(scores, 1):
+        records.extend(
+            [
+                result(label="A", score=score_a, seed=seed),
+                result(label="B", score=score_b, seed=seed),
+            ]
+        )
+    assert (
+        analyze_dataset(make_dataset(tmp_path, records=records, study=study))["hypotheses"][0][
+            "verdict"
+        ]
+        == verdict
+    )
+
+
+def test_hypothesis_ci_crossing_is_inconclusive(tmp_path: Path) -> None:
+    study = make_study(
+        hypotheses=[
+            {
+                "id": "H1",
+                "text": "A score hypothesis",
+                "check": {"metric": "crucible_score", "compare": ["A", "B"], "expect": ">=0"},
+            }
+        ]
+    )
+    records = [
+        item
+        for seed, scores in enumerate(((1.0, 0.0), (0.0, 1.0)), 1)
+        for item in (
+            result(label="A", score=scores[0], seed=seed),
+            result(label="B", score=scores[1], seed=seed),
+        )
+    ]
+    hypothesis = analyze_dataset(make_dataset(tmp_path, records=records, study=study))[
+        "hypotheses"
+    ][0]
+    assert hypothesis["verdict"] == "inconclusive"
+    assert hypothesis["ci"][0] <= 0 <= hypothesis["ci"][1]
+
+
 def test_errors_and_missing_telemetry_are_separate(tmp_path: Path) -> None:
     records = [
         result(label="A", score=0.2, seed=1, error="timeout"),

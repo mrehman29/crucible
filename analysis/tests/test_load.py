@@ -121,3 +121,29 @@ hypotheses: []
         models_dir=tmp_path / "models",
     )
     assert [row["model_label"] for row in dataset.records] == ["M1", "M2", "M3"]
+
+
+def test_loader_reports_missing_suite_and_unsupported_thinking_mode(tmp_path: Path) -> None:
+    _write_study(tmp_path)
+    study_path = tmp_path / "studies/fixture/study.yaml"
+    study_path.write_text(
+        study_path.read_text(encoding="utf-8")
+        .replace("thinking_modes: [on, off]", "thinking_modes: [off]")
+        .replace("suites: [quality]", "suites: [quality, s5_ifeval]"),
+        encoding="utf-8",
+    )
+    write_jsonl(
+        tmp_path / "results/fixture/raw/run1/results.jsonl",
+        [result(label="A", score=1.0, thinking=True)],
+    )
+    dataset = load_dataset(
+        "fixture",
+        run_id="run1",
+        results_dir=tmp_path / "results",
+        studies_dir=tmp_path / "studies",
+        models_dir=tmp_path / "models",
+    )
+    assert {warning["code"] for warning in dataset.warnings} == {
+        "missing_suite",
+        "unsupported_thinking_mode",
+    }

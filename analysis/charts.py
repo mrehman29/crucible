@@ -78,7 +78,8 @@ def _figure(summary: dict[str, Any], chart_id: str, *, social: bool = False) -> 
             ax.set_xticks(
                 [x + width * max(0, len(suites) - 1) / 2 for x in range(len(labels))], labels
             )
-            ax.legend()
+            if any(not suite.startswith("_") for suite in suites):
+                ax.legend()
         else:
             ax.bar(labels, [row.get("score") or 0 for row in summary["leaderboard"]])
         ax.set_ylabel("Crucible Score")
@@ -151,6 +152,20 @@ def _figure(summary: dict[str, Any], chart_id: str, *, social: bool = False) -> 
                 ax.annotate(
                     f"ttft={row['efficiency']['ttft_s']:g}", (i, row["efficiency"]["gen_tok_per_s"])
                 )
+            tags = row.get("tags", {})
+            tag_text = ", ".join(
+                f"{key}={tags[key]}"
+                for key in ("arch", "params_active")
+                if tags.get(key) is not None
+            )
+            if tag_text:
+                ax.annotate(
+                    tag_text,
+                    (i, row["efficiency"]["gen_tok_per_s"]),
+                    xytext=(0, -18),
+                    textcoords="offset points",
+                    ha="center",
+                )
         ax.set_ylabel("Generation tok/s; TTFT annotations")
     elif chart_id == "thinking_effect":
         rows = {
@@ -172,18 +187,39 @@ def _figure(summary: dict[str, Any], chart_id: str, *, social: bool = False) -> 
         points = summary.get("long_context", [])
         if not points:
             raise ValueError("chart is not applicable: no long-context data")
-        ax.plot([p["length"] for p in points], [p["accuracy"] for p in points], marker="o")
+        for model in sorted({str(point.get("model", "")) for point in points}):
+            model_points = [point for point in points if point.get("model") == model]
+            ax.plot(
+                [point["length"] for point in model_points],
+                [point["accuracy"] for point in model_points],
+                marker="o",
+                label=model,
+            )
+        if len({str(point.get("model", "")) for point in points}) > 1:
+            ax.legend()
         ax.set_xlabel("Context length")
         ax.set_ylabel("Accuracy")
     elif chart_id == "format_failures":
-        rows = summary.get("leaderboard", [])
+        rows = summary.get("format_failures", [])
         if not rows:
             raise ValueError("chart is not applicable: no format data")
+        labels = [row["model"] for row in rows]
+        x = list(range(len(labels)))
         ax.bar(
-            [row["label"] for row in rows],
-            [sum(row.get("errors", {}).values()) / row["n"] if row.get("n") else 0 for row in rows],
+            [value - 0.2 for value in x],
+            [row["parse_error_rate"] or 0 for row in rows],
+            width=0.4,
+            label="parse_error",
         )
-        ax.set_ylabel("JSON/schema failure rate")
+        ax.bar(
+            [value + 0.2 for value in x],
+            [row["s5_format_failure_rate"] or 0 for row in rows],
+            width=0.4,
+            label="S5 format failure",
+        )
+        ax.set_xticks(x, labels)
+        ax.set_ylabel("Failure rate")
+        ax.legend()
     elif chart_id == "tag_groups":
         groups = summary.get("tag_groups", {})
         if not groups:
@@ -191,11 +227,11 @@ def _figure(summary: dict[str, Any], chart_id: str, *, social: bool = False) -> 
         ax.bar(list(groups), list(groups.values()))
         ax.set_ylabel("Mean score")
     else:
-        rows = [row for row in summary.get("leaderboard", []) if row.get("pass_rate") is not None]
+        rows = summary.get("reliability", [])
         if not rows:
             raise ValueError("chart is not applicable: no reliability data")
         ax.plot([0, 1], [0, 1], "--", color="#888888")
-        ax.scatter([row["pass_rate"] for row in rows], [row["pass_rate"] for row in rows])
+        ax.scatter([row["confidence"] for row in rows], [row["accuracy"] for row in rows])
         ax.set_xlabel("Predicted probability")
         ax.set_ylabel("Observed accuracy")
         ax.set_xlim(0, 1)
@@ -208,9 +244,16 @@ def _figure(summary: dict[str, Any], chart_id: str, *, social: bool = False) -> 
 
 
 def render_chart(
-    *, study: str, chart_id: str, ext: str, results_dir: Path, social: bool = False, **_: Any
+    *,
+    study: str,
+    chart_id: str,
+    ext: str,
+    results_dir: Path,
+    social: bool = False,
+    summary: dict[str, Any] | None = None,
+    **_: Any,
 ) -> bytes:
-    summary = _summary(results_dir, study)
+    summary = summary if summary is not None else _summary(results_dir, study)
     fig: Figure | None = None
     try:
         fig = _figure(summary, chart_id, social=social)
@@ -226,7 +269,10 @@ def render_chart(
             plt.close(fig)
 
 
-def render_all(*, study: str, results_dir: Path) -> list[str]:
+def render_all(
+    *, study: str, results_dir: Path, summary: dict[str, Any] | None = None
+) -> list[str]:
+    summary = summary if summary is not None else _summary(results_dir, study)
     chart_dir = resolve_contained_path(results_dir, f"{study}/analysis/charts")
     chart_dir.mkdir(parents=True, exist_ok=True)
     applicable: list[str] = []
@@ -236,19 +282,29 @@ def render_all(*, study: str, results_dir: Path) -> list[str]:
             for ext in ("png", "svg"):
                 atomic_write_bytes(
                     chart_dir / f"{chart_id}.{ext}",
-                    render_chart(study=study, chart_id=chart_id, ext=ext, results_dir=results_dir),
+                    render_chart(
+                        study=study,
+                        chart_id=chart_id,
+                        ext=ext,
+                        results_dir=results_dir,
+                        summary=summary,
+                    ),
                 )
             atomic_write_bytes(
                 chart_dir / f"{chart_id}_1080.png",
                 render_chart(
-                    study=study, chart_id=chart_id, ext="png", results_dir=results_dir, social=True
+                    study=study,
+                    chart_id=chart_id,
+                    ext="png",
+                    results_dir=results_dir,
+                    social=True,
+                    summary=summary,
                 ),
             )
         except (FileNotFoundError, ValueError) as exc:
             skipped.append({"id": chart_id, "status": "not_applicable", "reason": str(exc)})
             continue
         applicable.append(chart_id)
-    summary = _summary(results_dir, study)
     caption = _caption(summary)
     atomic_write_text(
         chart_dir / "manifest.json",
