@@ -967,6 +967,19 @@
     "select": "select[aria-label='Run']",
     "value": "2026-12-10T14-00Z_core"
    }
+  ],
+  "s19": [
+   {
+    "select": "#rp-template",
+    "value": "comparison"
+   },
+   {
+    "select": "#rp-run",
+    "value": "2026-12-10T14-00Z_core"
+   },
+   {
+    "click": "button:has-text('Generate')"
+   }
   ]
  },
  "env_st02": {
@@ -1438,5 +1451,64 @@
   ],
   "total": 3,
   "next_cursor": null
+ },
+ "report_templates": [
+  {
+   "id": "readme_section",
+   "name": "README section",
+   "filename": "README_section.md"
+  },
+  {
+   "id": "blog_post",
+   "name": "Blog post",
+   "filename": "blog_post.md"
+  },
+  {
+   "id": "social_post",
+   "name": "Social post (X / LinkedIn)",
+   "filename": "social_post.md"
+  },
+  {
+   "id": "comparison",
+   "name": "Comparison write-up",
+   "filename": "comparison.md"
+  }
+ ],
+ "report_s19": {
+  "study": "quantduel",
+  "run_id": "2026-12-10T14-00Z_core",
+  "file": "quantduel-comparison.md",
+  "path": "report/quantduel/2026-12-10T14-00Z_core/quantduel-comparison.md",
+  "generated_at": "2026-12-10T22:41:00",
+  "charts_embedded": 6,
+  "content": "# QuantDuel: Qwen4 MoE vs Qwen3.8 dense on a 24 GB card\n\nM2 (Qwen4-35B-A3B, UD-Q5_K_XL) scored highest at 71.4 [69.1–73.6], ahead of M1 at 68.5 [66.2–70.8] and M3 at 68.3 [66.0–70.7]. Only M2 vs M3 (+3.0 points) is significant after Holm correction.\n\nM1 generates 2.39× faster than M3 (92.4 vs 38.6 tok/s) on the same engine, so H2 is supported. H1 is inconclusive: M1 and M3 score the same within the confidence interval.\n\nM2 beats M1 on long context (+6.9 points), but this is not significant after Holm correction (p = 0.059).\n",
+  "fact_check": [
+   {
+    "claim": "M2 scored highest at 71.4",
+    "source": "modes.on.M2.crucible.score",
+    "value": 71.4,
+    "status": "match"
+   },
+   {
+    "claim": "Only M2 vs M3 is significant after Holm",
+    "source": "C3 p_holm 0.048 · C1 1.000 · C2 0.086",
+    "value": null,
+    "status": "match"
+   },
+   {
+    "claim": "M1 2.39× faster than M3",
+    "source": "92.4 / 38.6",
+    "value": 2.39,
+    "status": "match"
+   },
+   {
+    "claim": "M2 beats M1 on long context",
+    "source": "C2 s3 +6.9 · p_holm 0.059",
+    "value": null,
+    "status": "wording",
+    "note": "“beats” implies a significant difference. ",
+    "suggestion": "M2 scored higher than M1 on long context (+6.9 points), not significant after Holm correction."
+   }
+  ]
  }
 }

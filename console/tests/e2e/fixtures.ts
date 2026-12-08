@@ -174,7 +174,8 @@ export const test = base.extend({
       if (path.endsWith('/results') && ctx.state === 'st09' && frames.results_st09) return route.fulfill(json(frames.results_st09));
       if (path.endsWith('/results')) return route.fulfill(json(results(data, ctx.state === 'st09')));
       if (path.includes('/outputs/')) return route.fulfill(json(ctx.state === 'st08' ? { ref: 'sample', messages: [], detail: { overflow: { prompt_tokens: 8192, max_tokens: 2048, loaded_ctx: 8192 } } } : { ref: 'sample', content_masked: ctx.state === 'st09', messages: [], detail: {} }));
-      if (path.includes('/reports/templates')) return route.fulfill(json({ items: [{ id: 'sample', name: 'Sample', filename: 'sample.md' }] }));
+      if (path.includes('/reports/templates')) return route.fulfill(json({ items: frames.report_templates ?? [{ id: 'sample', name: 'Sample', filename: 'sample.md' }] }));
+      if (path.includes('/reports/') && route.request().method() === 'POST' && frames.report_s19) return route.fulfill(json(frames.report_s19));
       return route.fulfill(json({ items: [], valid: true, errors: [], warnings: [] }));
     });
     // Playwright fixture callbacks are not React components; this is a test fixture API.

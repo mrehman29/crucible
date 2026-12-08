@@ -1989,3 +1989,52 @@ table.data.hyp-table .cell-main {
 .chart-card .card-head > div {
   flex: 0 1 146px;
 }
+
+/* Reports (S19) */
+.reports-grid {
+  grid-template-columns: 400px minmax(0, 1fr);
+  align-items: start;
+}
+.report-form {
+  gap: var(--space-12);
+}
+.report-include {
+  display: grid;
+  gap: var(--space-12);
+  justify-items: start;
+}
+.report-include legend {
+  margin-bottom: var(--space-12);
+}
+.report-actions {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-8);
+}
+.report-actions .t-small {
+  flex: 1;
+  min-width: 0;
+}
+.md-preview {
+  display: grid;
+  gap: var(--space-12);
+  line-height: var(--line-height-body-default);
+}
+.md-preview > h2 {
+  font-size: var(--font-size-heading-h2);
+  line-height: 24px;
+  font-weight: 600;
+  margin: 0;
+}
+.md-preview > p {
+  margin: 0;
+}
+.report-include .checkbox {
+  line-height: 20px;
+}
+.report-include .checkbox input {
+  margin: 0;
+}
+.report-actions .t-small {
+  white-space: nowrap;
+}
