@@ -99,7 +99,7 @@ function analysis(data: Obj): Obj {
   return { models: Object.fromEntries(Object.entries(data.modes?.on ?? {}).map(([label, value]) => {
     const model = modelsById[(value as Obj).model_id] ?? modelsById[labelsByName[label] as string] ?? {};
     return [label, { model_id: (value as Obj).model_id ?? labelsByName[label], display_name: model.display_name ?? label, tags: model.tags ?? {} }];
-  })), modes, comparisons: data.comparisons ?? [], hypotheses: data.hypotheses ?? [], charts: ['score_by_model', 'suite_scores', 'thinking_effect', 'error_breakdown', 'speed', 'vram'], errors: data.errors_on ?? {}, efficiency: Object.fromEntries(Object.entries(data.efficiency_on ?? {}).map(([label, e]) => [label, { ...(e as Obj), runs: data.s6_runs, ...frames.efficiency_extra }])), run_id: data.run_id };
+  })), modes, comparisons: data.comparisons ?? [], hypotheses: data.hypotheses ?? [], charts: ['score_by_model', 'suite_scores', 'speed_vs_quality', 'paired_differences', 'thinking_effect', 'peak_vram'], errors: data.errors_on ?? {}, efficiency: Object.fromEntries(Object.entries(data.efficiency_on ?? {}).map(([label, e]) => [label, { ...(e as Obj), runs: data.s6_runs, ...frames.efficiency_extra }])), run_id: data.run_id };
 }
 
 function study(data: Obj): Obj {

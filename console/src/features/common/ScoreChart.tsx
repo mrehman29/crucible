@@ -1,7 +1,7 @@
 import type { ModelRow } from '../../api/adapters';
-import { fmtCIBracket, fmtScore } from '../../lib/format';
+import { fmtCIBracket, fmtScore, MINUS } from '../../lib/format';
 
-const seriesColor = (order: string[], label: string) => `var(--color-chart-series-${(Math.max(0, order.indexOf(label)) % 8) + 1})`;
+export const seriesColor = (order: string[], label: string) => `var(--color-chart-series-${(Math.max(0, order.indexOf(label)) % 8) + 1})`;
 
 /** Short model name from its id: the part before the source tag (and a trailing arch tag). */
 export function shortModelId(r: ModelRow): string {
@@ -34,7 +34,7 @@ export function scoreAxis(lo: number, hi: number): { min: number; step: number }
  * Series colors follow study label order (series identity is the same in light and dark).
  * Renders the chart, its legend and its footnote as siblings so the card's gap spaces them.
  */
-export function ScoreChart({ rows, order, legend, source, width = 426, compact = false }: { rows: ModelRow[]; order: string[]; legend?: ModelRow[]; source?: string; width?: number; compact?: boolean }) {
+export function ScoreChart({ rows, order, legend, source, width = 426, compact = false, left, right }: { rows: ModelRow[]; order: string[]; legend?: ModelRow[]; source?: string; width?: number; compact?: boolean; left?: number; right?: number }) {
   const pts = rows.filter((r) => r.crucible.score !== null);
   if (!pts.length) return <p className="t-secondary">No scores in the analysis payload.</p>;
   const lo = Math.min(...pts.map((r) => r.crucible.ci?.[0] ?? r.crucible.score!));
@@ -42,8 +42,8 @@ export function ScoreChart({ rows, order, legend, source, width = 426, compact =
   const { min, step } = scoreAxis(lo, hi);
   const max = min + 4 * step;
   const W = width;
-  const L = 16 + 14 * Math.max(...pts.map((r) => r.label.length));
-  const R = compact ? 130 : 120;
+  const L = left ?? 16 + 14 * Math.max(...pts.map((r) => r.label.length));
+  const R = right ?? (compact ? 130 : 120);
   const rowH = 30;
   const plotH = pts.length * rowH;
   const H = plotH + 24;
@@ -98,22 +98,51 @@ export function ScoreChart({ rows, order, legend, source, width = 426, compact =
   );
 }
 
-/** Grouped bars: one group per suite, one bar per model in study label order (0–100). */
-export function SuiteChart({ rows, suites, order, width = 590 }: { rows: ModelRow[]; suites: string[]; order: string[]; width?: number }) {
+/** Grouped bars: one group per suite, one bar per model in study label order. Bars grow from 0. */
+export function GroupedBars({
+  rows,
+  suites,
+  order,
+  value,
+  width = 590,
+  plotH = 200,
+  barW = 14,
+  L = 36,
+  domain = [0, 100],
+  ticks = [0, 25, 50, 75, 100],
+  legendById = true,
+  label,
+  height,
+}: {
+  height?: number;
+  rows: ModelRow[];
+  suites: string[];
+  order: string[];
+  value: (r: ModelRow, suite: string) => number | null | undefined;
+  width?: number;
+  plotH?: number;
+  barW?: number;
+  L?: number;
+  domain?: [number, number];
+  ticks?: number[];
+  legendById?: boolean;
+  label: string;
+}) {
   const W = width;
-  const L = 36;
-  const plotH = 200;
+  const step = barW + 3;
   const gw = (W - L) / Math.max(1, suites.length);
-  const inner = rows.length * 17 - 3;
-  const y = (v: number) => plotH - (Math.max(0, Math.min(100, v)) / 100) * plotH;
+  const inner = rows.length * step - 3;
+  const y = (v: number) => plotH - ((Math.max(domain[0], Math.min(domain[1], v)) - domain[0]) / (domain[1] - domain[0])) * plotH;
+  const zero = y(Math.max(domain[0], 0));
+  const H = height ?? plotH + 40;
   return (
     <>
-      <svg className="chart-svg score-chart" viewBox={`0 -8 ${W} 248`} width={W} height={248} style={{ marginTop: -8 }} role="img" aria-label={`Score per suite for ${rows.map((r) => r.label).join(', ')}`}>
-        {[0, 25, 50, 75, 100].map((t) => (
+      <svg className="chart-svg score-chart" viewBox={`0 -8 ${W} ${H + 8}`} width={W} height={H + 8} style={{ marginTop: -8 }} role="img" aria-label={label}>
+        {ticks.map((t) => (
           <g key={t}>
             <rect x={L} y={y(t)} width={W - L} height={1} fill="var(--color-chart-grid)" />
-            <text x={30} y={y(t) + 4} textAnchor="end" className="tick">
-              {t}
+            <text x={L - 6} y={y(t) + 4} textAnchor="end" className="tick">
+              {t < 0 ? `${MINUS}${-t}` : t}
             </text>
           </g>
         ))}
@@ -122,10 +151,12 @@ export function SuiteChart({ rows, suites, order, width = 590 }: { rows: ModelRo
           return (
             <g key={s}>
               {rows.map((r, i) => {
-                const v = r.suites[s]?.score;
-                return typeof v === 'number' ? <rect key={r.label} x={x0 + i * 17} y={y(v)} width={14} height={plotH - y(v)} fill={seriesColor(order, r.label)} /> : null;
+                const v = value(r, s);
+                if (typeof v !== 'number') return null;
+                const top = Math.min(y(v), zero);
+                return <rect key={r.label} x={x0 + i * step} y={top} width={barW} height={Math.abs(zero - y(v))} fill={seriesColor(order, r.label)} />;
               })}
-              <text x={L + gi * gw + gw / 2} y={220} textAnchor="middle" className="tick">
+              <text x={L + gi * gw + gw / 2} y={plotH + 20} textAnchor="middle" className="tick">
                 {(s.split('_')[0] ?? s).toUpperCase()}
               </text>
             </g>
@@ -136,10 +167,14 @@ export function SuiteChart({ rows, suites, order, width = 590 }: { rows: ModelRo
         {rows.map((r) => (
           <span key={r.label}>
             <span className="legend-dot" style={{ background: seriesColor(order, r.label) }} />
-            {legendName(r, true)}
+            {legendName(r, legendById)}
           </span>
         ))}
       </div>
     </>
   );
+}
+
+export function SuiteChart({ rows, suites, order, width = 590 }: { rows: ModelRow[]; suites: string[]; order: string[]; width?: number }) {
+  return <GroupedBars rows={rows} suites={suites} order={order} width={width} value={(r, s) => r.suites[s]?.score} label={`Score per suite for ${rows.map((r) => r.label).join(', ')}`} />;
 }

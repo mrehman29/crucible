@@ -955,6 +955,12 @@
     "select": "select[aria-label='Run']",
     "value": "2026-12-08T11-05Z_core"
    }
+  ],
+  "s14": [
+   {
+    "select": "select[aria-label='Run']",
+    "value": "2026-12-10T14-00Z_core"
+   }
   ]
  },
  "env_st02": {
@@ -1065,7 +1071,8 @@
   ]
  },
  "efficiency_extra": {
-  "vram_total_gb": 24
+  "vram_total_gb": 24,
+  "engine_label": "llama.cpp b6098"
  },
  "analysis_overrides": {
   "_comment": "Values as drawn in the approved frames (S11, S13); deep-merged over design/sample-data.json by the e2e fixtures.",
@@ -1297,13 +1304,22 @@
        "ci": [
         0.6,
         5.1
-       ]
+       ],
+       "p_holm": 0.086
       }
      }
     },
     "C3": {
      "question": "Unsloth Q5_K_XL vs the dense Qwen3.8?",
-     "isolates": "quant + model generation"
+     "isolates": "quant + model generation",
+     "rows": {
+      "crucible_score": {
+       "ci": [
+        0.7,
+        5.4
+       ]
+      }
+     }
     }
    },
    "hypotheses": {

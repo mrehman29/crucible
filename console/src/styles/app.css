@@ -1962,3 +1962,30 @@ table.data.hyp-table td {
 table.data.hyp-table .cell-main {
   font-weight: 500;
 }
+
+/* Charts gallery (S14) */
+.chart-gallery {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-16);
+  align-items: start;
+}
+.chart-col {
+  display: grid;
+  gap: var(--space-16);
+  min-width: 0;
+}
+.charts-toolbar {
+  flex-wrap: nowrap;
+}
+.charts-toolbar .toolbar-row {
+  flex: 1;
+  flex-wrap: nowrap;
+}
+.charts-note {
+  flex: 1;
+  min-width: 0;
+}
+.chart-card .card-head > div {
+  flex: 0 1 146px;
+}
