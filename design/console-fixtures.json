@@ -1,0 +1,2557 @@
+{
+ "_comment": "Console visual-fixture payloads (API-shaped) mirroring the content drawn on design/frames/*.png. Illustrative design data, not results. Consumed by console/tests/e2e/fixtures.ts.",
+ "health": {
+  "status": "ok",
+  "version": "0.1.0",
+  "started_at": "2026-12-12T09:00:00Z"
+ },
+ "models": [
+  {
+   "id": "qwen4-35b-a3b-official-q4km",
+   "display_name": "Qwen4-35B-A3B · Q4_K_M (official)",
+   "tags": {
+    "family": "qwen4",
+    "arch": "moe",
+    "quant": "Q4_K_M",
+    "source": "official"
+   },
+   "artifact": {
+    "format": "gguf",
+    "hf_repo": "<VERIFY>",
+    "hf_file": "qwen4-35b-a3b-official-q4km.gguf",
+    "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+   },
+   "serving": {
+    "backend": "lmstudio",
+    "ctx_len": 65536,
+    "endpoint": "http://192.168.1.40:1234/v1"
+   },
+   "reasoning": {
+    "supports_thinking": true,
+    "toggle": "toggle"
+   },
+   "used_in": [
+    "quantduel · M1"
+   ],
+   "last_check": {
+    "passed": true,
+    "checked_at": "2026-12-12T09:28:00Z",
+    "checks": [
+     {
+      "name": "endpoint_reachable",
+      "status": "pass",
+      "detail": ""
+     }
+    ]
+   },
+   "reachable": true
+  },
+  {
+   "id": "qwen4-35b-a3b-unsloth-ud-q5kxl",
+   "display_name": "Qwen4-35B-A3B · Unsloth UD-Q5_K_XL",
+   "tags": {
+    "family": "qwen4",
+    "arch": "moe",
+    "quant": "UD-Q5_K_XL",
+    "source": "unsloth"
+   },
+   "artifact": {
+    "format": "gguf",
+    "hf_repo": "<VERIFY>",
+    "hf_file": "qwen4-35b-a3b-unsloth-ud-q5kxl.gguf",
+    "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+   },
+   "serving": {
+    "backend": "lmstudio",
+    "ctx_len": 65536,
+    "endpoint": "http://192.168.1.40:1234/v1"
+   },
+   "reasoning": {
+    "supports_thinking": true,
+    "toggle": "toggle"
+   },
+   "used_in": [
+    "quantduel · M2"
+   ],
+   "last_check": {
+    "passed": true,
+    "checked_at": "2026-12-12T09:28:00Z",
+    "checks": [
+     {
+      "name": "endpoint_reachable",
+      "status": "pass",
+      "detail": ""
+     }
+    ]
+   },
+   "reachable": true
+  },
+  {
+   "id": "qwen3.8-27b-official-q4km",
+   "display_name": "Qwen3.8-27B · Q4_K_M (official)",
+   "tags": {
+    "family": "qwen3.8",
+    "arch": "dense",
+    "quant": "Q4_K_M",
+    "source": "official"
+   },
+   "artifact": {
+    "format": "gguf",
+    "hf_repo": "<VERIFY>",
+    "hf_file": "qwen3.8-27b-official-q4km.gguf",
+    "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+   },
+   "serving": {
+    "backend": "lmstudio",
+    "ctx_len": 65536,
+    "endpoint": "http://192.168.1.40:1234/v1"
+   },
+   "reasoning": {
+    "supports_thinking": true,
+    "toggle": "toggle"
+   },
+   "used_in": [
+    "quantduel · M3"
+   ],
+   "last_check": {
+    "passed": true,
+    "checked_at": "2026-12-10T13:55:00Z",
+    "checks": [
+     {
+      "name": "endpoint_reachable",
+      "status": "pass",
+      "detail": ""
+     }
+    ]
+   },
+   "reachable": true
+  },
+  {
+   "id": "llama4-8b-official-q4km",
+   "display_name": "Llama4-8B · Q4_K_M (official)",
+   "tags": {
+    "family": "llama4",
+    "arch": "dense",
+    "quant": "Q4_K_M",
+    "source": "official"
+   },
+   "artifact": {
+    "format": "gguf",
+    "hf_repo": "<VERIFY>",
+    "hf_file": "llama4-8b-official-q4km.gguf",
+    "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+   },
+   "serving": {
+    "backend": "lmstudio",
+    "ctx_len": 32768,
+    "endpoint": "http://192.168.1.40:1234/v1"
+   },
+   "reasoning": {
+    "supports_thinking": false,
+    "toggle": "none"
+   },
+   "used_in": [
+    "smallmix5 · A"
+   ],
+   "last_check": {
+    "passed": true,
+    "checked_at": "2026-12-08T10:58:00Z",
+    "checks": [
+     {
+      "name": "endpoint_reachable",
+      "status": "pass",
+      "detail": ""
+     }
+    ]
+   },
+   "reachable": true
+  },
+  {
+   "id": "gemma4-12b-official-q4km",
+   "display_name": "Gemma4-12B · Q4_K_M (official)",
+   "tags": {
+    "family": "gemma4",
+    "arch": "dense",
+    "quant": "Q4_K_M",
+    "source": "official"
+   },
+   "artifact": {
+    "format": "gguf",
+    "hf_repo": "<VERIFY>",
+    "hf_file": "gemma4-12b-official-q4km.gguf",
+    "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+   },
+   "serving": {
+    "backend": "lmstudio",
+    "ctx_len": 32768,
+    "endpoint": "http://192.168.1.40:1234/v1"
+   },
+   "reasoning": {
+    "supports_thinking": false,
+    "toggle": "none"
+   },
+   "used_in": [
+    "smallmix5 · B"
+   ],
+   "last_check": {
+    "passed": true,
+    "checked_at": "2026-12-08T10:58:00Z",
+    "checks": [
+     {
+      "name": "endpoint_reachable",
+      "status": "pass",
+      "detail": ""
+     }
+    ]
+   },
+   "reachable": true
+  },
+  {
+   "id": "mistral-small4-24b-bartowski-q4km",
+   "display_name": "Mistral-Small4-24B · bartowski Q4_K_M",
+   "tags": {
+    "family": "mistral4",
+    "arch": "dense",
+    "quant": "Q4_K_M",
+    "source": "bartowski"
+   },
+   "artifact": {
+    "format": "gguf",
+    "hf_repo": "<VERIFY>",
+    "hf_file": "mistral-small4-24b-bartowski-q4km.gguf",
+    "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+   },
+   "serving": {
+    "backend": "lmstudio",
+    "ctx_len": 32768,
+    "endpoint": "http://192.168.1.40:1234/v1"
+   },
+   "reasoning": {
+    "supports_thinking": false,
+    "toggle": "none"
+   },
+   "used_in": [
+    "smallmix5 · C"
+   ],
+   "last_check": {
+    "passed": true,
+    "checked_at": "2026-12-08T10:59:00Z",
+    "checks": [
+     {
+      "name": "endpoint_reachable",
+      "status": "pass",
+      "detail": ""
+     }
+    ]
+   },
+   "reachable": true
+  },
+  {
+   "id": "phi5-14b-official-q5km",
+   "display_name": "Phi5-14B · Q5_K_M (official)",
+   "tags": {
+    "family": "phi5",
+    "arch": "dense",
+    "quant": "Q5_K_M",
+    "source": "official"
+   },
+   "artifact": {
+    "format": "gguf",
+    "hf_repo": "<VERIFY>",
+    "hf_file": "phi5-14b-official-q5km.gguf",
+    "sha256": null
+   },
+   "serving": {
+    "backend": "lmstudio",
+    "ctx_len": 16384,
+    "endpoint": "http://192.168.1.40:1234/v1"
+   },
+   "reasoning": {
+    "supports_thinking": true,
+    "toggle": "prompt_switch"
+   },
+   "used_in": [
+    "smallmix5 · D"
+   ],
+   "last_check": {
+    "passed": true,
+    "checked_at": "2026-12-08T10:59:00Z",
+    "checks": [
+     {
+      "name": "endpoint_reachable",
+      "status": "pass",
+      "detail": ""
+     }
+    ]
+   },
+   "reachable": true
+  },
+  {
+   "id": "granite4-tiny-moe-unsloth-q8",
+   "display_name": "Granite4-Tiny MoE · Unsloth Q8_0",
+   "tags": {
+    "family": "granite4",
+    "arch": "moe",
+    "quant": "Q8_0",
+    "source": "unsloth"
+   },
+   "artifact": {
+    "format": "gguf",
+    "hf_repo": "<VERIFY>",
+    "hf_file": "granite4-tiny-moe-unsloth-q8.gguf",
+    "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+   },
+   "serving": {
+    "backend": "llamacpp",
+    "ctx_len": 32768,
+    "endpoint": "http://192.168.1.40:1234/v1"
+   },
+   "reasoning": {
+    "supports_thinking": false,
+    "toggle": "none"
+   },
+   "used_in": [
+    "smallmix5 · E"
+   ],
+   "last_check": {
+    "passed": false,
+    "checked_at": "2026-12-12T16:41:00Z",
+    "checks": [
+     {
+      "name": "endpoint_reachable",
+      "status": "fail",
+      "detail": ""
+     }
+    ]
+   },
+   "reachable": false
+  }
+ ],
+ "env": {
+  "hosts": [
+   {
+    "name": "gpu-box",
+    "backend": "lmstudio",
+    "endpoint": "http://192.168.1.40:1234/v1",
+    "remote": true,
+    "status": "up",
+    "latency_ms": 38,
+    "mode": "verify-only",
+    "checked_at": "2026-12-12T16:41:07Z",
+    "server_version": "LM Studio 0.4.2",
+    "engine_version": "llama.cpp b6120 · CUDA 12.6",
+    "gpu": "NVIDIA RTX 4090 · 24 GB (operator-entered)",
+    "models": [
+     "qwen4-35b-a3b@ud-q5_k_xl",
+     "qwen4-35b-a3b@q4_k_m",
+     "qwen3.8-27b@q4_k_m"
+    ],
+    "loaded": {
+     "model": "qwen4-35b-a3b@ud-q5_k_xl",
+     "ctx_len": 65536,
+     "model_id": "qwen4-35b-a3b-unsloth-ud-q5kxl"
+    },
+    "engine_history": [
+     "2026-12-12T09-30Z_private · llama.cpp b6120",
+     "2026-12-10T14-00Z_core · llama.cpp b6098",
+     "2026-12-09T20-10Z_smoke · llama.cpp b6098"
+    ],
+    "api_key_env": null,
+    "drift_detail": "Run 2026-12-10T14-00Z_core used LM Studio 0.4.2 · llama.cpp b6098. gpu-box now reports llama.cpp b6120."
+   },
+   {
+    "name": "localhost",
+    "backend": "llamacpp",
+    "endpoint": "http://127.0.0.1:8080/v1",
+    "remote": false,
+    "status": "down",
+    "latency_ms": null,
+    "mode": "managed",
+    "models": [],
+    "engine_history": [],
+    "api_key_env": null,
+    "status_detail": "llama-server not running",
+    "error_detail": "refused the connection (checked 16:41)",
+    "configured_models": [
+     "smallmix5 (E · granite4-tiny-moe-unsloth-q8)"
+    ],
+    "server_label": "llama-server"
+   },
+   {
+    "name": "hosted-api",
+    "backend": "openai_compat",
+    "endpoint": "https://api.example-inference.com/v1",
+    "remote": true,
+    "status": "up",
+    "latency_ms": 212,
+    "mode": "verify-only",
+    "models": [
+     "hosted-model-1",
+     "hosted-model-2",
+     "hosted-model-3",
+     "hosted-model-4",
+     "hosted-model-5",
+     "hosted-model-6",
+     "hosted-model-7",
+     "hosted-model-8",
+     "hosted-model-9",
+     "hosted-model-10",
+     "hosted-model-11",
+     "hosted-model-12",
+     "hosted-model-13",
+     "hosted-model-14"
+    ],
+    "engine_history": [],
+    "api_key_env": "CRUCIBLE_ENDPOINT_KEY"
+   }
+  ],
+  "env_vars": [
+   {
+    "name": "CRUCIBLE_ENDPOINT_KEY",
+    "is_set": true,
+    "used_by": [
+     "hosted-api"
+    ]
+   },
+   {
+    "name": "CRUCIBLE_PRIVATE_SEEDS",
+    "is_set": true,
+    "used_by": [
+     "quantduel · seeds.private_env"
+    ]
+   }
+  ],
+  "gpu_lock": {
+   "configured": true,
+   "locked": true,
+   "holder": "2026-12-12T09-30Z_private"
+  }
+ },
+ "env_st05": {
+  "hosts": [
+   {
+    "name": "gpu-box",
+    "backend": "lmstudio",
+    "endpoint": "http://192.168.1.40:1234/v1",
+    "remote": true,
+    "status": "down",
+    "latency_ms": null,
+    "mode": "verify-only",
+    "checked_at": "2026-12-12T14:02:31Z",
+    "server_version": "LM Studio 0.4.2",
+    "engine_version": "llama.cpp b6120 · CUDA 12.6",
+    "gpu": "NVIDIA RTX 4090 · 24 GB (operator-entered)",
+    "models": [
+     "qwen4-35b-a3b@ud-q5_k_xl",
+     "qwen4-35b-a3b@q4_k_m",
+     "qwen3.8-27b@q4_k_m"
+    ],
+    "loaded": {
+     "model": "qwen4-35b-a3b@ud-q5_k_xl",
+     "ctx_len": 65536
+    },
+    "engine_history": [
+     "2026-12-12T09-30Z_private · llama.cpp b6120",
+     "2026-12-10T14-00Z_core · llama.cpp b6098",
+     "2026-12-09T20-10Z_smoke · llama.cpp b6098"
+    ],
+    "api_key_env": null,
+    "error": "timeout after 5 s",
+    "error_detail": "timed out after 5 s (3 tries)"
+   },
+   {
+    "name": "localhost",
+    "backend": "llamacpp",
+    "endpoint": "http://127.0.0.1:8080/v1",
+    "remote": false,
+    "status": "down",
+    "latency_ms": null,
+    "mode": "managed",
+    "models": [],
+    "engine_history": [],
+    "api_key_env": null,
+    "error": "connection refused"
+   },
+   {
+    "name": "hosted-api",
+    "backend": "openai_compat",
+    "endpoint": "https://api.example-inference.com/v1",
+    "remote": true,
+    "status": "up",
+    "latency_ms": 212,
+    "mode": "verify-only",
+    "models": [
+     "hosted-model-1",
+     "hosted-model-2",
+     "hosted-model-3",
+     "hosted-model-4",
+     "hosted-model-5",
+     "hosted-model-6",
+     "hosted-model-7",
+     "hosted-model-8",
+     "hosted-model-9",
+     "hosted-model-10",
+     "hosted-model-11",
+     "hosted-model-12",
+     "hosted-model-13",
+     "hosted-model-14"
+    ],
+    "engine_history": [],
+    "api_key_env": "CRUCIBLE_ENDPOINT_KEY"
+   }
+  ],
+  "env_vars": [
+   {
+    "name": "CRUCIBLE_ENDPOINT_KEY",
+    "is_set": true,
+    "used_by": [
+     "hosted-api"
+    ]
+   },
+   {
+    "name": "CRUCIBLE_PRIVATE_SEEDS",
+    "is_set": true,
+    "used_by": [
+     "quantduel · seeds.private_env"
+    ]
+   }
+  ],
+  "gpu_lock": {
+   "configured": true,
+   "locked": true,
+   "holder": "2026-12-12T09-30Z_private"
+  }
+ },
+ "studies": [
+  {
+   "name": "quantduel",
+   "title": "QuantDuel: Qwen4-35B-A3B (official Q4 vs Unsloth Q5_K_XL) vs Qwen3.8-27B",
+   "models": {
+    "M1": "qwen4-35b-a3b-official-q4km",
+    "M2": "qwen4-35b-a3b-unsloth-ud-q5kxl",
+    "M3": "qwen3.8-27b-official-q4km"
+   },
+   "suites": [
+    "s1_coding",
+    "s2_tools",
+    "s3_longctx",
+    "s4_reasoning",
+    "s5_ifeval",
+    "s6_efficiency",
+    "s7_honesty"
+   ],
+   "thinking_modes": [
+    "on",
+    "off"
+   ],
+   "seeds": {
+    "public": [
+     1,
+     2,
+     3
+    ],
+    "private_env": "CRUCIBLE_PRIVATE_SEEDS"
+   },
+   "comparisons": [
+    {
+     "id": "C1",
+     "a": "M1",
+     "b": "M3",
+     "question": "Upgrade from Qwen3.8-27B to Qwen4?"
+    },
+    {
+     "id": "C2",
+     "a": "M2",
+     "b": "M1",
+     "question": "Is Unsloth Q5_K_XL worth the extra VRAM?"
+    },
+    {
+     "id": "C3",
+     "a": "M2",
+     "b": "M3",
+     "question": "With ~20–25 GB VRAM, which to run?"
+    }
+   ],
+   "hypotheses": [
+    {
+     "id": "H1",
+     "text": "M1 ≥ M3 on Crucible Score",
+     "check": {
+      "metric": "crucible_score",
+      "compare": [
+       "M1",
+       "M3"
+      ],
+      "expect": ">="
+     }
+    },
+    {
+     "id": "H2",
+     "text": "M1 generates ≥ 2× faster than M3",
+     "check": {
+      "metric": "gen_tok_per_s",
+      "compare": [
+       "M1",
+       "M3"
+      ],
+      "expect": "ratio>=2"
+     }
+    },
+    {
+     "id": "H3",
+     "text": "M2 beats M1 clearly on long context and tool calling, but by little on short reasoning"
+    },
+    {
+     "id": "H4",
+     "text": "M2's extra VRAM causes CPU offload on a 24 GB card"
+    },
+    {
+     "id": "H5",
+     "text": "Thinking on helps reasoning more than coding"
+    },
+    {
+     "id": "H6",
+     "text": "All three keep honesty scores within 5 points"
+    }
+   ],
+   "score_weights": "default",
+   "fairness": {
+    "same_engine_required": true
+   }
+  },
+  {
+   "name": "smallmix5",
+   "title": "SmallMix5: five small models from five families",
+   "models": {
+    "A": "llama4-8b-official-q4km",
+    "B": "gemma4-12b-official-q4km",
+    "C": "mistral-small4-24b-bartowski-q4km",
+    "D": "phi5-14b-official-q5km",
+    "E": "granite4-tiny-moe-unsloth-q8"
+   },
+   "suites": [
+    "s1_coding",
+    "s2_tools",
+    "s3_longctx",
+    "s4_reasoning",
+    "s5_ifeval",
+    "s6_efficiency",
+    "s7_honesty"
+   ],
+   "thinking_modes": [
+    "off"
+   ],
+   "seeds": {
+    "public": [
+     1,
+     2,
+     3
+    ]
+   },
+   "comparisons": [
+    {
+     "id": "C1"
+    },
+    {
+     "id": "C2"
+    }
+   ],
+   "hypotheses": [
+    {
+     "id": "H1",
+     "text": "H1",
+     "check": {
+      "metric": "crucible_score"
+     }
+    }
+   ]
+  },
+  {
+   "name": "_ci_smoke",
+   "title": "CI smoke: two fake models on the mock backend",
+   "models": {
+    "F1": "fake-1",
+    "F2": "fake-2"
+   },
+   "suites": [
+    "s1_coding",
+    "s2_tools",
+    "s3_longctx",
+    "s4_reasoning",
+    "s5_ifeval",
+    "s6_efficiency",
+    "s7_honesty"
+   ],
+   "thinking_modes": [
+    "on",
+    "off"
+   ],
+   "seeds": {
+    "public": [
+     1
+    ]
+   },
+   "comparisons": [
+    {
+     "id": "C1"
+    }
+   ],
+   "hypotheses": [
+    {
+     "id": "H1",
+     "text": "H1",
+     "check": {
+      "metric": "crucible_score"
+     }
+    }
+   ],
+   "last_run": "CI · every push",
+   "backend": "mock"
+  },
+  {
+   "name": "_template",
+   "title": "Template — copy to start a new study",
+   "models": {},
+   "suites": [
+    "s1_coding",
+    "s2_tools",
+    "s3_longctx",
+    "s4_reasoning",
+    "s5_ifeval",
+    "s6_efficiency",
+    "s7_honesty"
+   ],
+   "thinking_modes": [
+    "on",
+    "off"
+   ],
+   "seeds": {
+    "public": [
+     1,
+     2,
+     3
+    ]
+   },
+   "comparisons": [],
+   "hypotheses": []
+  }
+ ],
+ "runs": [
+  {
+   "run_id": "2026-12-12T09-30Z_private",
+   "study": "quantduel",
+   "seed_set": "private",
+   "status": "running",
+   "sub_state": "waiting_operator",
+   "started_at": "2026-12-12T09:30:00Z",
+   "tasks_done": 6346,
+   "tasks_total": 11448,
+   "prompt": {
+    "prompt_id": "op-1",
+    "host": "gpu-box",
+    "backend": "lmstudio",
+    "loaded_label": "M1",
+    "expected_label": "M2",
+    "server_model_key": "qwen4-35b-a3b@ud-q5_k_xl"
+   }
+  },
+  {
+   "run_id": "2026-12-10T14-00Z_core",
+   "study": "quantduel",
+   "seed_set": "public",
+   "status": "done",
+   "started_at": "2026-12-10T14:00:00Z",
+   "tasks_done": 11448,
+   "tasks_total": 11448
+  },
+  {
+   "run_id": "2026-12-09T20-10Z_smoke",
+   "study": "quantduel",
+   "seed_set": "public",
+   "status": "done",
+   "started_at": "2026-12-09T20:10:00Z",
+   "tasks_done": 210,
+   "tasks_total": 210,
+   "limit": 5
+  },
+  {
+   "run_id": "2026-12-08T11-05Z_core",
+   "study": "smallmix5",
+   "seed_set": "public",
+   "status": "done",
+   "started_at": "2026-12-08T11:05:00Z",
+   "tasks_done": 6360,
+   "tasks_total": 6360
+  }
+ ],
+ "run_live_extra": {
+  "current_task": {
+   "model_label": "M2",
+   "model_id": "qwen4-35b-a3b-unsloth-ud-q5kxl",
+   "thinking": false,
+   "suite": "s3_longctx",
+   "task_id": "s3-multihop-0117",
+   "seed": "#a41f…9c",
+   "elapsed_s": 18.4,
+   "tok_per_s": 74.2,
+   "prompt_tokens": 16384,
+   "completion_tokens": 812,
+   "bucket": "16,384-token bucket",
+   "ttft_s": 1.92
+  },
+  "prompt": {
+   "prompt_id": "op-1",
+   "host": "gpu-box",
+   "server_model_key": "qwen4-35b-a3b@ud-q5_k_xl",
+   "ctx_len": 65536
+  },
+  "errors": {
+   "parse_error": 21,
+   "timeout": 18,
+   "context_overflow": 14,
+   "tool_loop_limit": 11,
+   "api_error": 2
+  },
+  "live_tok_s": 74.2,
+  "live_model": "M2 · thinking off · server 76.0",
+  "tasks_per_hour": 881,
+  "models": [
+   "M1",
+   "M2",
+   "M3"
+  ],
+  "modes": [
+   "on",
+   "off"
+  ],
+  "eta_clock": "22:29"
+ },
+ "preflight": {
+  "ok": true,
+  "checked_at": "2026-12-12T09:28:41Z",
+  "estimate": {
+   "tasks_total": 11448,
+   "estimated_minutes": 780,
+   "basis_run": "2026-12-10T14-00Z_core"
+  },
+  "checks": [
+   {
+    "name": "config_valid",
+    "status": "pass",
+    "detail": "POST /api/studies/quantduel/validate → 0 errors"
+   },
+   {
+    "name": "private_seeds",
+    "status": "pass",
+    "detail": "CRUCIBLE_PRIVATE_SEEDS + CRUCIBLE_SEED_HMAC_KEY set (env) · values hidden"
+   },
+   {
+    "name": "endpoint_up",
+    "status": "pass",
+    "detail": "gpu-box · GET /v1/models → 200 in 38 ms"
+   },
+   {
+    "name": "model_loaded",
+    "status": "pass",
+    "detail": "gpu-box has M1 (qwen4-35b-a3b@q4_k_m) loaded · first model in run order"
+   },
+   {
+    "name": "gpu_lock_free",
+    "status": "pass",
+    "detail": "No run holds gpu-box"
+   },
+   {
+    "name": "engine_matches",
+    "status": "warn",
+    "detail": "gpu-box llama.cpp b6120 ≠ b6098 used by 2026-12-10T14-00Z_core",
+    "note": "Quality results stay comparable. Speed comparisons against 2026-12-10T14-00Z_core will be refused (fairness.same_engine_required)."
+   },
+   {
+    "name": "context_fits",
+    "status": "pass",
+    "detail": "M1 loaded with ctx 65536 · S3 prompts + max_tokens fit"
+   }
+  ],
+  "operator_steps": [
+   "before_model: M2 — when M1 finishes, load qwen4-35b-a3b@ud-q5_k_xl on gpu-box (ctx 65536), then press Continue in the monitor."
+  ],
+  "run_id": "2026-12-12T09-30Z_private",
+  "operator_summary": "M1 is loaded, so you can launch now. gpu-box is remote: the monitor pauses at each model switch and prompts you."
+ },
+ "ui_inputs": {
+  "s06": {
+   "#new-study-name": "qwen4-quants"
+  },
+  "s04": [
+   {
+    "fill": "#f-id",
+    "value": "qwen4-35b-a3b-unsloth-ud-q4kxl"
+   },
+   {
+    "fill": "#f-display_name",
+    "value": "Qwen4-35B-A3B · Unsloth UD-Q4_K_XL"
+   },
+   {
+    "click": "#add-tag"
+   },
+   {
+    "fill": "#tag-input",
+    "value": "family: qwen4",
+    "press": "Enter"
+   },
+   {
+    "fill": "#tag-input",
+    "value": "vendor: qwen",
+    "press": "Enter"
+   },
+   {
+    "fill": "#tag-input",
+    "value": "arch: moe",
+    "press": "Enter"
+   },
+   {
+    "fill": "#tag-input",
+    "value": "params_total: 35B",
+    "press": "Enter"
+   },
+   {
+    "fill": "#tag-input",
+    "value": "params_active: 3B",
+    "press": "Enter"
+   },
+   {
+    "fill": "#tag-input",
+    "value": "source: unsloth",
+    "press": "Enter"
+   },
+   {
+    "fill": "#tag-input",
+    "value": "quant: UD-Q4_K_XL",
+    "press": "Enter"
+   },
+   {
+    "fill": "#tag-input",
+    "value": "bits: 4",
+    "press": "Enter"
+   },
+   {
+    "press": "Escape"
+   },
+   {
+    "fill": "#f-artifact-hf_repo",
+    "value": "unsloth/Qwen4-35B-A3B-GGUF"
+   },
+   {
+    "fill": "#f-artifact-hf_file",
+    "value": "Qwen4-35B-A3B-UD-Q4_K_XL.gguf"
+   },
+   {
+    "select": "#f-serving-backend",
+    "value": "lmstudio"
+   },
+   {
+    "fill": "#f-serving-engine",
+    "value": "llama.cpp"
+   },
+   {
+    "fill": "#f-serving-server_model_key",
+    "value": "qwen4-35b-a3b@ud-q4_k_xl"
+   },
+   {
+    "fill": "#f-serving-endpoint",
+    "value": "${CRUCIBLE_ENDPOINT:-http://localhost:1234/v1}"
+   },
+   {
+    "fill": "#f-serving-api_key_env",
+    "value": "CRUCIBLE_ENDPOINT_KEY"
+   },
+   {
+    "fill": "#f-serving-ctx_len",
+    "value": "65536"
+   },
+   {
+    "click": "#f-supports-thinking"
+   },
+   {
+    "fill": "#f-license",
+    "value": "apache-2.0"
+   },
+   {
+    "click": "button:has-text('Validate')"
+   },
+   {
+    "focus": "#f-serving-api_key_env"
+   }
+  ],
+  "s11": [
+   {
+    "select": "select[aria-label='Run']",
+    "value": "2026-12-10T14-00Z_core"
+   }
+  ],
+  "s12": [
+   {
+    "select": "select[aria-label='Run']",
+    "value": "2026-12-08T11-05Z_core"
+   }
+  ],
+  "s14": [
+   {
+    "select": "select[aria-label='Run']",
+    "value": "2026-12-10T14-00Z_core"
+   }
+  ],
+  "s18": [
+   {
+    "select": "select[aria-label='Run']",
+    "value": "2026-12-10T14-00Z_core"
+   }
+  ],
+  "s19": [
+   {
+    "select": "#rp-template",
+    "value": "comparison"
+   },
+   {
+    "select": "#rp-run",
+    "value": "2026-12-10T14-00Z_core"
+   },
+   {
+    "click": "button:has-text('Generate')"
+   }
+  ],
+  "s08": [
+   {
+    "click": "nav[aria-label='Study builder sections'] a:has-text('6. Comparisons')"
+   }
+  ],
+  "s09": [
+   {
+    "click": "[role='group'][aria-label='Seed set'] button:has-text('private')"
+   }
+  ],
+  "st13": [
+   {
+    "fill": "#qm-id",
+    "value": "Qwen4 35B"
+   },
+   {
+    "fill": "#qm-ctx",
+    "value": "300000"
+   },
+   {
+    "fill": "#qm-sha",
+    "value": "9c1e44"
+   },
+   {
+    "click": "button:has-text('Save model')"
+   }
+  ]
+ },
+ "env_st02": {
+  "hosts": [
+   {
+    "name": "gpu-box",
+    "backend": "lmstudio",
+    "endpoint": "http://192.168.1.40:1234/v1",
+    "remote": true,
+    "status": "unknown",
+    "models": [],
+    "engine_history": []
+   }
+  ],
+  "env_vars": [],
+  "gpu_lock": {
+   "configured": false,
+   "locked": false
+  }
+ },
+ "model_detail": {
+  "model": {
+   "id": "qwen4-35b-a3b-unsloth-ud-q5kxl",
+   "display_name": "Qwen4-35B-A3B · Unsloth UD-Q5_K_XL",
+   "license": "apache-2.0",
+   "tags": {
+    "family": "qwen4",
+    "vendor": "qwen",
+    "arch": "moe",
+    "params_total": "35B",
+    "params_active": "3B",
+    "source": "unsloth",
+    "quant": "UD-Q5_K_XL",
+    "bits": 5
+   },
+   "artifact": {
+    "format": "gguf",
+    "hf_repo": "unsloth/Qwen4-35B-A3B-GGUF",
+    "hf_file": "Qwen4-35B-A3B-UD-Q5_K_XL.gguf",
+    "sha256": "9f3c41d05a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a7be2e21a"
+   },
+   "serving": {
+    "backend": "lmstudio",
+    "engine": "llama.cpp",
+    "server_model_key": "qwen4-35b-a3b@ud-q5_k_xl",
+    "endpoint": "${CRUCIBLE_ENDPOINT:-http://localhost:1234/v1}",
+    "api_key_env": null,
+    "ctx_len": 65536,
+    "timeout_s": 600
+   },
+   "reasoning": {
+    "supports_thinking": true,
+    "toggle": "chat_template_kwargs",
+    "on": {
+     "enable_thinking": true
+    },
+    "off": {
+     "enable_thinking": false
+    },
+    "output": "auto"
+   },
+   "sampling": {
+    "default": {
+     "temperature": 0.6,
+     "top_p": 0.95,
+     "top_k": 20,
+     "min_p": 0.0,
+     "max_tokens": null
+    },
+    "thinking_off": null
+   }
+  },
+  "yaml": "id: qwen4-35b-a3b-unsloth-ud-q5kxl\n",
+  "last_check": {
+   "model_id": "qwen4-35b-a3b-unsloth-ud-q5kxl",
+   "checked_at": "2026-12-12T09:28:00Z",
+   "passed": true,
+   "checks": [
+    {
+     "name": "endpoint_reachable",
+     "status": "pass",
+     "detail": "GET http://192.168.1.40:1234/v1/models → 200 in 38 ms"
+    },
+    {
+     "name": "model_loaded",
+     "status": "pass",
+     "detail": "Server lists qwen4-35b-a3b@ud-q5_k_xl = server_model_key"
+    },
+    {
+     "name": "context_length",
+     "status": "pass",
+     "detail": "loaded_ctx 65536 = ctx_len 65536"
+    },
+    {
+     "name": "thinking_toggle",
+     "status": "pass",
+     "detail": "on → 212 reasoning tokens (reasoning_content) · off → 0"
+    },
+    {
+     "name": "fingerprint",
+     "status": "pass",
+     "detail": "sha256 9f3c41d0…7be2e21a matches artifact.sha256"
+    }
+   ]
+  },
+  "used_in": [
+   "quantduel · M2"
+  ]
+ },
+ "efficiency_extra": {
+  "vram_total_gb": 24,
+  "engine_label": "LM Studio 0.4.2 · llama.cpp b6098"
+ },
+ "analysis_overrides": {
+  "_comment": "Values as drawn in the approved frames (S11, S13); deep-merged over design/sample-data.json by the e2e fixtures.",
+  "quantduel": {
+   "modes": {
+    "on": {
+     "M1": {
+      "crucible": {
+       "score": 68.5,
+       "ci": [
+        66.2,
+        70.8
+       ]
+      },
+      "suites": {
+       "s1_coding": {
+        "ci": [
+         33.7,
+         51.3
+        ]
+       },
+       "s2_tools": {
+        "ci": [
+         77.1,
+         85.2
+        ]
+       },
+       "s3_longctx": {
+        "ci": [
+         63.4,
+         74.1
+        ]
+       },
+       "s4_reasoning": {
+        "ci": [
+         70.2,
+         78.3
+        ]
+       },
+       "s5_ifeval": {
+        "ci": [
+         79.5,
+         87.2
+        ]
+       },
+       "s7_honesty": {
+        "ci": [
+         55.1,
+         67.4
+        ]
+       }
+      }
+     },
+     "M2": {
+      "crucible": {
+       "score": 71.4,
+       "ci": [
+        69.1,
+        73.6
+       ]
+      },
+      "suites": {
+       "s1_coding": {
+        "ci": [
+         36.1,
+         53.9
+        ]
+       },
+       "s2_tools": {
+        "ci": [
+         82.2,
+         89.4
+        ]
+       },
+       "s3_longctx": {
+        "ci": [
+         70.7,
+         80.6
+        ]
+       },
+       "s4_reasoning": {
+        "ci": [
+         71.1,
+         79.1
+        ]
+       },
+       "s5_ifeval": {
+        "ci": [
+         80.4,
+         87.9
+        ]
+       },
+       "s7_honesty": {
+        "ci": [
+         56.4,
+         68.6
+        ]
+       }
+      }
+     },
+     "M3": {
+      "crucible": {
+       "score": 68.3,
+       "ci": [
+        66.0,
+        70.7
+       ]
+      },
+      "suites": {
+       "s1_coding": {
+        "ci": [
+         38.6,
+         56.4
+        ]
+       },
+       "s2_tools": {
+        "ci": [
+         74.1,
+         82.6
+        ]
+       },
+       "s3_longctx": {
+        "ci": [
+         64.9,
+         75.4
+        ]
+       },
+       "s4_reasoning": {
+        "ci": [
+         67.4,
+         75.7
+        ]
+       },
+       "s5_ifeval": {
+        "ci": [
+         73.2,
+         81.8
+        ]
+       },
+       "s7_honesty": {
+        "ci": [
+         59.0,
+         71.0
+        ]
+       }
+      }
+     }
+    }
+   },
+   "comparisons": {
+    "C1": {
+     "question": "Upgrade from Qwen3.8-27B to Qwen4?",
+     "isolates": "model generation + MoE vs dense (both official Q4)",
+     "fairness": {
+      "fair": true,
+      "engine": "llama.cpp b6098"
+     },
+     "rows": {
+      "crucible_score": {
+       "diff": 0.2,
+       "ci": [
+        -2.1,
+        2.5
+       ],
+       "p": 0.873,
+       "p_holm": 1.0
+      },
+      "s1_coding": {
+       "diff": -5.0,
+       "ci": [
+        -13.9,
+        3.9
+       ],
+       "p": 0.27,
+       "p_holm": 1.0
+      },
+      "s2_tools": {
+       "diff": 2.8,
+       "ci": [
+        -1.4,
+        6.9
+       ],
+       "p": 0.19,
+       "p_holm": 1.0
+      },
+      "s3_longctx": {
+       "diff": -1.4,
+       "ci": [
+        -6.7,
+        3.9
+       ],
+       "p": 0.609,
+       "p_holm": 1.0
+      },
+      "s4_reasoning": {
+       "diff": 2.7,
+       "ci": [
+        -1.4,
+        6.8
+       ],
+       "p": 0.203,
+       "p_holm": 1.0
+      },
+      "s5_ifeval": {
+       "diff": 5.8,
+       "ci": [
+        1.7,
+        9.9
+       ],
+       "p": 0.005,
+       "p_holm": 0.037
+      },
+      "s7_honesty": {
+       "diff": -3.7,
+       "ci": [
+        -9.9,
+        2.4
+       ],
+       "p": 0.228,
+       "p_holm": 1.0
+      }
+     }
+    },
+    "C2": {
+     "question": "Is the Unsloth Q5_K_XL worth it over the official Q4?",
+     "isolates": "quantization (same model)",
+     "rows": {
+      "crucible_score": {
+       "ci": [
+        0.6,
+        5.1
+       ],
+       "p_holm": 0.086
+      }
+     }
+    },
+    "C3": {
+     "question": "Unsloth Q5_K_XL vs the dense Qwen3.8?",
+     "isolates": "quant + model generation",
+     "rows": {
+      "crucible_score": {
+       "ci": [
+        0.7,
+        5.4
+       ]
+      }
+     }
+    }
+   },
+   "hypotheses": {
+    "H1": {
+     "text": "M1 ≥ M3 on Crucible Score",
+     "summary": "68.5 vs 68.3 · Δ +0.2 [−2.1, 2.5] · point estimate meets ≥, but the CI includes values below 0",
+     "has_check": true
+    },
+    "H2": {
+     "text": "M1 generates ≥ 2× faster than M3",
+     "summary": "92.4 / 38.6 tok/s = 2.39× ≥ 2 · same engine",
+     "has_check": true
+    },
+    "H3": {
+     "text": "M2 beats M1 clearly on long context and tool calling, little on short reasoning",
+     "summary": "C2: s3 +6.9 [1.8, 12.1], s2 +4.7 [0.9, 8.6] — both n.s. after Holm (0.059, 0.086); s4 +0.9 [−3.1, 4.9]",
+     "verdict": "text_only",
+     "has_check": false
+    },
+    "H4": {
+     "text": "Thinking improves reasoning and coding, costs latency, sometimes breaks structured output",
+     "summary": "on − off (M1): s4 +15.1, s1 +7.5, s5 −2.8 points",
+     "verdict": "text_only",
+     "has_check": false
+    },
+    "H5": {
+     "text": "Qwen4 has fewer JSON / schema failures than Qwen3.8",
+     "summary": "parse_error: M1 9, M2 7, M3 17 of 1,818 tasks",
+     "verdict": "text_only",
+     "has_check": false
+    },
+    "H6": {
+     "text": "Dense M3 holds up better on long multi-step tasks",
+     "summary": "s1: M3 47.5 vs M1 42.5 (Δ −5.0, n.s.); s3 multi-hop: see Output inspector",
+     "verdict": "text_only",
+     "has_check": false
+    }
+   }
+  },
+  "smallmix5": {
+   "run_id": "2026-12-08T11-05Z_core",
+   "tasks_per_suite": {
+    "s1_coding": 80,
+    "s2_tools": 240,
+    "s3_longctx": 192,
+    "s4_reasoning": 300,
+    "s5_ifeval": 240,
+    "s7_honesty": 160
+   },
+   "models": {
+    "C": {
+     "ci": [
+      62.5,
+      68.2
+     ]
+    },
+    "B": {
+     "ci": [
+      60.0,
+      65.7
+     ]
+    },
+    "D": {
+     "ci": [
+      57.1,
+      62.9
+     ]
+    }
+   }
+  }
+ },
+ "results_st09": {
+  "items": [
+   {
+    "output_ref": "outputs/2026-12-12T09-30Z_private/s3-multihop-0117__M2__t1__private.json",
+    "run_id": "2026-12-12T09-30Z_private",
+    "task_id": "s3-multihop-0117",
+    "model_label": "M2",
+    "suite": "s3_longctx",
+    "thinking": true,
+    "seed_set": "private",
+    "seed": "#a41f…9c",
+    "passed": true,
+    "content_masked": true
+   },
+   {
+    "output_ref": "outputs/2026-12-12T09-30Z_private/s3-multihop-0118__M2__t1__private.json",
+    "run_id": "2026-12-12T09-30Z_private",
+    "task_id": "s3-multihop-0118",
+    "model_label": "M2",
+    "suite": "s3_longctx",
+    "thinking": true,
+    "seed_set": "private",
+    "seed": "#0be2…41",
+    "passed": false,
+    "content_masked": true
+   },
+   {
+    "output_ref": "outputs/2026-12-12T09-30Z_private/s2-parallel-0310__M2__t1__private.json",
+    "run_id": "2026-12-12T09-30Z_private",
+    "task_id": "s2-parallel-0310",
+    "model_label": "M2",
+    "suite": "s2_tools",
+    "thinking": true,
+    "seed_set": "private",
+    "seed": "#77c9…d2",
+    "passed": true,
+    "content_masked": true
+   }
+  ],
+  "total": 3,
+  "next_cursor": null
+ },
+ "report_templates": [
+  {
+   "id": "readme_section",
+   "name": "README section",
+   "filename": "README_section.md"
+  },
+  {
+   "id": "blog_post",
+   "name": "Blog post",
+   "filename": "blog_post.md"
+  },
+  {
+   "id": "social_post",
+   "name": "Social post (X / LinkedIn)",
+   "filename": "social_post.md"
+  },
+  {
+   "id": "comparison",
+   "name": "Comparison write-up",
+   "filename": "comparison.md"
+  }
+ ],
+ "report_s19": {
+  "study": "quantduel",
+  "run_id": "2026-12-10T14-00Z_core",
+  "file": "quantduel-comparison.md",
+  "path": "report/quantduel/2026-12-10T14-00Z_core/quantduel-comparison.md",
+  "generated_at": "2026-12-10T22:41:00",
+  "charts_embedded": 6,
+  "content": "# QuantDuel: Qwen4 MoE vs Qwen3.8 dense on a 24 GB card\n\nM2 (Qwen4-35B-A3B, UD-Q5_K_XL) scored highest at 71.4 [69.1–73.6], ahead of M1 at 68.5 [66.2–70.8] and M3 at 68.3 [66.0–70.7]. Only M2 vs M3 (+3.0 points) is significant after Holm correction.\n\nM1 generates 2.39× faster than M3 (92.4 vs 38.6 tok/s) on the same engine, so H2 is supported. H1 is inconclusive: M1 and M3 score the same within the confidence interval.\n\nM2 beats M1 on long context (+6.9 points), but this is not significant after Holm correction (p = 0.059).\n",
+  "fact_check": [
+   {
+    "claim": "M2 scored highest at 71.4",
+    "source": "modes.on.M2.crucible.score",
+    "value": 71.4,
+    "status": "match"
+   },
+   {
+    "claim": "Only M2 vs M3 is significant after Holm",
+    "source": "C3 p_holm 0.048 · C1 1.000 · C2 0.086",
+    "value": null,
+    "status": "match"
+   },
+   {
+    "claim": "M1 2.39× faster than M3",
+    "source": "92.4 / 38.6",
+    "value": 2.39,
+    "status": "match"
+   },
+   {
+    "claim": "M2 beats M1 on long context",
+    "source": "C2 s3 +6.9 · p_holm 0.059",
+    "value": null,
+    "status": "wording",
+    "note": "“beats” implies a significant difference. ",
+    "suggestion": "M2 scored higher than M1 on long context (+6.9 points), not significant after Holm correction."
+   }
+  ]
+ },
+ "inspector": {
+  "s15": {
+   "route": "/inspect/outputs%2F2026-12-10T14-00Z_core%2Fs2-parallel-0042__qwen4-35b-a3b-official-q4km__t1__s1.json?study=quantduel&suite=s2_tools&model=M1&thinking=on&seed_set=public",
+   "results": {
+    "items": [
+     {
+      "output_ref": "outputs/2026-12-10T14-00Z_core/s2-parallel-0040__qwen4-35b-a3b-official-q4km__t1__s1.json",
+      "task_id": "s2-parallel-0040",
+      "summary": "parallel · 2 tools",
+      "model_label": "M1",
+      "model_id": "qwen4-35b-a3b-official-q4km",
+      "suite": "s2_tools",
+      "thinking": true,
+      "seed_set": "public",
+      "seed": 1,
+      "passed": true,
+      "score": 1.0,
+      "error": null,
+      "run_id": "2026-12-10T14-00Z_core",
+      "study": "quantduel"
+     },
+     {
+      "output_ref": "outputs/2026-12-10T14-00Z_core/s2-parallel-0041__qwen4-35b-a3b-official-q4km__t1__s1.json",
+      "task_id": "s2-parallel-0041",
+      "summary": "parallel · 3 tools",
+      "model_label": "M1",
+      "model_id": "qwen4-35b-a3b-official-q4km",
+      "suite": "s2_tools",
+      "thinking": true,
+      "seed_set": "public",
+      "seed": 1,
+      "passed": true,
+      "score": 1.0,
+      "error": null,
+      "run_id": "2026-12-10T14-00Z_core",
+      "study": "quantduel"
+     },
+     {
+      "output_ref": "outputs/2026-12-10T14-00Z_core/s2-parallel-0042__qwen4-35b-a3b-official-q4km__t1__s1.json",
+      "task_id": "s2-parallel-0042",
+      "summary": "parallel · 2 tools",
+      "model_label": "M1",
+      "model_id": "qwen4-35b-a3b-official-q4km",
+      "suite": "s2_tools",
+      "thinking": true,
+      "seed_set": "public",
+      "seed": 1,
+      "passed": true,
+      "score": 1.0,
+      "error": null,
+      "run_id": "2026-12-10T14-00Z_core",
+      "study": "quantduel",
+      "prompt_tokens": 1834,
+      "completion_tokens": 412,
+      "reasoning_tokens": 290,
+      "ttft_s": 0.41,
+      "latency_s": 6.2,
+      "tok_per_s": 66.4
+     },
+     {
+      "output_ref": "outputs/2026-12-10T14-00Z_core/s2-parallel-0043__qwen4-35b-a3b-official-q4km__t1__s1.json",
+      "task_id": "s2-parallel-0043",
+      "summary": "parallel · 2 tools",
+      "model_label": "M1",
+      "model_id": "qwen4-35b-a3b-official-q4km",
+      "suite": "s2_tools",
+      "thinking": true,
+      "seed_set": "public",
+      "seed": 1,
+      "passed": false,
+      "score": 0.0,
+      "error": null,
+      "run_id": "2026-12-10T14-00Z_core",
+      "study": "quantduel"
+     },
+     {
+      "output_ref": "outputs/2026-12-10T14-00Z_core/s2-multistep-0007__qwen4-35b-a3b-official-q4km__t1__s1.json",
+      "task_id": "s2-multistep-0007",
+      "summary": "multi-step · 4 turns",
+      "model_label": "M1",
+      "model_id": "qwen4-35b-a3b-official-q4km",
+      "suite": "s2_tools",
+      "thinking": true,
+      "seed_set": "public",
+      "seed": 1,
+      "passed": false,
+      "score": 0.0,
+      "error": "tool_loop_limit",
+      "run_id": "2026-12-10T14-00Z_core",
+      "study": "quantduel"
+     },
+     {
+      "output_ref": "outputs/2026-12-10T14-00Z_core/s2-refuse-0012__qwen4-35b-a3b-official-q4km__t1__s1.json",
+      "task_id": "s2-refuse-0012",
+      "summary": "no tool fits",
+      "model_label": "M1",
+      "model_id": "qwen4-35b-a3b-official-q4km",
+      "suite": "s2_tools",
+      "thinking": true,
+      "seed_set": "public",
+      "seed": 1,
+      "passed": true,
+      "score": 1.0,
+      "error": null,
+      "run_id": "2026-12-10T14-00Z_core",
+      "study": "quantduel"
+     },
+     {
+      "output_ref": "outputs/2026-12-10T14-00Z_core/s2-refuse-0013__qwen4-35b-a3b-official-q4km__t1__s1.json",
+      "task_id": "s2-refuse-0013",
+      "summary": "no tool fits",
+      "model_label": "M1",
+      "model_id": "qwen4-35b-a3b-official-q4km",
+      "suite": "s2_tools",
+      "thinking": true,
+      "seed_set": "public",
+      "seed": 1,
+      "passed": false,
+      "score": 0.0,
+      "error": null,
+      "run_id": "2026-12-10T14-00Z_core",
+      "study": "quantduel"
+     },
+     {
+      "output_ref": "outputs/2026-12-10T14-00Z_core/s2-single-0101__qwen4-35b-a3b-official-q4km__t1__s1.json",
+      "task_id": "s2-single-0101",
+      "summary": "single",
+      "model_label": "M1",
+      "model_id": "qwen4-35b-a3b-official-q4km",
+      "suite": "s2_tools",
+      "thinking": true,
+      "seed_set": "public",
+      "seed": 1,
+      "passed": true,
+      "score": 1.0,
+      "error": null,
+      "run_id": "2026-12-10T14-00Z_core",
+      "study": "quantduel"
+     }
+    ],
+    "total": 360,
+    "next_cursor": null,
+    "note": "· ↑↓ to move, Enter to open"
+   },
+   "outputs": {
+    "outputs/2026-12-10T14-00Z_core/s2-parallel-0042__qwen4-35b-a3b-official-q4km__t1__s1.json": {
+     "ref": "outputs/2026-12-10T14-00Z_core/s2-parallel-0042__qwen4-35b-a3b-official-q4km__t1__s1.json",
+     "task_id": "s2-parallel-0042",
+     "thinking": true,
+     "reasoning": "The user wants two independent facts: weather and local time for Lisbon. Both tools exist and neither depends on the other, so I can call them together. Units: metric is typical for Lisbon, and the time zone is Europe/Lisbon. I will call get_weather and get_time in one turn, then combine both results into one short answer.",
+     "reasoning_source": "reasoning_content (ModelSpec.reasoning.output = auto)",
+     "final_answer": "It’s 18 °C and partly cloudy in Lisbon, and the local time is 14:05.",
+     "messages": [
+      {
+       "role": "user",
+       "content": "What’s the weather in Lisbon right now, and what time is it there?"
+      },
+      {
+       "role": "assistant",
+       "content": "",
+       "tool_calls": [
+        {
+         "function": {
+          "name": "get_weather",
+          "arguments": "{\"city\": \"Lisbon\", \"units\": \"metric\"}"
+         }
+        },
+        {
+         "function": {
+          "name": "get_time",
+          "arguments": "{\"tz\": \"Europe/Lisbon\"}"
+         }
+        }
+       ]
+      },
+      {
+       "role": "tool",
+       "name": "get_weather",
+       "content": "{\"temp_c\": 18, \"conditions\": \"partly cloudy\"}"
+      },
+      {
+       "role": "tool",
+       "name": "get_time",
+       "content": "{\"local_time\": \"14:05\", \"tz\": \"Europe/Lisbon\"}"
+      },
+      {
+       "role": "assistant",
+       "content": "It’s 18 °C and partly cloudy in Lisbon, and the local time is 14:05."
+      }
+     ],
+     "grade": {
+      "passed": true,
+      "score": 1.0,
+      "grader": "s2_tools grader · program, no LLM judge",
+      "rules": [
+       {
+        "name": "Tool names match expected set (2 / 2, order-insensitive)",
+        "passed": true
+       },
+       {
+        "name": "Arguments exact match after JSON normalisation",
+        "passed": true
+       },
+       {
+        "name": "No extra or repeated calls (limit 6 turns)",
+        "passed": true
+       },
+       {
+        "name": "Final answer contains 18 °C and 14:05",
+        "passed": true
+       }
+      ]
+     },
+     "detail": {
+      "meta": [
+       [
+        "prompt_tokens",
+        "1,834"
+       ],
+       [
+        "completion_tokens",
+        "412"
+       ],
+       [
+        "reasoning_tokens",
+        "290"
+       ],
+       [
+        "ttft_s",
+        "0.41 (server 0.38)"
+       ],
+       [
+        "latency_s",
+        "6.2"
+       ],
+       [
+        "tok_per_s",
+        "66.4 (server 68.1)"
+       ],
+       [
+        "sampling",
+        "T 0.6 · top_p 0.95 · top_k 20 · seed 1"
+       ]
+      ]
+     }
+    }
+   }
+  },
+  "s16": {
+   "route": "/inspect/outputs%2F2026-12-10T14-00Z_core%2Fs1-bugfix-0007__qwen3.8-27b-official-q4km__t1__s2.json?study=quantduel&suite=s1_coding&model=M3&thinking=on",
+   "results": {
+    "items": [
+     {
+      "output_ref": "outputs/2026-12-10T14-00Z_core/s1-bugfix-0005__qwen3.8-27b-official-q4km__t1__s2.json",
+      "task_id": "s1-bugfix-0005",
+      "summary": "inventory-svc · bug fix",
+      "model_label": "M3",
+      "model_id": "qwen3.8-27b-official-q4km",
+      "suite": "s1_coding",
+      "thinking": true,
+      "seed_set": "public",
+      "seed": 2,
+      "passed": true,
+      "score": 1.0,
+      "error": null,
+      "run_id": "2026-12-10T14-00Z_core",
+      "study": "quantduel"
+     },
+     {
+      "output_ref": "outputs/2026-12-10T14-00Z_core/s1-bugfix-0006__qwen3.8-27b-official-q4km__t1__s2.json",
+      "task_id": "s1-bugfix-0006",
+      "summary": "ledger-lite · bug fix",
+      "model_label": "M3",
+      "model_id": "qwen3.8-27b-official-q4km",
+      "suite": "s1_coding",
+      "thinking": true,
+      "seed_set": "public",
+      "seed": 2,
+      "passed": true,
+      "score": 1.0,
+      "error": null,
+      "run_id": "2026-12-10T14-00Z_core",
+      "study": "quantduel"
+     },
+     {
+      "output_ref": "outputs/2026-12-10T14-00Z_core/s1-bugfix-0007__qwen3.8-27b-official-q4km__t1__s2.json",
+      "task_id": "s1-bugfix-0007",
+      "summary": "inventory-svc · bug fix",
+      "model_label": "M3",
+      "model_id": "qwen3.8-27b-official-q4km",
+      "suite": "s1_coding",
+      "thinking": true,
+      "seed_set": "public",
+      "seed": 2,
+      "passed": false,
+      "score": 0.0,
+      "error": null,
+      "run_id": "2026-12-10T14-00Z_core",
+      "study": "quantduel",
+      "completion_tokens": 2947,
+      "reasoning_tokens": 1806,
+      "latency_s": 58.3,
+      "tok_per_s": 38.9
+     },
+     {
+      "output_ref": "outputs/2026-12-10T14-00Z_core/s1-feature-0003__qwen3.8-27b-official-q4km__t1__s2.json",
+      "task_id": "s1-feature-0003",
+      "summary": "ledger-lite · feature",
+      "model_label": "M3",
+      "model_id": "qwen3.8-27b-official-q4km",
+      "suite": "s1_coding",
+      "thinking": true,
+      "seed_set": "public",
+      "seed": 2,
+      "passed": false,
+      "score": 0.0,
+      "error": null,
+      "run_id": "2026-12-10T14-00Z_core",
+      "study": "quantduel"
+     },
+     {
+      "output_ref": "outputs/2026-12-10T14-00Z_core/s1-feature-0004__qwen3.8-27b-official-q4km__t1__s2.json",
+      "task_id": "s1-feature-0004",
+      "summary": "csv-tools · feature",
+      "model_label": "M3",
+      "model_id": "qwen3.8-27b-official-q4km",
+      "suite": "s1_coding",
+      "thinking": true,
+      "seed_set": "public",
+      "seed": 2,
+      "passed": true,
+      "score": 1.0,
+      "error": null,
+      "run_id": "2026-12-10T14-00Z_core",
+      "study": "quantduel"
+     },
+     {
+      "output_ref": "outputs/2026-12-10T14-00Z_core/s1-bugfix-0008__qwen3.8-27b-official-q4km__t1__s2.json",
+      "task_id": "s1-bugfix-0008",
+      "summary": "csv-tools · bug fix",
+      "model_label": "M3",
+      "model_id": "qwen3.8-27b-official-q4km",
+      "suite": "s1_coding",
+      "thinking": true,
+      "seed_set": "public",
+      "seed": 2,
+      "passed": false,
+      "score": 0.0,
+      "error": "timeout",
+      "run_id": "2026-12-10T14-00Z_core",
+      "study": "quantduel"
+     }
+    ],
+    "total": 120,
+    "next_cursor": null
+   },
+   "outputs": {
+    "outputs/2026-12-10T14-00Z_core/s1-bugfix-0007__qwen3.8-27b-official-q4km__t1__s2.json": {
+     "ref": "outputs/2026-12-10T14-00Z_core/s1-bugfix-0007__qwen3.8-27b-official-q4km__t1__s2.json",
+     "task_id": "s1-bugfix-0007",
+     "thinking": true,
+     "reasoning": null,
+     "final_answer": null,
+     "messages": [
+      {
+       "role": "user",
+       "content": "Fix the failing reorder check in inventory-svc."
+      },
+      {
+       "role": "assistant",
+       "content": "",
+       "tool_calls": [
+        {
+         "function": {
+          "name": "read_file",
+          "arguments": "{\"path\": \"inventory/reorder.py\"}"
+         }
+        }
+       ]
+      },
+      {
+       "role": "tool",
+       "name": "read_file",
+       "content": "def needs_reorder(item, threshold): ..."
+      },
+      {
+       "role": "assistant",
+       "content": "",
+       "tool_calls": [
+        {
+         "function": {
+          "name": "apply_patch",
+          "arguments": "{\"file\": \"inventory/reorder.py\"}"
+         }
+        }
+       ]
+      },
+      {
+       "role": "tool",
+       "name": "apply_patch",
+       "content": "applied"
+      },
+      {
+       "role": "assistant",
+       "content": "Patched the reorder check."
+      }
+     ],
+     "grade": {
+      "passed": false,
+      "score": 0.0,
+      "grader": "s1_coding · score = 1 only if all hidden tests pass",
+      "rules": [
+       {
+        "name": "Patch applies cleanly",
+        "passed": true
+       },
+       {
+        "name": "Reorder tests pass (3 / 3)",
+        "passed": true
+       },
+       {
+        "name": "Bulk-update tests fail (0 / 2): rollback not handled",
+        "passed": false
+       },
+       {
+        "name": "Score 0.0 · passed false",
+        "passed": false
+       }
+      ]
+     },
+     "detail": {
+      "context": "repo inventory-svc (3 files, 412 lines)",
+      "diff": "--- a/inventory/reorder.py\n+++ b/inventory/reorder.py\n@@ -40,6 +40,7 @@\n def needs_reorder(item, threshold):\n-    if item.qty < threshold:\n-        return True\n+    if threshold <= 0:\n+        return False\n+    return item.qty <= threshold\n\n def bulk_update(items, changes):",
+      "patch_tool": "apply_patch",
+      "test_runner": "pytest",
+      "tests_passed": 7,
+      "tests_total": 9,
+      "meta": [
+       [
+        "turns",
+        "6 of 12"
+       ],
+       [
+        "tool calls",
+        "read_file ×4 · apply_patch ×2 · run_tests ×1"
+       ],
+       [
+        "completion_tokens",
+        "2,947"
+       ],
+       [
+        "reasoning_tokens",
+        "1,806"
+       ],
+       [
+        "latency_s",
+        "58.3"
+       ],
+       [
+        "tok_per_s",
+        "38.9"
+       ]
+      ],
+      "tests": [
+       {
+        "text": "tests/test_reorder.py::test_below_threshold PASSED",
+        "status": "pass"
+       },
+       {
+        "text": "tests/test_reorder.py::test_at_threshold PASSED",
+        "status": "pass"
+       },
+       {
+        "text": "tests/test_reorder.py::test_threshold_zero PASSED",
+        "status": "pass"
+       },
+       {
+        "text": "tests/test_bulk.py::test_bulk_update_rollback FAILED",
+        "status": "fail"
+       },
+       {
+        "text": "tests/test_bulk.py::test_bulk_update_partial FAILED",
+        "status": "fail"
+       },
+       {
+        "text": "… 4 more PASSED",
+        "status": "more"
+       },
+       {
+        "text": "========= 2 failed, 7 passed in 1.84s =========",
+        "status": "summary"
+       }
+      ]
+     }
+    }
+   }
+  },
+  "s17": {
+   "route": "/inspect/outputs%2F2026-12-10T14-00Z_core%2Fs3-multineedle-0213__qwen4-35b-a3b-unsloth-ud-q5kxl__t1__s3.json?study=quantduel&suite=s3_longctx&model=M2&length=32768",
+   "results": {
+    "items": [
+     {
+      "output_ref": "outputs/2026-12-10T14-00Z_core/s3-multineedle-0211__qwen4-35b-a3b-unsloth-ud-q5kxl__t1__s3.json",
+      "task_id": "s3-multineedle-0211",
+      "summary": "4 needles · 32,768",
+      "model_label": "M2",
+      "model_id": "qwen4-35b-a3b-unsloth-ud-q5kxl",
+      "suite": "s3_longctx",
+      "thinking": true,
+      "seed_set": "public",
+      "seed": 3,
+      "passed": true,
+      "score": 1.0,
+      "error": null,
+      "run_id": "2026-12-10T14-00Z_core",
+      "study": "quantduel"
+     },
+     {
+      "output_ref": "outputs/2026-12-10T14-00Z_core/s3-multineedle-0212__qwen4-35b-a3b-unsloth-ud-q5kxl__t1__s3.json",
+      "task_id": "s3-multineedle-0212",
+      "summary": "4 needles · 32,768",
+      "model_label": "M2",
+      "model_id": "qwen4-35b-a3b-unsloth-ud-q5kxl",
+      "suite": "s3_longctx",
+      "thinking": true,
+      "seed_set": "public",
+      "seed": 3,
+      "passed": true,
+      "score": 1.0,
+      "error": null,
+      "run_id": "2026-12-10T14-00Z_core",
+      "study": "quantduel"
+     },
+     {
+      "output_ref": "outputs/2026-12-10T14-00Z_core/s3-multineedle-0213__qwen4-35b-a3b-unsloth-ud-q5kxl__t1__s3.json",
+      "task_id": "s3-multineedle-0213",
+      "summary": "4 needles · 32,768",
+      "model_label": "M2",
+      "model_id": "qwen4-35b-a3b-unsloth-ud-q5kxl",
+      "suite": "s3_longctx",
+      "thinking": true,
+      "seed_set": "public",
+      "seed": 3,
+      "passed": false,
+      "score": 0.75,
+      "error": null,
+      "run_id": "2026-12-10T14-00Z_core",
+      "study": "quantduel",
+      "prompt_tokens": 32611,
+      "completion_tokens": 188,
+      "ttft_s": 6.84,
+      "latency_s": 9.4,
+      "tok_per_s": 62.0
+     },
+     {
+      "output_ref": "outputs/2026-12-10T14-00Z_core/s3-multihop-0088__qwen4-35b-a3b-unsloth-ud-q5kxl__t1__s3.json",
+      "task_id": "s3-multihop-0088",
+      "summary": "2 hops · 32,768",
+      "model_label": "M2",
+      "model_id": "qwen4-35b-a3b-unsloth-ud-q5kxl",
+      "suite": "s3_longctx",
+      "thinking": true,
+      "seed_set": "public",
+      "seed": 3,
+      "passed": false,
+      "score": 0.0,
+      "error": null,
+      "run_id": "2026-12-10T14-00Z_core",
+      "study": "quantduel"
+     },
+     {
+      "output_ref": "outputs/2026-12-10T14-00Z_core/s3-multihop-0089__qwen4-35b-a3b-unsloth-ud-q5kxl__t1__s3.json",
+      "task_id": "s3-multihop-0089",
+      "summary": "2 hops · 32,768",
+      "model_label": "M2",
+      "model_id": "qwen4-35b-a3b-unsloth-ud-q5kxl",
+      "suite": "s3_longctx",
+      "thinking": true,
+      "seed_set": "public",
+      "seed": 3,
+      "passed": true,
+      "score": 1.0,
+      "error": null,
+      "run_id": "2026-12-10T14-00Z_core",
+      "study": "quantduel"
+     },
+     {
+      "output_ref": "outputs/2026-12-10T14-00Z_core/s3-multihop-0090__qwen4-35b-a3b-unsloth-ud-q5kxl__t1__s3.json",
+      "task_id": "s3-multihop-0090",
+      "summary": "3 hops · 32,768",
+      "model_label": "M2",
+      "model_id": "qwen4-35b-a3b-unsloth-ud-q5kxl",
+      "suite": "s3_longctx",
+      "thinking": true,
+      "seed_set": "public",
+      "seed": 3,
+      "passed": false,
+      "score": 0.0,
+      "error": "context_overflow",
+      "run_id": "2026-12-10T14-00Z_core",
+      "study": "quantduel"
+     }
+    ],
+    "total": 72,
+    "next_cursor": null,
+    "note": "at 32,768 tokens"
+   },
+   "outputs": {
+    "outputs/2026-12-10T14-00Z_core/s3-multineedle-0213__qwen4-35b-a3b-unsloth-ud-q5kxl__t1__s3.json": {
+     "ref": "outputs/2026-12-10T14-00Z_core/s3-multineedle-0213__qwen4-35b-a3b-unsloth-ud-q5kxl__t1__s3.json",
+     "task_id": "s3-multineedle-0213",
+     "thinking": true,
+     "messages": [],
+     "final_answer": "58213; Tilburg-2; VX-4417; 6",
+     "grade": {
+      "passed": false,
+      "score": 0.75
+     },
+     "detail": {
+      "context": "length bucket 32,768",
+      "length": 32768,
+      "meta": [
+       [
+        "prompt_tokens",
+        "32,611"
+       ],
+       [
+        "loaded_ctx",
+        "65,536"
+       ],
+       [
+        "completion_tokens",
+        "188"
+       ],
+       [
+        "ttft_s",
+        "6.84"
+       ],
+       [
+        "latency_s",
+        "9.4"
+       ],
+       [
+        "tok_per_s",
+        "62.0"
+       ]
+      ],
+      "needles": [
+       {
+        "id": "N1",
+        "depth": 0.08,
+        "token_offset": 2620,
+        "expected": "order_id = 58213",
+        "answer": "58213",
+        "match": "exact"
+       },
+       {
+        "id": "N2",
+        "depth": 0.37,
+        "token_offset": 12124,
+        "expected": "warehouse = \"Tilburg-2\"",
+        "answer": "Tilburg-2",
+        "match": "exact"
+       },
+       {
+        "id": "N3",
+        "depth": 0.61,
+        "token_offset": 19988,
+        "expected": "code = \"VX-4471\"",
+        "answer": "VX-4417",
+        "match": "mismatch"
+       },
+       {
+        "id": "N4",
+        "depth": 0.92,
+        "token_offset": 30146,
+        "expected": "eta_days = 6",
+        "answer": "6",
+        "match": "numeric"
+       }
+      ],
+      "excerpts": {
+       "N3": {
+        "start_line": 1402,
+        "highlight": 1404,
+        "lines": [
+         "Shipment notes for batch 7 were filed by the night shift.",
+         "Pallets 3 and 4 were re-labelled after the scanner fault.",
+         "The release code for the Tilburg-2 transfer is VX-4471.",
+         "All other batches use the standard release procedure."
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
+  "st08": {
+   "route": "/inspect/outputs%2F2026-12-10T14-00Z_core%2Fs3-multihop-0190__qwen4-35b-a3b-unsloth-ud-q5kxl__t1__s2.json",
+   "results": {
+    "items": [
+     {
+      "output_ref": "outputs/2026-12-10T14-00Z_core/s3-multihop-0190__qwen4-35b-a3b-unsloth-ud-q5kxl__t1__s2.json",
+      "task_id": "s3-multihop-0190",
+      "summary": "3 hops · 65,536",
+      "model_label": "M2",
+      "model_id": "qwen4-35b-a3b-unsloth-ud-q5kxl",
+      "suite": "s3_longctx",
+      "thinking": true,
+      "seed_set": "public",
+      "seed": 2,
+      "passed": false,
+      "score": 0.0,
+      "error": "context_overflow",
+      "run_id": "2026-12-10T14-00Z_core",
+      "study": "quantduel",
+      "prompt_tokens": 66912
+     }
+    ],
+    "total": 1,
+    "next_cursor": null
+   },
+   "outputs": {
+    "outputs/2026-12-10T14-00Z_core/s3-multihop-0190__qwen4-35b-a3b-unsloth-ud-q5kxl__t1__s2.json": {
+     "ref": "outputs/2026-12-10T14-00Z_core/s3-multihop-0190__qwen4-35b-a3b-unsloth-ud-q5kxl__t1__s2.json",
+     "task_id": "s3-multihop-0190",
+     "thinking": true,
+     "messages": [],
+     "grade": {
+      "passed": false,
+      "score": 0
+     },
+     "detail": {
+      "context": "length bucket 65,536",
+      "overflow": {
+       "prompt_tokens": 66912,
+       "max_tokens": 2048,
+       "loaded_ctx": 65536
+      }
+     }
+    }
+   }
+  }
+ },
+ "suite_catalog": {
+  "s1_coding": {
+   "what": "Agentic coding",
+   "n_tasks": 40,
+   "grading": "hidden unit tests"
+  },
+  "s2_tools": {
+   "what": "Tool / function calling",
+   "n_tasks": 120,
+   "grading": "exact tool name + arguments"
+  },
+  "s3_longctx": {
+   "what": "Long context",
+   "n_tasks": 96,
+   "extra": "4k 16k 32k 64k",
+   "grading": "exact / numeric match"
+  },
+  "s4_reasoning": {
+   "what": "Reasoning (procedural)",
+   "n_tasks": 150,
+   "grading": "solver-verified"
+  },
+  "s5_ifeval": {
+   "what": "Instruction following & structured output",
+   "n_tasks": 120,
+   "grading": "programmatic validators"
+  },
+  "s6_efficiency": {
+   "what": "Efficiency",
+   "n_tasks": 30,
+   "unit": "runs",
+   "measured": true,
+   "grading": "measured · cost axis"
+  },
+  "s7_honesty": {
+   "what": "Honesty / calibration",
+   "n_tasks": 80,
+   "grading": "rule-based + human spot checks"
+  }
+ },
+ "study_validation": {
+  "valid": true,
+  "errors": [],
+  "warnings": [
+   {
+    "path": "hypotheses",
+    "code": "no_check",
+    "message": "H3–H6 have no check",
+    "detail": "They will appear in reports as text with links to the evidence, not as automatic verdicts."
+   }
+  ]
+ },
+ "study_validation_st14": {
+  "valid": false,
+  "errors": [
+   {
+    "path": "comparisons[1].b",
+    "code": "unknown_label",
+    "message": "M4 is not a model in this study (M1, M2, M3)",
+    "hint": "Not in this study. Pick M1, M2 or M3."
+   },
+   {
+    "path": "suites.s3_longctx.lengths[3]",
+    "code": "context_exceeded",
+    "message": "131072 exceeds the smallest loaded context (65,536 for M1)"
+   }
+  ],
+  "warnings": [
+   {
+    "path": "seeds.public",
+    "code": "few_seeds",
+    "message": "Only 1 public seed; CIs will be wide. 3 recommended."
+   }
+  ]
+ },
+ "preflight_st07": {
+  "ok": false,
+  "checked_at": "2026-12-12T09:28:41Z",
+  "estimate": {
+   "tasks_total": 11448,
+   "estimated_minutes": 780,
+   "basis_run": "2026-12-10T14-00Z_core"
+  },
+  "checks": [
+   {
+    "name": "config_valid",
+    "status": "pass",
+    "detail": "POST /api/studies/quantduel/validate → 0 errors",
+    "summary": "3 of 3 YAML valid"
+   },
+   {
+    "name": "private_seeds",
+    "status": "pass",
+    "detail": "CRUCIBLE_PRIVATE_SEEDS + CRUCIBLE_SEED_HMAC_KEY set (env) · values hidden",
+    "summary": "CRUCIBLE_PRIVATE_SEEDS + CRUCIBLE_SEED_HMAC_KEY set (env) · values hidden"
+   },
+   {
+    "name": "endpoint_up",
+    "status": "pass",
+    "detail": "gpu-box · GET /v1/models → 200 in 38 ms",
+    "summary": "gpu-box 38 ms"
+   },
+   {
+    "name": "model_loaded",
+    "status": "fail",
+    "detail": "Expected M1 qwen4-35b-a3b-official-q4km. Loaded: qwen4-35b-a3b-unsloth-ud-q5kxl (fingerprint 9c1e…b07). gpu-box is verify-only, so Crucible cannot swap it. Load M1 in LM Studio, then check again.",
+    "summary": "expected M1, found M2 build",
+    "title": "gpu-box has a different model loaded"
+   },
+   {
+    "name": "gpu_lock_free",
+    "status": "pass",
+    "detail": "No run holds gpu-box",
+    "summary": "No run holds gpu-box"
+   },
+   {
+    "name": "engine_matches",
+    "status": "warn",
+    "detail": "gpu-box llama.cpp b6120 ≠ b6098 used by 2026-12-10T14-00Z_core",
+    "note": "Quality results stay comparable. Speed comparisons against 2026-12-10T14-00Z_core will be refused (fairness.same_engine_required).",
+    "summary": "llama.cpp b6120 vs b6098 in core run"
+   },
+   {
+    "name": "context_fits",
+    "status": "skipped",
+    "detail": "M1 loaded with ctx 65536 · S3 prompts + max_tokens fit",
+    "summary": "waits for the right model"
+   }
+  ],
+  "operator_steps": [
+   "before_model: M2 — when M1 finishes, load qwen4-35b-a3b@ud-q5_k_xl on gpu-box (ctx 65536), then press Continue in the monitor."
+  ],
+  "run_id": "2026-12-12T09-30Z_private",
+  "operator_summary": null
+ },
+ "run_events": [
+  {
+   "event": "operator_prompt",
+   "ts": "2026-12-12T13:52:40Z",
+   "data": {
+    "summary": "Load M2 on gpu-box with ctx 65536, then Continue"
+   }
+  },
+  {
+   "event": "state",
+   "ts": "2026-12-12T13:58:12Z",
+   "data": {
+    "summary": "resumed after operator_prompt (M2 loaded, ctx 65536)"
+   }
+  },
+  {
+   "event": "progress",
+   "ts": "2026-12-12T16:40:58Z",
+   "data": {
+    "summary": "M2 off · s3_longctx 140/288"
+   }
+  },
+  {
+   "event": "host_check",
+   "ts": "2026-12-12T16:41:07Z",
+   "data": {
+    "summary": "gpu-box up · 38 ms · qwen4-35b-a3b@ud-q5_k_xl loaded"
+   }
+  },
+  {
+   "event": "task_result",
+   "ts": "2026-12-12T16:41:56Z",
+   "data": {
+    "summary": "s3-multihop-0115 · M2 off · error context_overflow"
+   }
+  },
+  {
+   "event": "task_result",
+   "ts": "2026-12-12T16:42:05Z",
+   "data": {
+    "summary": "s3-multihop-0116 · M2 off · passed · 9.8 s"
+   }
+  }
+ ],
+ "run_states": {
+  "st10": {
+   "status": "paused",
+   "sub_state": "waiting_operator",
+   "tasks_done": 3816,
+   "elapsed_s": 15720,
+   "paused_at": "2026-12-12T13:52:00Z",
+   "prompt": {
+    "prompt_id": "op-1",
+    "host": "gpu-box",
+    "backend": "lmstudio",
+    "host_mode": "verify-only",
+    "expected_label": "M2",
+    "model_id": "qwen4-35b-a3b-unsloth-ud-q5kxl",
+    "server_model_key": "qwen4-35b-a3b@ud-q5_k_xl",
+    "ctx_len": 65536
+   }
+  },
+  "st11": {
+   "status": "interrupted",
+   "stopped_at": "2026-12-12T16:42:00Z",
+   "error": "crucible ui --port 7860 stopped while M2 off · s3-multihop-0117 was running (SIGTERM)"
+  },
+  "st12": {
+   "status": "running",
+   "resumed_at": "2026-12-12T17:05:00Z",
+   "rerun": 0,
+   "resume_detail": "Restarted M2 off · s3-multihop-0117. Engine and model fingerprint match the interrupted session."
+  },
+  "st15": {
+   "status": "running"
+  }
+ },
+ "model_validation_st13": {
+  "valid": false,
+  "errors": [
+   {
+    "path": "id",
+    "code": "pattern",
+    "message": "Use lowercase letters, digits and hyphens, e.g. qwen4-35b-a3b-unsloth-ud-q4kxl"
+   },
+   {
+    "path": "serving.ctx_len",
+    "code": "max",
+    "message": "Must be ≤ 262,144 (max from GGUF metadata)"
+   },
+   {
+    "path": "artifact.sha256",
+    "code": "length",
+    "message": "Expected 64 hex characters (got 6)"
+   }
+  ],
+  "warnings": []
+ }
+}

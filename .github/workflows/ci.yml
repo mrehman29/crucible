@@ -79,31 +79,79 @@ jobs:
 
   # WP5 Console CI slots (enabled in WP5)
   console-lint:
-    if: false
     runs-on: ubuntu-latest
     steps:
-      - run: echo "WP5 console-lint placeholder"
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: console/package-lock.json
+      - run: npm ci
+        working-directory: console
+      - run: npm run lint
+        working-directory: console
+      - run: npm run check:api
+        working-directory: console
+      - name: Check Console model-name and study-label integrity
+        run: npm run check:names
+        working-directory: console
 
   console-test:
-    if: false
+    needs: [console-lint]
     runs-on: ubuntu-latest
     steps:
-      - run: echo "WP5 console-test placeholder"
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: console/package-lock.json
+      - run: npm ci
+        working-directory: console
+      - run: npm test -- --run
+        working-directory: console
+      - run: npm run build:package
+        working-directory: console
 
   console-e2e:
-    if: false
+    needs: [console-test]
     runs-on: ubuntu-latest
     steps:
-      - run: echo "WP5 console-e2e placeholder"
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: astral-sh/setup-uv@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: console/package-lock.json
+      - run: uv sync --all-extras --frozen
+      - run: npm ci
+        working-directory: console
+      - run: npx playwright install --with-deps chromium
+        working-directory: console
+      - name: Start mock backend on the WP5 port
+        run: uv run crucible mock-server --host 127.0.0.1 --port 8094 > /tmp/crucible-mock.log 2>&1 &
+      - run: npm run e2e:journey
+        working-directory: console
+      - run: npm run e2e:a11y
+        working-directory: console
+      - run: npm run e2e:screens
+        working-directory: console
+      - run: npm run compare:design
+        working-directory: console
 
   ci-ok:
-    needs: [lint, typecheck, secrets, audit, test]
+    needs: [lint, typecheck, secrets, audit, test, console-lint, console-test, console-e2e]
     if: always()
     runs-on: ubuntu-latest
     steps:
       - name: Verify all required CI jobs succeeded
         run: |
-          for r in "${{ needs.lint.result }}" "${{ needs.typecheck.result }}" "${{ needs.secrets.result }}" "${{ needs.audit.result }}" "${{ needs.test.result }}"; do
+          for r in "${{ needs.lint.result }}" "${{ needs.typecheck.result }}" "${{ needs.secrets.result }}" "${{ needs.audit.result }}" "${{ needs.test.result }}" "${{ needs.console-lint.result }}" "${{ needs.console-test.result }}" "${{ needs.console-e2e.result }}"; do
             if [ "$r" != "success" ]; then
               exit 1
             fi

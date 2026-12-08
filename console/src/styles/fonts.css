@@ -1,0 +1,25 @@
+/* Inter symbols outside the Latin subset (arrows, math) that the design draws with Inter, e.g. → and ≥. */
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url('../../node_modules/@fontsource/inter/files/inter-all-400-normal.woff') format('woff');
+  unicode-range: U+2010-2011, U+2190-21FF, U+2200-22FF, U+2190, U+2713, U+2715;
+}
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 500;
+  src: url('../../node_modules/@fontsource/inter/files/inter-all-500-normal.woff') format('woff');
+  unicode-range: U+2010-2011, U+2190-21FF, U+2200-22FF, U+2713, U+2715;
+}
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 600;
+  src: url('../../node_modules/@fontsource/inter/files/inter-all-600-normal.woff') format('woff');
+  unicode-range: U+2010-2011, U+2190-21FF, U+2200-22FF, U+2713, U+2715;
+}

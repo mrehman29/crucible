@@ -1,0 +1,11 @@
+import { chromium } from '@playwright/test';
+import { writeFileSync } from 'node:fs';
+const d = `${process.cwd()}/node_modules/@fontsource/inter/files/`;
+writeFileSync('.m.tmp.html', `<style>@font-face{font-family:I;font-weight:400;src:url(file://${d}inter-latin-400-normal.woff2)}@font-face{font-family:I;font-weight:500;src:url(file://${d}inter-latin-500-normal.woff2)} span{font-family:I;white-space:nowrap}</style><div style="font:14px I">x<b style="font-weight:500">x</b></div>`);
+const b = await chromium.launch({ args: ['--disable-lcd-text', '--font-render-hinting=none'] });
+const p = await b.newPage();
+await p.goto(`file://${process.cwd()}/.m.tmp.html`);
+await p.waitForTimeout(500);
+const T = JSON.parse(process.argv[2]);
+console.log((await p.evaluate((T) => T.map(([t,sz,w]) => { const s=document.createElement('span'); s.textContent=t; s.style.fontSize=sz+'px'; s.style.fontWeight=w; document.body.append(s); const x=s.getBoundingClientRect().width; s.remove(); return `${t}: ${x.toFixed(2)}`; }), T)).join('\n'));
+await b.close();
