@@ -2893,3 +2893,56 @@ table.state-table th[scope='row'] {
 .reference-board.state-board {
   gap: var(--space-16);
 }
+.reference-board.type-board {
+  gap: var(--space-20);
+}
+.swatch {
+  width: auto;
+  min-width: 150px;
+  gap: 6px;
+}
+.swatch > code {
+  white-space: nowrap;
+  line-height: 16px;
+}
+
+/* Cover board */
+.reference-board.cover-board {
+  padding: 64px 64px 64px;
+  gap: 24px;
+  align-content: start;
+}
+.cover-title {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.cover-title h1 {
+  margin: 0;
+  font-size: 28px;
+}
+.cover-mark {
+  color: var(--color-text-accent);
+}
+.cover-desc {
+  margin: 0;
+}
+.cover-card {
+  display: grid;
+  gap: 12px;
+}
+.cover-card h2,
+.cover-card p {
+  margin: 0;
+}
+table.cover-table td {
+  height: 37px;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+.cover-pills .badge {
+  height: 24px;
+}
+.cover-card {
+  gap: 14px;
+}

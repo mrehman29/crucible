@@ -2,6 +2,9 @@ import { useEffect } from 'react';
 import { useParams, useLocation } from 'react-router-dom';
 import { Icon, type IconName } from '../../components/Icon';
 import { Banner, StatusBadge } from '../../components/ui';
+import { call, client } from '../../api/client';
+import { toStudy } from '../../api/adapters';
+import { useApi } from '../../lib/useApi';
 
 /**
  * Design-reference harness: renders the non-screen Figma boards (cover, design system,
@@ -61,7 +64,7 @@ function TypeBoard() {
   return (
     <div className="reference-board type-board">
       <h1 className="t-display">Type ramp</h1>
-      <p className="t-secondary" style={{ margin: '0 0 8px' }}>Inter for UI text, JetBrains Mono for ids, paths, numbers in tables and code. Text styles bind to the Typography collection.</p>
+      <p className="t-secondary" style={{ margin: 0 }}>Inter for UI text, JetBrains Mono for ids, paths, numbers in tables and code. Text styles bind to the Typography collection.</p>
       {TYPE.map(([n, cls, spec]) => (
         <div key={n} className="row" style={{ gap: 24, flexWrap: 'nowrap' }}>
           <code style={{ width: 360, flex: 'none' }} className="t-secondary">
@@ -153,6 +156,58 @@ function FlowBoard() {
   );
 }
 
+/** Frame index, as design/tools/frames.json lists it (cover excluded). */
+const FRAME_INDEX: [string, string, string, string][] = [
+  ["Color · Light", "01 Design system", "Design system", "30:4152"],
+  ["Color · Dark", "01 Design system", "Design system", "30:4323"],
+  ["Type ramp", "01 Design system", "Design system", "30:4022"],
+  ["Spacing & radius", "01 Design system", "Design system", "30:4058"],
+  ["Components (incl. icons)", "01 Design system", "Design system", "32:780"],
+  ["F01 Main user flow", "02 Flows", "All areas (flow)", "31:2"],
+  ["S01 Home · 1440", "03 Screens", "Home", "12:2"],
+  ["S02 Models · Registry · 1440", "03 Screens", "Models", "13:322"],
+  ["S03 Models · Detail & check · 1440", "03 Screens", "Models", "13:771"],
+  ["S04 Models · Add model form · 1440", "03 Screens", "Models", "15:789"],
+  ["S05 Hosts & backends · 1440", "03 Screens", "Hosts & backends", "16:1383"],
+  ["S06 Studies · List · 1440", "03 Screens", "Studies", "16:1733"],
+  ["S07 Studies · Builder (setup) · 1440", "03 Screens", "Studies", "17:1583"],
+  ["S08 Studies · Builder (analysis) · 1440", "03 Screens", "Studies", "17:2140"],
+  ["S09 Run launcher · Preflight · 1440", "03 Screens", "Run launcher", "18:2239"],
+  ["S10 Run monitor · Live · 1440", "03 Screens", "Run monitor", "19:2489"],
+  ["S11 Results · Leaderboard · 1440", "03 Screens", "Results", "20:2767"],
+  ["S12 Results · 5-model study · 1440", "03 Screens", "Results", "22:3069"],
+  ["S13 Comparisons & hypotheses · 1440", "03 Screens", "Comparisons & hypotheses", "23:3329"],
+  ["S14 Charts · Gallery · 1440", "03 Screens", "Charts", "24:3610"],
+  ["S15 Output inspector · S2 tool trace · 1440", "03 Screens", "Output inspector", "25:3833"],
+  ["S16 Output inspector · S1 diff & tests · 1440", "03 Screens", "Output inspector", "26:4073"],
+  ["S17 Output inspector · S3 needles · 1440", "03 Screens", "Output inspector", "26:4458"],
+  ["S18 Efficiency · 1440", "03 Screens", "Efficiency", "28:4557"],
+  ["S19 Reports · 1440", "03 Screens", "Reports", "28:4914"],
+  ["S01 Home · 1024", "03 Screens", "Home", "28:5199"],
+  ["S02 Models · Registry · 1024", "03 Screens", "Models", "28:5600"],
+  ["S09 Run launcher · Preflight · 1024", "03 Screens", "Run launcher", "28:5956"],
+  ["S10 Run monitor · Live · 1024", "03 Screens", "Run monitor", "28:6275"],
+  ["S11 Results · Leaderboard · 1024", "03 Screens", "Results", "28:6779"],
+  ["S11 Results · Leaderboard · 1440 · Dark", "03 Screens", "Results", "28:7204"],
+  ["S10 Run monitor · Live · 1440 · Dark", "03 Screens", "Run monitor", "28:7420"],
+  ["ST01 Empty · Models registry", "04 States", "States", "29:2"],
+  ["ST02 Empty · Home first run", "04 States", "States", "29:238"],
+  ["ST03 Loading · Results", "04 States", "States", "29:449"],
+  ["ST04 Error · Results API 500", "04 States", "States", "29:634"],
+  ["ST05 Backend offline · Hosts", "04 States", "States", "29:795"],
+  ["ST06 Service offline · full page", "04 States", "States", "29:996"],
+  ["ST07 Wrong model loaded · Run launcher", "04 States", "States", "29:1016"],
+  ["ST08 Context overflow · Output inspector", "04 States", "States", "29:1251"],
+  ["ST09 Private seeds masked · Results & inspector", "04 States", "States", "30:1140"],
+  ["ST10 Run paused · Operator prompt", "04 States", "States", "30:1360"],
+  ["ST11 Run interrupted", "04 States", "States", "30:1553"],
+  ["ST12 Run resumed", "04 States", "States", "30:1726"],
+  ["ST13 Validation errors · Add model form", "04 States", "States", "30:1911"],
+  ["ST14 Validation errors · Study builder", "04 States", "States", "30:2119"],
+  ["ST15 Cancel run · Confirm dialog", "04 States", "States", "30:2335"],
+  ["ST16 State matrix", "04 States", "States", "30:2541"],
+];
+
 function Cover() {
   const pages = [
     ['00 Cover & index', 'This page: every frame and the A6 row it covers'],
@@ -161,17 +216,92 @@ function Cover() {
     ['03 Screens', 'S01–S19 at 1440; S01, S02, S09, S10, S11 at 1024; S10 and S11 in dark mode'],
     ['04 States', 'ST01–ST15 state frames and ST16 state matrix'],
   ];
-  const frames = ['Color · Light', 'Color · Dark', 'Type ramp', 'Spacing & radius', 'Components (incl. icons)', 'F01 Main user flow', ...Array.from({ length: 43 }, (_, i) => `Frame ${String(i + 1).padStart(2, '0')}`)];
+  // Sample names come from the service (fixtures in tests), never from Console source.
+  const studies = useApi((signal) => call(client.GET('/api/studies', { signal })), []);
+  const items = (studies.data?.items ?? []).map((x) => toStudy(x as Record<string, unknown>)).filter((x) => !x.name.startsWith('_'));
+  const main = items[0];
+  const big = items.find((x) => x.labels.length > (main?.labels.length ?? 0));
+  const short = (t: string | undefined, n: string) => (t ?? n).split(':')[0];
   return (
     <div className="reference-board cover-board">
-      <div className="row">
-        <span className="brand-mark"><Icon name="flask" size={16} /></span>
+      <div className="cover-title">
+        <Icon name="flask" className="cover-mark" />
         <h1 className="t-display">Crucible Console</h1>
       </div>
-      <p className="t-secondary" style={{ margin: 0 }}>WP0 design for the local web UI of Project Crucible (crucible ui). Covers every row of PLAN.md A6. Sample data is illustrative and computed by design/tools/sample_data.py so every number agrees across frames.</p>
-      <div className="cover-pills"><span className="chip">Status · in review (WP0)</span><span className="chip">Desktop 1440 · key screens 1024</span><span className="chip">Light + dark modes</span><span className="chip">WCAG AA checked</span><span className="chip">49 frames incl. cover</span></div>
-      <section className="cover-section"><h2 className="t-h3">Pages</h2><p>Open a page from the left panel</p><table className="data"><thead><tr><th>PAGE</th><th>CONTENTS</th></tr></thead><tbody>{pages.map(([page, contents]) => <tr key={page}><td>{page}</td><td>{contents}</td></tr>)}</tbody></table></section>
-      <section className="cover-section"><h2 className="t-h3">Frame index</h2><p>Same list as design/coverage.md; PNGs in design/frames/&lt;page&gt;__&lt;frame&gt;.png</p><table className="data"><thead><tr><th>FRAME</th><th>PAGE</th><th>A6 ROW</th><th>NODE</th></tr></thead><tbody>{frames.map((frame, i) => <tr key={`${frame}-${i}`}><td>{frame}</td><td>{i < 6 ? 'Design system' : i < 49 ? '03 Screens' : '04 States'}</td><td>{i < 6 ? 'Design system' : 'States'}</td><td className="mono">{i + 1}:2</td></tr>)}</tbody></table></section>
+      <p className="t-secondary cover-desc">
+        WP0 design for the local web UI of Project Crucible (crucible ui). Covers every row of PLAN.md A6. Sample data is illustrative and computed by design/tools/sample_data*.py so every number agrees across frames.
+        {main ? ` Main sample: ${short(main.title, main.name)} (${main.labels.join(', ')});` : ''}
+        {big ? ` S12 shows a ${big.labels.length}-model study to prove the layout scales from 2 to 8 models.` : ''}
+      </p>
+      <div className="cover-pills">
+        <StatusBadge status="info" tone="info" icon="info" label="Status · in review (WP0)" />
+        <StatusBadge status="note" tone="neutral" icon="clock" label="Desktop 1440 · key screens 1024" />
+        <StatusBadge status="note" tone="neutral" icon="clock" label="Light + dark modes" />
+        <StatusBadge status="pass" tone="success" icon="checkCircle" label="WCAG AA checked" />
+        <StatusBadge status="note" tone="neutral" icon="clock" label={`${FRAME_INDEX.length + 1} frames incl. cover`} />
+      </div>
+      <section className="card cover-card" aria-labelledby="cover-pages">
+        <div>
+          <h2 className="t-h3" id="cover-pages">Pages</h2>
+          <p className="t-small t-secondary">Open a page from the left panel</p>
+        </div>
+        <div className="table-wrap">
+          <table className="data fixed cover-table">
+            <colgroup>
+              <col style={{ width: 220 }} />
+              <col />
+            </colgroup>
+            <thead>
+              <tr>
+                <th scope="col">Page</th>
+                <th scope="col">Contents</th>
+              </tr>
+            </thead>
+            <tbody>
+              {pages.map(([page, contents]) => (
+                <tr key={page}>
+                  <td>{page}</td>
+                  <td>{contents}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+      <section className="card cover-card" aria-labelledby="cover-index">
+        <div>
+          <h2 className="t-h3" id="cover-index">Frame index</h2>
+          <p className="t-small t-secondary">Same list as design/coverage.md; PNGs in design/frames/&lt;page&gt;__&lt;frame&gt;.png</p>
+        </div>
+        <div className="table-wrap">
+          <table className="data fixed cover-table">
+            <colgroup>
+              <col />
+              <col style={{ width: 170 }} />
+              <col style={{ width: 230 }} />
+              <col style={{ width: 101 }} />
+            </colgroup>
+            <thead>
+              <tr>
+                <th scope="col">Frame</th>
+                <th scope="col">Page</th>
+                <th scope="col">A6 row</th>
+                <th scope="col">Node</th>
+              </tr>
+            </thead>
+            <tbody>
+              {FRAME_INDEX.map(([frame, page, a6, node]) => (
+                <tr key={node}>
+                  <td>{frame}</td>
+                  <td>{page}</td>
+                  <td>{a6}</td>
+                  <td className="mono">{node}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
     </div>
   );
 }
