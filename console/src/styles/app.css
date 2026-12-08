@@ -2269,3 +2269,210 @@ table.needle-table td.mono,
 table.needle-table td .mono {
   font-size: var(--font-size-mono-default);
 }
+
+/* Study builder (S07, S08, ST14) */
+.builder-grid {
+  display: grid;
+  grid-template-columns: 232px minmax(0, 1fr);
+  gap: var(--space-16);
+  align-items: start;
+}
+.builder-steps {
+  position: sticky;
+  top: 72px;
+}
+.builder-steps ol {
+  display: grid;
+  gap: var(--space-12);
+}
+.step {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  padding: var(--space-4) var(--space-8);
+  border-radius: var(--radius-md);
+  color: var(--color-text-primary);
+  line-height: var(--line-height-body-default);
+  text-decoration: none;
+}
+.step:hover {
+  background: var(--color-bg-subtle);
+  text-decoration: none;
+}
+.step.step-current {
+  background: var(--color-bg-accent-subtle);
+  color: var(--color-text-info-subtle);
+}
+.step-success .icon {
+  color: var(--color-text-success);
+}
+.step-warning .icon {
+  color: var(--color-text-warning);
+}
+.step-danger .icon {
+  color: var(--color-text-danger);
+}
+.step-muted .icon {
+  color: var(--color-text-secondary);
+}
+.builder-sections {
+  display: grid;
+  gap: var(--space-16);
+  min-width: 0;
+}
+.basics-row {
+  display: grid;
+  grid-template-columns: 280px minmax(0, 1fr);
+  gap: var(--space-16);
+}
+.builder-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--space-16);
+  align-items: start;
+}
+table.builder-models td,
+table.builder-compare td {
+  height: 55px;
+}
+table.builder-suites td {
+  height: 53px;
+}
+table.builder-weights td {
+  height: 37px;
+}
+table.problems-table td {
+  height: 35px;
+}
+.label-input.input {
+  width: auto;
+  height: 30px;
+  padding: 0 8px;
+}
+.model-name {
+  display: block;
+}
+.model-id {
+  display: block;
+  margin-top: 2px;
+  font-size: var(--font-size-mono-small);
+  line-height: var(--line-height-mono-small);
+}
+.tag-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+}
+.icon-plain {
+  display: inline-flex;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+.icon-plain:hover {
+  color: var(--color-text-primary);
+}
+td.ellipsis {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.btn-options {
+  margin-left: -25px;
+}
+.modes-row {
+  gap: var(--space-16);
+}
+.seeds-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+}
+.private-row {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-12);
+}
+.private-row .field {
+  width: 243px;
+}
+.input-plain {
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+.input-plain:focus-visible {
+  outline: 2px solid var(--color-border-focus);
+  outline-offset: 2px;
+}
+.input-plain.num {
+  text-align: right;
+}
+table.builder-compare select {
+  width: 126px;
+}
+.hyp-box {
+  display: grid;
+  gap: var(--space-8);
+  padding: var(--space-12);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-md);
+}
+.hyp-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+.hyp-check {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-8);
+}
+.hyp-check .mono,
+.hyp-writes,
+.yaml-box {
+  font-variant-ligatures: normal;
+}
+.hyp-writes {
+  margin: 0;
+  font-size: var(--font-size-mono-small);
+  line-height: var(--line-height-mono-small);
+}
+.hyp-more {
+  justify-self: start;
+}
+.yaml-box {
+  max-height: 378px;
+  overflow: auto;
+}
+.yaml-box .code-text {
+  white-space: pre;
+}
+.basics-row .field:has(input:disabled) {
+  opacity: 0.5;
+}
+.seeds-row {
+  min-height: 36px;
+}
+.hyp-box .btn-ghost {
+  min-height: 36px;
+}
+.hyp-more.link-button {
+  font-size: var(--font-size-body-small);
+  line-height: 16px;
+}
+.builder-sections .segment {
+  display: inline-flex;
+  justify-self: start;
+}
+table.builder-weights td {
+  white-space: nowrap;
+  overflow: visible;
+}

@@ -554,47 +554,70 @@
    },
    "comparisons": [
     {
-     "id": "C1"
+     "id": "C1",
+     "a": "M1",
+     "b": "M3",
+     "question": "Upgrade from Qwen3.8-27B to Qwen4?"
     },
     {
-     "id": "C2"
+     "id": "C2",
+     "a": "M2",
+     "b": "M1",
+     "question": "Is Unsloth Q5_K_XL worth the extra VRAM?"
     },
     {
-     "id": "C3"
+     "id": "C3",
+     "a": "M2",
+     "b": "M3",
+     "question": "With ~20–25 GB VRAM, which to run?"
     }
    ],
    "hypotheses": [
     {
      "id": "H1",
-     "text": "H1",
+     "text": "M1 ≥ M3 on Crucible Score",
      "check": {
-      "metric": "crucible_score"
+      "metric": "crucible_score",
+      "compare": [
+       "M1",
+       "M3"
+      ],
+      "expect": ">="
      }
     },
     {
      "id": "H2",
-     "text": "H2",
+     "text": "M1 generates ≥ 2× faster than M3",
      "check": {
-      "metric": "crucible_score"
+      "metric": "gen_tok_per_s",
+      "compare": [
+       "M1",
+       "M3"
+      ],
+      "expect": "ratio>=2"
      }
     },
     {
      "id": "H3",
-     "text": "H3"
+     "text": "M2 beats M1 clearly on long context and tool calling, but by little on short reasoning"
     },
     {
      "id": "H4",
-     "text": "H4"
+     "text": "M2's extra VRAM causes CPU offload on a 24 GB card"
     },
     {
      "id": "H5",
-     "text": "H5"
+     "text": "Thinking on helps reasoning more than coding"
     },
     {
      "id": "H6",
-     "text": "H6"
+     "text": "All three keep honesty scores within 5 points"
     }
-   ]
+   ],
+   "score_weights": "default",
+   "fairness": {
+    "same_engine_required": true
+   }
   },
   {
    "name": "smallmix5",
@@ -979,6 +1002,11 @@
    },
    {
     "click": "button:has-text('Generate')"
+   }
+  ],
+  "s08": [
+   {
+    "click": "nav[aria-label='Study builder sections'] a:has-text('6. Comparisons')"
    }
   ]
  },
@@ -2254,5 +2282,80 @@
     }
    }
   }
+ },
+ "suite_catalog": {
+  "s1_coding": {
+   "what": "Agentic coding",
+   "n_tasks": 40,
+   "grading": "hidden unit tests"
+  },
+  "s2_tools": {
+   "what": "Tool / function calling",
+   "n_tasks": 120,
+   "grading": "exact tool name + arguments"
+  },
+  "s3_longctx": {
+   "what": "Long context",
+   "n_tasks": 96,
+   "extra": "4k 16k 32k 64k",
+   "grading": "exact / numeric match"
+  },
+  "s4_reasoning": {
+   "what": "Reasoning (procedural)",
+   "n_tasks": 150,
+   "grading": "solver-verified"
+  },
+  "s5_ifeval": {
+   "what": "Instruction following & structured output",
+   "n_tasks": 120,
+   "grading": "programmatic validators"
+  },
+  "s6_efficiency": {
+   "what": "Efficiency",
+   "n_tasks": 30,
+   "unit": "runs",
+   "measured": true,
+   "grading": "measured · cost axis"
+  },
+  "s7_honesty": {
+   "what": "Honesty / calibration",
+   "n_tasks": 80,
+   "grading": "rule-based + human spot checks"
+  }
+ },
+ "study_validation": {
+  "valid": true,
+  "errors": [],
+  "warnings": [
+   {
+    "path": "hypotheses",
+    "code": "no_check",
+    "message": "H3–H6 have no check",
+    "detail": "They will appear in reports as text with links to the evidence, not as automatic verdicts."
+   }
+  ]
+ },
+ "study_validation_st14": {
+  "valid": false,
+  "errors": [
+   {
+    "path": "comparisons[1].b",
+    "code": "unknown_label",
+    "message": "M4 is not a model in this study (M1, M2, M3)",
+    "hint": "Not in this study. Pick M1, M2 or M3."
+   },
+   {
+    "path": "suites.s3_longctx.lengths[3]",
+    "code": "context_exceeded",
+    "message": "131072 exceeds the smallest loaded context (65,536 for M1)"
+   }
+  ],
+  "warnings": [
+   {
+    "path": "seeds.public",
+    "code": "few_seeds",
+    "message": "Only 1 public seed; CIs will be wide. 3 recommended."
+   }
+  ]
  }
 }

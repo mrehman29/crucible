@@ -151,7 +151,12 @@ export const test = base.extend({
        if (path.includes('/studies/')) {
          const name = decodeURIComponent(path.split('/studies/')[1]?.split('/')[0] ?? '');
          const configured = (frames.studies ?? []).find((item: Obj) => item.name === name);
-         return route.fulfill(json({ study: configured ?? study(data) }));
+         const validation = ctx.state === 'st14' ? frames.study_validation_st14 : frames.study_validation;
+         if (path.endsWith('/validate')) return route.fulfill(json(validation));
+         const spec = configured && ctx.state === 'st14'
+           ? { ...configured, comparisons: configured.comparisons.map((c: Obj) => (c.id === 'C2' ? { ...c, b: 'M4' } : c)), seeds: { ...configured.seeds, public: [1] } }
+           : configured;
+         return route.fulfill(json({ study: spec ?? study(data), validation: configured ? { ...frames.study_validation, ...(ctx.state === 'st14' ? { valid: true, errors: [], warnings: [] } : {}) } : undefined, suite_catalog: frames.suite_catalog }));
        }
       if (path.endsWith('/runs')) return route.fulfill(json({ items: ctx.state === 'st02' ? [] : frames.runs }));
        if (path.includes('/runs/preflight')) return route.fulfill(json({ ...frames.preflight, ok: ctx.state !== 'st07', checks: frames.preflight.checks.map((check: Obj) => check.name === 'model_loaded' && ctx.state === 'st07' ? { ...check, status: 'fail', detail: 'Expected model is not loaded' } : check) }));
