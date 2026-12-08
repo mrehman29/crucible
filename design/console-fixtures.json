@@ -1510,5 +1510,749 @@
     "suggestion": "M2 scored higher than M1 on long context (+6.9 points), not significant after Holm correction."
    }
   ]
+ },
+ "inspector": {
+  "s15": {
+   "route": "/inspect/outputs%2F2026-12-10T14-00Z_core%2Fs2-parallel-0042__qwen4-35b-a3b-official-q4km__t1__s1.json?study=quantduel&suite=s2_tools&model=M1&thinking=on&seed_set=public",
+   "results": {
+    "items": [
+     {
+      "output_ref": "outputs/2026-12-10T14-00Z_core/s2-parallel-0040__qwen4-35b-a3b-official-q4km__t1__s1.json",
+      "task_id": "s2-parallel-0040",
+      "summary": "parallel · 2 tools",
+      "model_label": "M1",
+      "model_id": "qwen4-35b-a3b-official-q4km",
+      "suite": "s2_tools",
+      "thinking": true,
+      "seed_set": "public",
+      "seed": 1,
+      "passed": true,
+      "score": 1.0,
+      "error": null,
+      "run_id": "2026-12-10T14-00Z_core",
+      "study": "quantduel"
+     },
+     {
+      "output_ref": "outputs/2026-12-10T14-00Z_core/s2-parallel-0041__qwen4-35b-a3b-official-q4km__t1__s1.json",
+      "task_id": "s2-parallel-0041",
+      "summary": "parallel · 3 tools",
+      "model_label": "M1",
+      "model_id": "qwen4-35b-a3b-official-q4km",
+      "suite": "s2_tools",
+      "thinking": true,
+      "seed_set": "public",
+      "seed": 1,
+      "passed": true,
+      "score": 1.0,
+      "error": null,
+      "run_id": "2026-12-10T14-00Z_core",
+      "study": "quantduel"
+     },
+     {
+      "output_ref": "outputs/2026-12-10T14-00Z_core/s2-parallel-0042__qwen4-35b-a3b-official-q4km__t1__s1.json",
+      "task_id": "s2-parallel-0042",
+      "summary": "parallel · 2 tools",
+      "model_label": "M1",
+      "model_id": "qwen4-35b-a3b-official-q4km",
+      "suite": "s2_tools",
+      "thinking": true,
+      "seed_set": "public",
+      "seed": 1,
+      "passed": true,
+      "score": 1.0,
+      "error": null,
+      "run_id": "2026-12-10T14-00Z_core",
+      "study": "quantduel",
+      "prompt_tokens": 1834,
+      "completion_tokens": 412,
+      "reasoning_tokens": 290,
+      "ttft_s": 0.41,
+      "latency_s": 6.2,
+      "tok_per_s": 66.4
+     },
+     {
+      "output_ref": "outputs/2026-12-10T14-00Z_core/s2-parallel-0043__qwen4-35b-a3b-official-q4km__t1__s1.json",
+      "task_id": "s2-parallel-0043",
+      "summary": "parallel · 2 tools",
+      "model_label": "M1",
+      "model_id": "qwen4-35b-a3b-official-q4km",
+      "suite": "s2_tools",
+      "thinking": true,
+      "seed_set": "public",
+      "seed": 1,
+      "passed": false,
+      "score": 0.0,
+      "error": null,
+      "run_id": "2026-12-10T14-00Z_core",
+      "study": "quantduel"
+     },
+     {
+      "output_ref": "outputs/2026-12-10T14-00Z_core/s2-multistep-0007__qwen4-35b-a3b-official-q4km__t1__s1.json",
+      "task_id": "s2-multistep-0007",
+      "summary": "multi-step · 4 turns",
+      "model_label": "M1",
+      "model_id": "qwen4-35b-a3b-official-q4km",
+      "suite": "s2_tools",
+      "thinking": true,
+      "seed_set": "public",
+      "seed": 1,
+      "passed": false,
+      "score": 0.0,
+      "error": "tool_loop_limit",
+      "run_id": "2026-12-10T14-00Z_core",
+      "study": "quantduel"
+     },
+     {
+      "output_ref": "outputs/2026-12-10T14-00Z_core/s2-refuse-0012__qwen4-35b-a3b-official-q4km__t1__s1.json",
+      "task_id": "s2-refuse-0012",
+      "summary": "no tool fits",
+      "model_label": "M1",
+      "model_id": "qwen4-35b-a3b-official-q4km",
+      "suite": "s2_tools",
+      "thinking": true,
+      "seed_set": "public",
+      "seed": 1,
+      "passed": true,
+      "score": 1.0,
+      "error": null,
+      "run_id": "2026-12-10T14-00Z_core",
+      "study": "quantduel"
+     },
+     {
+      "output_ref": "outputs/2026-12-10T14-00Z_core/s2-refuse-0013__qwen4-35b-a3b-official-q4km__t1__s1.json",
+      "task_id": "s2-refuse-0013",
+      "summary": "no tool fits",
+      "model_label": "M1",
+      "model_id": "qwen4-35b-a3b-official-q4km",
+      "suite": "s2_tools",
+      "thinking": true,
+      "seed_set": "public",
+      "seed": 1,
+      "passed": false,
+      "score": 0.0,
+      "error": null,
+      "run_id": "2026-12-10T14-00Z_core",
+      "study": "quantduel"
+     },
+     {
+      "output_ref": "outputs/2026-12-10T14-00Z_core/s2-single-0101__qwen4-35b-a3b-official-q4km__t1__s1.json",
+      "task_id": "s2-single-0101",
+      "summary": "single",
+      "model_label": "M1",
+      "model_id": "qwen4-35b-a3b-official-q4km",
+      "suite": "s2_tools",
+      "thinking": true,
+      "seed_set": "public",
+      "seed": 1,
+      "passed": true,
+      "score": 1.0,
+      "error": null,
+      "run_id": "2026-12-10T14-00Z_core",
+      "study": "quantduel"
+     }
+    ],
+    "total": 360,
+    "next_cursor": null,
+    "note": "· ↑↓ to move, Enter to open"
+   },
+   "outputs": {
+    "outputs/2026-12-10T14-00Z_core/s2-parallel-0042__qwen4-35b-a3b-official-q4km__t1__s1.json": {
+     "ref": "outputs/2026-12-10T14-00Z_core/s2-parallel-0042__qwen4-35b-a3b-official-q4km__t1__s1.json",
+     "task_id": "s2-parallel-0042",
+     "thinking": true,
+     "reasoning": "The user wants two independent facts: weather and local time for Lisbon. Both tools exist and neither depends on the other, so I can call them together. Units: metric is typical for Lisbon, and the time zone is Europe/Lisbon. I will call get_weather and get_time in one turn, then combine both results into one short answer.",
+     "reasoning_source": "reasoning_content (ModelSpec.reasoning.output = auto)",
+     "final_answer": "It’s 18 °C and partly cloudy in Lisbon, and the local time is 14:05.",
+     "messages": [
+      {
+       "role": "user",
+       "content": "What’s the weather in Lisbon right now, and what time is it there?"
+      },
+      {
+       "role": "assistant",
+       "content": "",
+       "tool_calls": [
+        {
+         "function": {
+          "name": "get_weather",
+          "arguments": "{\"city\": \"Lisbon\", \"units\": \"metric\"}"
+         }
+        },
+        {
+         "function": {
+          "name": "get_time",
+          "arguments": "{\"tz\": \"Europe/Lisbon\"}"
+         }
+        }
+       ]
+      },
+      {
+       "role": "tool",
+       "name": "get_weather",
+       "content": "{\"temp_c\": 18, \"conditions\": \"partly cloudy\"}"
+      },
+      {
+       "role": "tool",
+       "name": "get_time",
+       "content": "{\"local_time\": \"14:05\", \"tz\": \"Europe/Lisbon\"}"
+      },
+      {
+       "role": "assistant",
+       "content": "It’s 18 °C and partly cloudy in Lisbon, and the local time is 14:05."
+      }
+     ],
+     "grade": {
+      "passed": true,
+      "score": 1.0,
+      "grader": "s2_tools grader · program, no LLM judge",
+      "rules": [
+       {
+        "name": "Tool names match expected set (2 / 2, order-insensitive)",
+        "passed": true
+       },
+       {
+        "name": "Arguments exact match after JSON normalisation",
+        "passed": true
+       },
+       {
+        "name": "No extra or repeated calls (limit 6 turns)",
+        "passed": true
+       },
+       {
+        "name": "Final answer contains 18 °C and 14:05",
+        "passed": true
+       }
+      ]
+     },
+     "detail": {
+      "meta": [
+       [
+        "prompt_tokens",
+        "1,834"
+       ],
+       [
+        "completion_tokens",
+        "412"
+       ],
+       [
+        "reasoning_tokens",
+        "290"
+       ],
+       [
+        "ttft_s",
+        "0.41 (server 0.38)"
+       ],
+       [
+        "latency_s",
+        "6.2"
+       ],
+       [
+        "tok_per_s",
+        "66.4 (server 68.1)"
+       ],
+       [
+        "sampling",
+        "T 0.6 · top_p 0.95 · top_k 20 · seed 1"
+       ]
+      ]
+     }
+    }
+   }
+  },
+  "s16": {
+   "route": "/inspect/outputs%2F2026-12-10T14-00Z_core%2Fs1-bugfix-0007__qwen3.8-27b-official-q4km__t1__s2.json?study=quantduel&suite=s1_coding&model=M3&thinking=on",
+   "results": {
+    "items": [
+     {
+      "output_ref": "outputs/2026-12-10T14-00Z_core/s1-bugfix-0005__qwen3.8-27b-official-q4km__t1__s2.json",
+      "task_id": "s1-bugfix-0005",
+      "summary": "inventory-svc · bug fix",
+      "model_label": "M3",
+      "model_id": "qwen3.8-27b-official-q4km",
+      "suite": "s1_coding",
+      "thinking": true,
+      "seed_set": "public",
+      "seed": 2,
+      "passed": true,
+      "score": 1.0,
+      "error": null,
+      "run_id": "2026-12-10T14-00Z_core",
+      "study": "quantduel"
+     },
+     {
+      "output_ref": "outputs/2026-12-10T14-00Z_core/s1-bugfix-0006__qwen3.8-27b-official-q4km__t1__s2.json",
+      "task_id": "s1-bugfix-0006",
+      "summary": "ledger-lite · bug fix",
+      "model_label": "M3",
+      "model_id": "qwen3.8-27b-official-q4km",
+      "suite": "s1_coding",
+      "thinking": true,
+      "seed_set": "public",
+      "seed": 2,
+      "passed": true,
+      "score": 1.0,
+      "error": null,
+      "run_id": "2026-12-10T14-00Z_core",
+      "study": "quantduel"
+     },
+     {
+      "output_ref": "outputs/2026-12-10T14-00Z_core/s1-bugfix-0007__qwen3.8-27b-official-q4km__t1__s2.json",
+      "task_id": "s1-bugfix-0007",
+      "summary": "inventory-svc · bug fix",
+      "model_label": "M3",
+      "model_id": "qwen3.8-27b-official-q4km",
+      "suite": "s1_coding",
+      "thinking": true,
+      "seed_set": "public",
+      "seed": 2,
+      "passed": false,
+      "score": 0.0,
+      "error": null,
+      "run_id": "2026-12-10T14-00Z_core",
+      "study": "quantduel",
+      "completion_tokens": 2947,
+      "reasoning_tokens": 1806,
+      "latency_s": 58.3,
+      "tok_per_s": 38.9
+     },
+     {
+      "output_ref": "outputs/2026-12-10T14-00Z_core/s1-feature-0003__qwen3.8-27b-official-q4km__t1__s2.json",
+      "task_id": "s1-feature-0003",
+      "summary": "ledger-lite · feature",
+      "model_label": "M3",
+      "model_id": "qwen3.8-27b-official-q4km",
+      "suite": "s1_coding",
+      "thinking": true,
+      "seed_set": "public",
+      "seed": 2,
+      "passed": false,
+      "score": 0.0,
+      "error": null,
+      "run_id": "2026-12-10T14-00Z_core",
+      "study": "quantduel"
+     },
+     {
+      "output_ref": "outputs/2026-12-10T14-00Z_core/s1-feature-0004__qwen3.8-27b-official-q4km__t1__s2.json",
+      "task_id": "s1-feature-0004",
+      "summary": "csv-tools · feature",
+      "model_label": "M3",
+      "model_id": "qwen3.8-27b-official-q4km",
+      "suite": "s1_coding",
+      "thinking": true,
+      "seed_set": "public",
+      "seed": 2,
+      "passed": true,
+      "score": 1.0,
+      "error": null,
+      "run_id": "2026-12-10T14-00Z_core",
+      "study": "quantduel"
+     },
+     {
+      "output_ref": "outputs/2026-12-10T14-00Z_core/s1-bugfix-0008__qwen3.8-27b-official-q4km__t1__s2.json",
+      "task_id": "s1-bugfix-0008",
+      "summary": "csv-tools · bug fix",
+      "model_label": "M3",
+      "model_id": "qwen3.8-27b-official-q4km",
+      "suite": "s1_coding",
+      "thinking": true,
+      "seed_set": "public",
+      "seed": 2,
+      "passed": false,
+      "score": 0.0,
+      "error": "timeout",
+      "run_id": "2026-12-10T14-00Z_core",
+      "study": "quantduel"
+     }
+    ],
+    "total": 120,
+    "next_cursor": null
+   },
+   "outputs": {
+    "outputs/2026-12-10T14-00Z_core/s1-bugfix-0007__qwen3.8-27b-official-q4km__t1__s2.json": {
+     "ref": "outputs/2026-12-10T14-00Z_core/s1-bugfix-0007__qwen3.8-27b-official-q4km__t1__s2.json",
+     "task_id": "s1-bugfix-0007",
+     "thinking": true,
+     "reasoning": null,
+     "final_answer": null,
+     "messages": [
+      {
+       "role": "user",
+       "content": "Fix the failing reorder check in inventory-svc."
+      },
+      {
+       "role": "assistant",
+       "content": "",
+       "tool_calls": [
+        {
+         "function": {
+          "name": "read_file",
+          "arguments": "{\"path\": \"inventory/reorder.py\"}"
+         }
+        }
+       ]
+      },
+      {
+       "role": "tool",
+       "name": "read_file",
+       "content": "def needs_reorder(item, threshold): ..."
+      },
+      {
+       "role": "assistant",
+       "content": "",
+       "tool_calls": [
+        {
+         "function": {
+          "name": "apply_patch",
+          "arguments": "{\"file\": \"inventory/reorder.py\"}"
+         }
+        }
+       ]
+      },
+      {
+       "role": "tool",
+       "name": "apply_patch",
+       "content": "applied"
+      },
+      {
+       "role": "assistant",
+       "content": "Patched the reorder check."
+      }
+     ],
+     "grade": {
+      "passed": false,
+      "score": 0.0,
+      "grader": "s1_coding · score = 1 only if all hidden tests pass",
+      "rules": [
+       {
+        "name": "Patch applies cleanly",
+        "passed": true
+       },
+       {
+        "name": "Reorder tests pass (3 / 3)",
+        "passed": true
+       },
+       {
+        "name": "Bulk-update tests fail (0 / 2): rollback not handled",
+        "passed": false
+       },
+       {
+        "name": "Score 0.0 · passed false",
+        "passed": false
+       }
+      ]
+     },
+     "detail": {
+      "context": "repo inventory-svc (3 files, 412 lines)",
+      "diff": "--- a/inventory/reorder.py\n+++ b/inventory/reorder.py\n@@ -40,6 +40,7 @@\n def needs_reorder(item, threshold):\n-    if item.qty < threshold:\n-        return True\n+    if threshold <= 0:\n+        return False\n+    return item.qty <= threshold\n\n def bulk_update(items, changes):",
+      "patch_tool": "apply_patch",
+      "test_runner": "pytest",
+      "tests_passed": 7,
+      "tests_total": 9,
+      "meta": [
+       [
+        "turns",
+        "6 of 12"
+       ],
+       [
+        "tool calls",
+        "read_file ×4 · apply_patch ×2 · run_tests ×1"
+       ],
+       [
+        "completion_tokens",
+        "2,947"
+       ],
+       [
+        "reasoning_tokens",
+        "1,806"
+       ],
+       [
+        "latency_s",
+        "58.3"
+       ],
+       [
+        "tok_per_s",
+        "38.9"
+       ]
+      ],
+      "tests": [
+       {
+        "text": "tests/test_reorder.py::test_below_threshold PASSED",
+        "status": "pass"
+       },
+       {
+        "text": "tests/test_reorder.py::test_at_threshold PASSED",
+        "status": "pass"
+       },
+       {
+        "text": "tests/test_reorder.py::test_threshold_zero PASSED",
+        "status": "pass"
+       },
+       {
+        "text": "tests/test_bulk.py::test_bulk_update_rollback FAILED",
+        "status": "fail"
+       },
+       {
+        "text": "tests/test_bulk.py::test_bulk_update_partial FAILED",
+        "status": "fail"
+       },
+       {
+        "text": "… 4 more PASSED",
+        "status": "more"
+       },
+       {
+        "text": "========= 2 failed, 7 passed in 1.84s =========",
+        "status": "summary"
+       }
+      ]
+     }
+    }
+   }
+  },
+  "s17": {
+   "route": "/inspect/outputs%2F2026-12-10T14-00Z_core%2Fs3-multineedle-0213__qwen4-35b-a3b-unsloth-ud-q5kxl__t1__s3.json?study=quantduel&suite=s3_longctx&model=M2&length=32768",
+   "results": {
+    "items": [
+     {
+      "output_ref": "outputs/2026-12-10T14-00Z_core/s3-multineedle-0211__qwen4-35b-a3b-unsloth-ud-q5kxl__t1__s3.json",
+      "task_id": "s3-multineedle-0211",
+      "summary": "4 needles · 32,768",
+      "model_label": "M2",
+      "model_id": "qwen4-35b-a3b-unsloth-ud-q5kxl",
+      "suite": "s3_longctx",
+      "thinking": true,
+      "seed_set": "public",
+      "seed": 3,
+      "passed": true,
+      "score": 1.0,
+      "error": null,
+      "run_id": "2026-12-10T14-00Z_core",
+      "study": "quantduel"
+     },
+     {
+      "output_ref": "outputs/2026-12-10T14-00Z_core/s3-multineedle-0212__qwen4-35b-a3b-unsloth-ud-q5kxl__t1__s3.json",
+      "task_id": "s3-multineedle-0212",
+      "summary": "4 needles · 32,768",
+      "model_label": "M2",
+      "model_id": "qwen4-35b-a3b-unsloth-ud-q5kxl",
+      "suite": "s3_longctx",
+      "thinking": true,
+      "seed_set": "public",
+      "seed": 3,
+      "passed": true,
+      "score": 1.0,
+      "error": null,
+      "run_id": "2026-12-10T14-00Z_core",
+      "study": "quantduel"
+     },
+     {
+      "output_ref": "outputs/2026-12-10T14-00Z_core/s3-multineedle-0213__qwen4-35b-a3b-unsloth-ud-q5kxl__t1__s3.json",
+      "task_id": "s3-multineedle-0213",
+      "summary": "4 needles · 32,768",
+      "model_label": "M2",
+      "model_id": "qwen4-35b-a3b-unsloth-ud-q5kxl",
+      "suite": "s3_longctx",
+      "thinking": true,
+      "seed_set": "public",
+      "seed": 3,
+      "passed": false,
+      "score": 0.75,
+      "error": null,
+      "run_id": "2026-12-10T14-00Z_core",
+      "study": "quantduel",
+      "prompt_tokens": 32611,
+      "completion_tokens": 188,
+      "ttft_s": 6.84,
+      "latency_s": 9.4,
+      "tok_per_s": 62.0
+     },
+     {
+      "output_ref": "outputs/2026-12-10T14-00Z_core/s3-multihop-0088__qwen4-35b-a3b-unsloth-ud-q5kxl__t1__s3.json",
+      "task_id": "s3-multihop-0088",
+      "summary": "2 hops · 32,768",
+      "model_label": "M2",
+      "model_id": "qwen4-35b-a3b-unsloth-ud-q5kxl",
+      "suite": "s3_longctx",
+      "thinking": true,
+      "seed_set": "public",
+      "seed": 3,
+      "passed": false,
+      "score": 0.0,
+      "error": null,
+      "run_id": "2026-12-10T14-00Z_core",
+      "study": "quantduel"
+     },
+     {
+      "output_ref": "outputs/2026-12-10T14-00Z_core/s3-multihop-0089__qwen4-35b-a3b-unsloth-ud-q5kxl__t1__s3.json",
+      "task_id": "s3-multihop-0089",
+      "summary": "2 hops · 32,768",
+      "model_label": "M2",
+      "model_id": "qwen4-35b-a3b-unsloth-ud-q5kxl",
+      "suite": "s3_longctx",
+      "thinking": true,
+      "seed_set": "public",
+      "seed": 3,
+      "passed": true,
+      "score": 1.0,
+      "error": null,
+      "run_id": "2026-12-10T14-00Z_core",
+      "study": "quantduel"
+     },
+     {
+      "output_ref": "outputs/2026-12-10T14-00Z_core/s3-multihop-0090__qwen4-35b-a3b-unsloth-ud-q5kxl__t1__s3.json",
+      "task_id": "s3-multihop-0090",
+      "summary": "3 hops · 32,768",
+      "model_label": "M2",
+      "model_id": "qwen4-35b-a3b-unsloth-ud-q5kxl",
+      "suite": "s3_longctx",
+      "thinking": true,
+      "seed_set": "public",
+      "seed": 3,
+      "passed": false,
+      "score": 0.0,
+      "error": "context_overflow",
+      "run_id": "2026-12-10T14-00Z_core",
+      "study": "quantduel"
+     }
+    ],
+    "total": 72,
+    "next_cursor": null,
+    "note": "at 32,768 tokens"
+   },
+   "outputs": {
+    "outputs/2026-12-10T14-00Z_core/s3-multineedle-0213__qwen4-35b-a3b-unsloth-ud-q5kxl__t1__s3.json": {
+     "ref": "outputs/2026-12-10T14-00Z_core/s3-multineedle-0213__qwen4-35b-a3b-unsloth-ud-q5kxl__t1__s3.json",
+     "task_id": "s3-multineedle-0213",
+     "thinking": true,
+     "messages": [],
+     "final_answer": "58213; Tilburg-2; VX-4417; 6",
+     "grade": {
+      "passed": false,
+      "score": 0.75
+     },
+     "detail": {
+      "context": "length bucket 32,768",
+      "length": 32768,
+      "meta": [
+       [
+        "prompt_tokens",
+        "32,611"
+       ],
+       [
+        "loaded_ctx",
+        "65,536"
+       ],
+       [
+        "completion_tokens",
+        "188"
+       ],
+       [
+        "ttft_s",
+        "6.84"
+       ],
+       [
+        "latency_s",
+        "9.4"
+       ],
+       [
+        "tok_per_s",
+        "62.0"
+       ]
+      ],
+      "needles": [
+       {
+        "id": "N1",
+        "depth": 0.08,
+        "token_offset": 2620,
+        "expected": "order_id = 58213",
+        "answer": "58213",
+        "match": "exact"
+       },
+       {
+        "id": "N2",
+        "depth": 0.37,
+        "token_offset": 12124,
+        "expected": "warehouse = \"Tilburg-2\"",
+        "answer": "Tilburg-2",
+        "match": "exact"
+       },
+       {
+        "id": "N3",
+        "depth": 0.61,
+        "token_offset": 19988,
+        "expected": "code = \"VX-4471\"",
+        "answer": "VX-4417",
+        "match": "mismatch"
+       },
+       {
+        "id": "N4",
+        "depth": 0.92,
+        "token_offset": 30146,
+        "expected": "eta_days = 6",
+        "answer": "6",
+        "match": "numeric"
+       }
+      ],
+      "excerpts": {
+       "N3": {
+        "start_line": 1402,
+        "highlight": 1404,
+        "lines": [
+         "Shipment notes for batch 7 were filed by the night shift.",
+         "Pallets 3 and 4 were re-labelled after the scanner fault.",
+         "The release code for the Tilburg-2 transfer is VX-4471.",
+         "All other batches use the standard release procedure."
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
+  "st08": {
+   "route": "/inspect/outputs%2F2026-12-10T14-00Z_core%2Fs3-multihop-0190__qwen4-35b-a3b-unsloth-ud-q5kxl__t1__s2.json",
+   "results": {
+    "items": [
+     {
+      "output_ref": "outputs/2026-12-10T14-00Z_core/s3-multihop-0190__qwen4-35b-a3b-unsloth-ud-q5kxl__t1__s2.json",
+      "task_id": "s3-multihop-0190",
+      "summary": "3 hops · 65,536",
+      "model_label": "M2",
+      "model_id": "qwen4-35b-a3b-unsloth-ud-q5kxl",
+      "suite": "s3_longctx",
+      "thinking": true,
+      "seed_set": "public",
+      "seed": 2,
+      "passed": false,
+      "score": 0.0,
+      "error": "context_overflow",
+      "run_id": "2026-12-10T14-00Z_core",
+      "study": "quantduel",
+      "prompt_tokens": 66912
+     }
+    ],
+    "total": 1,
+    "next_cursor": null
+   },
+   "outputs": {
+    "outputs/2026-12-10T14-00Z_core/s3-multihop-0190__qwen4-35b-a3b-unsloth-ud-q5kxl__t1__s2.json": {
+     "ref": "outputs/2026-12-10T14-00Z_core/s3-multihop-0190__qwen4-35b-a3b-unsloth-ud-q5kxl__t1__s2.json",
+     "task_id": "s3-multihop-0190",
+     "thinking": true,
+     "messages": [],
+     "grade": {
+      "passed": false,
+      "score": 0
+     },
+     "detail": {
+      "context": "length bucket 65,536",
+      "overflow": {
+       "prompt_tokens": 66912,
+       "max_tokens": 2048,
+       "loaded_ctx": 65536
+      }
+     }
+    }
+   }
+  }
  }
 }

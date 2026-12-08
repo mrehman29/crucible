@@ -1,4 +1,4 @@
-import { FIVE_STUDY, LIVE_RUN, SAMPLE_MODEL, SAMPLE_STUDY, UI_INPUTS, expect, test } from './fixtures';
+import { FIVE_STUDY, INSPECT_ROUTES, LIVE_RUN, SAMPLE_MODEL, SAMPLE_STUDY, UI_INPUTS, expect, test } from './fixtures';
 import { readdirSync } from 'node:fs';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -18,7 +18,7 @@ function routeFor(frame: string): string {
       st07: '/runs/new', st08: '/inspect', st09: '/results', st10: '/runs', st11: '/runs',
       st12: '/runs', st13: '/models/new', st14: '/studies', st15: '/runs', st16: '/',
     };
-    if (state === 'st08') return '/inspect/sample-ref';
+    if (INSPECT_ROUTES[state]) return INSPECT_ROUTES[state];
     if (state === 'st09') return `/results/${encodeURIComponent(SAMPLE_STUDY)}`;
      if (state === 'st10' || state === 'st11' || state === 'st12' || state === 'st15') return `/runs/${encodeURIComponent(LIVE_RUN)}`;
     if (state === 'st14') return `/studies/${encodeURIComponent(SAMPLE_STUDY)}/edit`;
@@ -31,6 +31,7 @@ function routeFor(frame: string): string {
     s13: `/comparisons/${SAMPLE_STUDY}`, s14: `/charts/${SAMPLE_STUDY}`, s15: '/inspect/sample-ref', s16: '/inspect/sample-ref', s17: '/inspect/sample-ref',
     s18: `/efficiency/${SAMPLE_STUDY}`, s19: `/reports/${SAMPLE_STUDY}`,
   };
+  if (screen && INSPECT_ROUTES[screen]) return INSPECT_ROUTES[screen];
   if (screen === 's03') return `/models/${encodeURIComponent(SAMPLE_MODEL)}`;
   if (screen === 's07' || screen === 's08') return `/studies/${encodeURIComponent(SAMPLE_STUDY)}/edit`;
   if (screen === 's09') return '/runs/new';
@@ -45,6 +46,7 @@ function fixtureFor(frame: string): string {
   if (state === 'st09') return 'fixture=st09&seed=private';
   if (state) return `fixture=${state}`;
   const screen = frame.match(/s\d+/)?.[0];
+  if (screen && INSPECT_ROUTES[screen]) return `fixture=${screen}`;
   return screen === 's12' ? `study=${encodeURIComponent(FIVE_STUDY)}` : '';
 }
 
@@ -75,7 +77,8 @@ test('capture the Console reference harness', async ({ page }) => {
     const query = fixtureFor(frame);
     // Fresh document per frame: hash-only navigation would reuse the previous frame's data.
     await page.goto('about:blank');
-    await page.goto(`/#${routeFor(frame)}${query ? `?${query}` : ''}`);
+    const route = routeFor(frame);
+    await page.goto(`/#${route}${query ? `${route.includes('?') ? '&' : '?'}${query}` : ''}`);
     console.log(`route ${page.url()}`);
     await page.evaluate((mode) => {
       document.documentElement.dataset.theme = mode;

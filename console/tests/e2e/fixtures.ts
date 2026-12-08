@@ -30,6 +30,8 @@ export const SAMPLE_STUDY = String(sample.study);
 export const SAMPLE_RUN = String(sample.run_id);
 export const LIVE_RUN = String(frames.runs?.find((run: Obj) => run.status === 'running')?.run_id ?? SAMPLE_RUN);
 export const UI_INPUTS = (frames.ui_inputs ?? {}) as Record<string, Record<string, string> | { fill?: string; select?: string; click?: string; press?: string; focus?: string; value?: string }[]>;
+// Output-inspector frames: route (with record filters) per frame key, from console-fixtures.json.
+export const INSPECT_ROUTES = Object.fromEntries(Object.entries((frames.inspector ?? {}) as Obj).map(([k, v]) => [k, String((v as Obj).route)])) as Record<string, string>;
 export const SAMPLE_MODEL = String(frames.model_detail.model.id);
 const json = (body: unknown, status = 200) => ({ status, contentType: 'application/json', body: JSON.stringify(body) });
 
@@ -171,6 +173,9 @@ export const test = base.extend({
        }
       if (path.endsWith('/env')) return route.fulfill(json(ctx.state === 'st05' ? frames.env_st05 : ctx.state === 'st02' ? frames.env_st02 : frames.env));
       if (path.includes('/analysis/')) return route.fulfill(json(ctx.state === 'st04' ? { detail: 'analysis unavailable' } : analysis(data), ctx.state === 'st04' ? 500 : 200));
+      const insp = ctx.state ? frames.inspector?.[ctx.state] : undefined;
+      if (insp && path.endsWith('/results')) return route.fulfill(json(insp.results));
+      if (insp && path.includes('/outputs/')) return route.fulfill(json(insp.outputs[decodeURIComponent(path.split('/outputs/')[1])] ?? { ref: 'missing', messages: [], detail: {} }));
       if (path.endsWith('/results') && ctx.state === 'st09' && frames.results_st09) return route.fulfill(json(frames.results_st09));
       if (path.endsWith('/results')) return route.fulfill(json(results(data, ctx.state === 'st09')));
       if (path.includes('/outputs/')) return route.fulfill(json(ctx.state === 'st08' ? { ref: 'sample', messages: [], detail: { overflow: { prompt_tokens: 8192, max_tokens: 2048, loaded_ctx: 8192 } } } : { ref: 'sample', content_masked: ctx.state === 'st09', messages: [], detail: {} }));

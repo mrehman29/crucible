@@ -478,6 +478,8 @@ export function traceTurns(o: OutputDoc): TraceTurn[] {
 }
 
 export interface NeedleView {
+  id: string;
+  kind: string | null;
   depth: number | null;
   offset: number | null;
   expected: string;
@@ -488,12 +490,15 @@ export interface NeedleView {
 export function needles(o: OutputDoc): NeedleView[] {
   const d = isObj(o.detail) ? o.detail : {};
   const list = Array.isArray(d.needles) ? d.needles : [];
-  return list.filter(isObj).map((n) => ({
+  return list.filter(isObj).map((n, i) => ({
+    id: String(n.id ?? `N${i + 1}`),
     depth: num(n.depth),
     offset: num(n.token_offset) ?? num(n.offset),
     expected: String(n.expected ?? ''),
     answer: String(n.answer ?? ''),
-    match: typeof n.match === 'boolean' ? n.match : null,
+    // match is a boolean, or the grader's match kind (exact, numeric, mismatch …).
+    kind: typeof n.match === 'string' ? n.match : null,
+    match: typeof n.match === 'boolean' ? n.match : typeof n.match === 'string' ? n.match !== 'mismatch' && n.match !== 'miss' : null,
   }));
 }
 
