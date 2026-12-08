@@ -24,7 +24,7 @@ export function Efficiency() {
   const shell = useShellData();
   const modelRows = a ? analysisRows(a, mode) : [];
   const order = modelRows.map((r) => r.label);
-  // Short name: the display name's base and the quant tag (e.g. "Qwen4-35B-A3B · Q4_K_M").
+  // Short name: the display name's base and the quant tag (e.g. "<base> · <quant>").
   const names = Object.fromEntries(
     modelRows.map((r) => {
       const reg = r.modelId ? shell.models?.find((x) => x.id === r.modelId) : undefined;

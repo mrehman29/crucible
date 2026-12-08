@@ -128,15 +128,15 @@ export function Inspector() {
           </button>
         ) : null}
         {sp.get('passed') ? (
-          <button type="button" className="chip" aria-pressed="true" aria-label="Remove result filter" onClick={() => setFilter('passed', '')}>
+          <button type="button" className="chip" aria-pressed="true" aria-label={`result ${sp.get('passed') === 'true' ? 'passed' : 'failed'}: remove filter`} onClick={() => setFilter('passed', '')}>
             <Icon name="check" size={12} />
             <span>result {sp.get('passed') === 'true' ? 'passed' : 'failed'}</span>
             <Icon name="x" size={12} />
           </button>
         ) : (
-          <button type="button" className="chip" aria-label="Show only failed records" onClick={() => setFilter('passed', 'false')}>
-            <span className="chip-key">result</span>
-            <span>any</span>
+          <button type="button" className="chip" onClick={() => setFilter('passed', 'false')}>
+            <span className="chip-key">result</span> <span>any</span>
+            <span className="sr-only">: show only failed records</span>
             <Icon name="plus" size={12} />
           </button>
         )}

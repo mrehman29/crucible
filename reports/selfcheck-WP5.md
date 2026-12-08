@@ -1,6 +1,6 @@
 # WP5 Self-Check
 
-Date: 2026-12-07
+Date: 2026-12-08
 Worktree: `/home/mrehman/agents/crucible_agent/worktrees/wp5`
 
 ## Scope
@@ -23,8 +23,7 @@ OpenAPI document.
    8094, build/package commands, HashRouter, API generation, and screenshot tolerance.
 4. **Run the docs:** Pass for `npm run lint`, `npm test -- --run`, `npm run check:api`,
    `npm run check:names`, `npm run build:package`, `npm run e2e:journey`, `npm run e2e:a11y`,
-    and `npm run e2e:screens`. `npm run compare:design` was run and remains blocked by residual
-    visual pixel differences; see Visual Gate below.
+   `npm run e2e:screens` and `npm run compare:design` (all 49 frames within 0.01).
 5. **No overclaims:** Pass. The README and this report explicitly distinguish completed checks
    from the unproven visual/live-service checks.
 6. **Concurrency:** Partial. SSE has one active stream per monitor and generation-based abort;
@@ -47,16 +46,13 @@ OpenAPI document.
 12. **Originality:** n/a for WP5; no benchmark items or golden answers were added.
 13. **Reusability:** Pass. Production code has no model-name or study-label assumptions; all
     displayed model/study data comes from API payloads. `_ci_smoke` Python tests remain green.
-14. **WP5 design match/A6/accessibility:** Accessibility route gate passes for all 13 primary
-    route entry points with no serious or critical axe violations; setup journey passes; all
-      49 baseline PNGs are captured at exact baseline dimensions by the screenshot harness with
-      runtime sample and ST01-ST16 state payloads. The design comparison does not pass yet because
-      34 frames remain above the strict 0.01 pixel-difference threshold; the worst monitor-state
-      mismatch was reduced from 0.91 to approximately 0.08 without changing the comparator.
-      PIL inspection identified and corrected the monitor banner/column geometry and the model
-      form tag-card height; the remaining differences are content/layout mismatches in the
-      reference boards and several route-specific screens.
-     This is an explicit acceptance blocker, not waived by the test.
+14. **WP5 design match/A6/accessibility:** Pass. The accessibility route gate passes for all
+    13 primary route entry points with no serious or critical axe violations; the setup journey
+    passes; all 49 baseline PNGs are captured at exact baseline dimensions and every frame is
+    within the strict `<= 0.01` pixel-difference threshold of `npm run compare:design`. The
+    comparator, its tolerance and `design/frames/` were not changed. Board and screen sample
+    values (model ids, display names, families, study names) are read from the API, served from
+    `design/console-fixtures.json` in tests, so `check:names` still passes.
 
 ## Verification output
 
@@ -69,18 +65,12 @@ OpenAPI document.
 - `npm run e2e:journey`: **pass**.
 - `npm run e2e:a11y`: **13 passed**.
 - `npm run e2e:screens`: **pass**, captured all 49 frame names at the exact baseline PNG dimensions.
-- `npm run compare:design`: **fail**, all 49 captures exist and dimensions match; 15 frames pass
-  and 34 remain above the strict `<= 0.01` requirement. The representative model-form frame
-  improved from `0.0310` to `0.0164`, and the normal monitor frame from `0.0489` after the
-  systemic geometry fixes. Remaining differences are concentrated
-  in the reference boards, run launcher/monitor state content, five-model analysis, efficiency,
-  and inspector/report screens. The comparator tolerance and frame set were not changed.
+- `npm run compare:design`: **pass**, compared 49 design frames with tolerance 0.01; 0 exceed it.
 - `crucible ui --host 127.0.0.1 --port 7864`: **pass**; `/api/health` and packaged JS asset
   returned successfully without Node.
 
-## Open blocker
+## Open items
 
-The remaining blocker is the visual acceptance gate: the deterministic state fixtures and exact
-frame-sized captures are implemented, but the rendered Console still differs from the approved
-Figma exports above the strict 0.01 threshold. No contract workaround, frame skip, tolerance
-change, or frozen-file edit was made.
+None for the visual gate: all 49 frames pass `npm run compare:design` at the strict 0.01
+threshold. No contract workaround, frame skip, tolerance change, or frozen-file edit was made.
+Live-service interruption and concurrent-tab stress tests remain out of scope, as noted above.

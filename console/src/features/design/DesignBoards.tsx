@@ -1,10 +1,11 @@
 import { useEffect } from 'react';
 import { useParams, useLocation } from 'react-router-dom';
-import { Icon, type IconName } from '../../components/Icon';
-import { Banner, StatusBadge } from '../../components/ui';
+import { Icon } from '../../components/Icon';
+import { StatusBadge } from '../../components/ui';
 import { call, client } from '../../api/client';
 import { toStudy } from '../../api/adapters';
 import { useApi } from '../../lib/useApi';
+import { ComponentsBoard } from './ComponentsBoard';
 
 /**
  * Design-reference harness: renders the non-screen Figma boards (cover, design system,
@@ -99,58 +100,55 @@ function SpacingBoard() {
   );
 }
 
-const ICONS: IconName[] = ['home', 'box', 'server', 'flask', 'play', 'activity', 'table', 'compare', 'chart', 'inspect', 'gauge', 'file', 'search', 'lock', 'moon', 'refresh', 'plus', 'filter', 'download', 'copy', 'pause', 'stop', 'alert', 'info', 'checkCircle', 'xCircle', 'clock', 'loader'];
 
-function ComponentsBoard() {
-  return (
-    <div className="reference-board">
-      <h1 className="t-display">Components</h1>
-      <div className="row">{ICONS.map((i) => <Icon key={i} name={i} size={20} />)}</div>
-      <div className="row">
-        <button className="btn btn-primary" type="button">Primary</button>
-        <button className="btn" type="button">Secondary</button>
-        <button className="btn btn-danger" type="button">Danger</button>
-        <button className="btn btn-ghost" type="button">Ghost</button>
-        <button className="btn" type="button" disabled>Disabled</button>
-      </div>
-      <div className="row">
-        <input className="input" aria-label="Input" defaultValue="Input" style={{ width: 200 }} />
-        <input className="input" aria-label="Invalid input" aria-invalid="true" defaultValue="Invalid" style={{ width: 200 }} />
-        <select className="select" aria-label="Select" style={{ width: 200 }}><option>Select</option></select>
-        <label className="checkbox"><input type="checkbox" defaultChecked /> Checkbox</label>
-        <div className="segment"><button type="button" aria-pressed="true">on</button><button type="button" aria-pressed="false">off</button></div>
-        <span className="chip">family <strong>any</strong></span>
-      </div>
-      <div className="row">
-        {['up', 'down', 'unknown', 'running', 'paused', 'interrupted', 'done', 'cancelled', 'valid', 'invalid', 'masked', 'sha'].map((s) => <StatusBadge key={s} status={s} />)}
-      </div>
-      <div className="grid" style={{ maxWidth: 900 }}>
-        <Banner tone="warning" title="Warning: wrong model loaded">Expected vs found.</Banner>
-        <Banner tone="danger" title="Danger">Host offline.</Banner>
-        <Banner tone="info" title="Info">Overlapping intervals.</Banner>
-        <Banner tone="success" title="Success">Run resumed.</Banner>
-      </div>
-      <div className="progress" style={{ maxWidth: 400 }}><span style={{ width: '55%' }} /></div>
-    </div>
-  );
-}
 
-const FLOW = ['Add model', 'Check', 'Use in study', 'Launch', 'Load remote model', 'Monitor', 'Results', 'Report'];
+
+/** F01 steps: [title, screen, API call, branch title, branch states, branch API]. */
+const FLOW_STEPS: [string, string, string, string, string, string][] = [
+  ['Add model', 'S04 Add model form', 'POST /api/models (proposed)', 'Validation errors', 'ST13 · dry run returns errors with field paths; nothing written', '422 errors[] (proposed)'],
+  ['Check model', 'S03 Detail & check', 'POST /api/models/{id}/check', 'Check fails / host offline', 'S05 Hosts · ST05 backend offline · ST06 service offline', 'GET /api/env'],
+  ['Use in study', 'S07 / S08 Study builder', 'PUT /api/studies/{name} (proposed)', 'Study invalid', 'ST14 · errors block save, warnings allowed', 'POST /api/studies/{name}/validate'],
+  ['Preflight & launch', 'S09 Run launcher', 'POST /api/runs', 'Wrong model loaded', 'ST07 · launch disabled until fingerprint matches', 'POST /api/runs/preflight (proposed)'],
+  ['Load remote model', 'ST10 Operator prompt', 'SSE operator_prompt → POST /api/runs/{id}/​operator/{prompt_id}/continue (proposed)', 'Fingerprint mismatch', 'Prompt stays open; host_check event shows the loaded model', 'SSE host_check'],
+  ['Monitor', 'S10 Run monitor', 'GET /api/runs/{id}/events (SSE)', 'Paused · interrupted · resumed · cancel', 'ST10 · ST11 · ST12 · ST15', 'POST /api/runs/{id}/cancel · resume'],
+  ['Results', 'S11 / S12 Results', 'GET /api/analysis/{study}', 'Loading · error · empty', 'ST03 · ST04 · ST01', '—'],
+  ['Explore', 'S13 S14 S15–17 S18', 'GET /api/results · charts', 'Context overflow · masked seeds', 'ST08 · ST09 · private content never rendered', '—'],
+  ['Report', 'S19 Reports', 'POST /api/reports (proposed)', 'Claim flagged', 'S19 fact check blocks export until wording fixed', 'fact_check[] (proposed)'],
+];
 
 function FlowBoard() {
   return (
-    <div className="reference-board">
-      <h1 className="t-display">F01 Main user flow</h1>
-      <div className="row" style={{ gap: 8, flexWrap: 'nowrap' }}>
-        {FLOW.map((f, i) => (
-          <div key={f} className="row" style={{ flexWrap: 'nowrap' }}>
-            <div className="card" style={{ width: 150 }}>
-              <span className="step-num">{i + 1}</span>
-              <span className="t-strong">{f}</span>
+    <div className="reference-board flow-board">
+      <h1 className="t-h2">F01 · Main user flow — add model → check → study → launch → load remote model → monitor → results → report</h1>
+      <p className="t-secondary">Happy path on the top row. Branches below each step are the states drawn on page 04. Edge labels name the API call or SSE event (proposed ones are listed in contract-gaps.md). FigJam copy: see README.</p>
+      <ol className="flow-grid">
+        {FLOW_STEPS.map(([title, screen, api, bTitle, bStates, bApi], i) => (
+          <li key={title} className="flow-col">
+            <div className="flow-step">
+              <div className="flow-title">
+                <span className="flow-num">{i + 1}</span>
+                <span>{title}</span>
+              </div>
+              <span className="flow-sub">{screen}</span>
+              <code className="flow-api">{api}</code>
             </div>
-            {i < FLOW.length - 1 ? <Icon name="chevronRight" /> : null}
-          </div>
+            {i < FLOW_STEPS.length - 1 ? <span className="flow-arrow" aria-hidden="true" /> : null}
+            <span className="flow-down" aria-hidden="true" />
+            <div className="flow-branch">
+              <span className="flow-title">{bTitle}</span>
+              <span className="flow-sub">{bStates}</span>
+              <code className="flow-api">{bApi}</code>
+            </div>
+          </li>
         ))}
+      </ol>
+      <div className="flow-legend">
+        <span>
+          <span className="flow-key" /> Happy path step (solid border)
+        </span>
+        <span>
+          <span className="flow-key is-branch" /> Branch / state (subtle fill, dashed arrow)
+        </span>
       </div>
     </div>
   );
