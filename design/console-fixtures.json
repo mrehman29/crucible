@@ -816,10 +816,11 @@
  },
  "preflight": {
   "ok": true,
-  "checked_at": "2026-12-10T14:00:00Z",
+  "checked_at": "2026-12-12T09:28:41Z",
   "estimate": {
    "tasks_total": 11448,
-   "estimated_minutes": 780
+   "estimated_minutes": 780,
+   "basis_run": "2026-12-10T14-00Z_core"
   },
   "checks": [
    {
@@ -840,7 +841,7 @@
    {
     "name": "model_loaded",
     "status": "pass",
-    "detail": "gpu-box has M1 loaded (first model in run order)"
+    "detail": "gpu-box has M1 (qwen4-35b-a3b@q4_k_m) loaded · first model in run order"
    },
    {
     "name": "gpu_lock_free",
@@ -850,7 +851,8 @@
    {
     "name": "engine_matches",
     "status": "warn",
-    "detail": "gpu-box llama.cpp b6120 ≠ b6098 used by core run"
+    "detail": "gpu-box llama.cpp b6120 ≠ b6098 used by 2026-12-10T14-00Z_core",
+    "note": "Quality results stay comparable. Speed comparisons against 2026-12-10T14-00Z_core will be refused (fairness.same_engine_required)."
    },
    {
     "name": "context_fits",
@@ -859,8 +861,10 @@
    }
   ],
   "operator_steps": [
-   "before_model: M2 — when M1 finishes, load the expected model on gpu-box (ctx 65536), then press Continue in the monitor."
-  ]
+   "before_model: M2 — when M1 finishes, load qwen4-35b-a3b@ud-q5_k_xl on gpu-box (ctx 65536), then press Continue in the monitor."
+  ],
+  "run_id": "2026-12-12T09-30Z_private",
+  "operator_summary": "M1 is loaded, so you can launch now. gpu-box is remote: the monitor pauses at each model switch and prompts you."
  },
  "ui_inputs": {
   "s06": {
@@ -1007,6 +1011,11 @@
   "s08": [
    {
     "click": "nav[aria-label='Study builder sections'] a:has-text('6. Comparisons')"
+   }
+  ],
+  "s09": [
+   {
+    "click": "[role='group'][aria-label='Seed set'] button:has-text('private')"
    }
   ]
  },
@@ -2357,5 +2366,65 @@
     "message": "Only 1 public seed; CIs will be wide. 3 recommended."
    }
   ]
+ },
+ "preflight_st07": {
+  "ok": false,
+  "checked_at": "2026-12-12T09:28:41Z",
+  "estimate": {
+   "tasks_total": 11448,
+   "estimated_minutes": 780,
+   "basis_run": "2026-12-10T14-00Z_core"
+  },
+  "checks": [
+   {
+    "name": "config_valid",
+    "status": "pass",
+    "detail": "POST /api/studies/quantduel/validate → 0 errors",
+    "summary": "3 of 3 YAML valid"
+   },
+   {
+    "name": "private_seeds",
+    "status": "pass",
+    "detail": "CRUCIBLE_PRIVATE_SEEDS + CRUCIBLE_SEED_HMAC_KEY set (env) · values hidden",
+    "summary": "CRUCIBLE_PRIVATE_SEEDS + CRUCIBLE_SEED_HMAC_KEY set (env) · values hidden"
+   },
+   {
+    "name": "endpoint_up",
+    "status": "pass",
+    "detail": "gpu-box · GET /v1/models → 200 in 38 ms",
+    "summary": "gpu-box 38 ms"
+   },
+   {
+    "name": "model_loaded",
+    "status": "fail",
+    "detail": "Expected M1 qwen4-35b-a3b-official-q4km. Loaded: qwen4-35b-a3b-unsloth-ud-q5kxl (fingerprint 9c1e…b07). gpu-box is verify-only, so Crucible cannot swap it. Load M1 in LM Studio, then check again.",
+    "summary": "expected M1, found M2 build",
+    "title": "gpu-box has a different model loaded"
+   },
+   {
+    "name": "gpu_lock_free",
+    "status": "pass",
+    "detail": "No run holds gpu-box",
+    "summary": "No run holds gpu-box"
+   },
+   {
+    "name": "engine_matches",
+    "status": "warn",
+    "detail": "gpu-box llama.cpp b6120 ≠ b6098 used by 2026-12-10T14-00Z_core",
+    "note": "Quality results stay comparable. Speed comparisons against 2026-12-10T14-00Z_core will be refused (fairness.same_engine_required).",
+    "summary": "llama.cpp b6120 vs b6098 in core run"
+   },
+   {
+    "name": "context_fits",
+    "status": "skipped",
+    "detail": "M1 loaded with ctx 65536 · S3 prompts + max_tokens fit",
+    "summary": "waits for the right model"
+   }
+  ],
+  "operator_steps": [
+   "before_model: M2 — when M1 finishes, load qwen4-35b-a3b@ud-q5_k_xl on gpu-box (ctx 65536), then press Continue in the monitor."
+  ],
+  "run_id": "2026-12-12T09-30Z_private",
+  "operator_summary": null
  }
 }

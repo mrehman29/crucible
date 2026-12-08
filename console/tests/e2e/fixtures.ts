@@ -159,7 +159,7 @@ export const test = base.extend({
          return route.fulfill(json({ study: spec ?? study(data), validation: configured ? { ...frames.study_validation, ...(ctx.state === 'st14' ? { valid: true, errors: [], warnings: [] } : {}) } : undefined, suite_catalog: frames.suite_catalog }));
        }
       if (path.endsWith('/runs')) return route.fulfill(json({ items: ctx.state === 'st02' ? [] : frames.runs }));
-       if (path.includes('/runs/preflight')) return route.fulfill(json({ ...frames.preflight, ok: ctx.state !== 'st07', checks: frames.preflight.checks.map((check: Obj) => check.name === 'model_loaded' && ctx.state === 'st07' ? { ...check, status: 'fail', detail: 'Expected model is not loaded' } : check) }));
+       if (path.includes('/runs/preflight')) return route.fulfill(json(ctx.state === 'st07' ? frames.preflight_st07 : frames.preflight));
        if (path.includes('/runs/')) {
          const name = decodeURIComponent(path.split('/runs/')[1]?.split('/')[0] ?? '');
          const configured = (frames.runs ?? []).find((item: Obj) => item.run_id === name);

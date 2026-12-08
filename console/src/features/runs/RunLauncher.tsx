@@ -4,9 +4,9 @@ import { ApiError, call, client, type Schemas } from '../../api/client';
 import { isObj, toStudy } from '../../api/adapters';
 import { usePageMeta, useShellData } from '../../app/shellData';
 import { useApi } from '../../lib/useApi';
-import { Banner, Busy, Card, CopyButton, ErrorBanner, Field, SkeletonCard, StateMessage, StatusBadge, useToast } from '../../components/ui';
+import { Banner, Busy, Card, ErrorBanner, Field, SkeletonCard, StateMessage, StatusBadge, useToast } from '../../components/ui';
 import { Icon } from '../../components/Icon';
-import { fmtDuration, fmtInt, fmtShortTime } from '../../lib/format';
+import { fmtDuration, fmtInt } from '../../lib/format';
 
 type Preflight = Schemas['PreflightResponse'];
 
@@ -23,6 +23,7 @@ export const CHECK_NAMES: Record<string, string> = {
 
 export function RunLauncher() {
   usePageMeta([{ label: 'Run launcher' }]);
+  const [showConfig, setShowConfig] = useState(false);
   const shell = useShellData();
   const nav = useNavigate();
   const toast = useToast();
@@ -43,7 +44,6 @@ export function RunLauncher() {
   const [launchErr, setLaunchErr] = useState<ApiError | null>(null);
 
   const spec = detail.data ? toStudy(detail.data.study as Schemas['StudySpec']) : null;
-  const studyRaw = detail.data?.study as Record<string, unknown> | undefined;
 
   useEffect(() => {
     if (!spec) return;
@@ -122,14 +122,16 @@ export function RunLauncher() {
       </StateMessage>
     );
 
-  const checks = pf?.checks ?? [];
+  type Check = NonNullable<Preflight['checks']>[number] & { summary?: string; title?: string; note?: string };
+  const pfx = pf as (Preflight & { run_id?: string; operator_summary?: string | null; estimate: Preflight['estimate'] & { basis_run?: string } }) | null;
+  const checks = (pf?.checks ?? []) as Check[];
   const failing = checks.filter((c) => c.status === 'fail');
-  const wrongModel = checks.find((c) => c.name === 'model_loaded' && c.status === 'fail');
+  // Host-side failures (wrong model, endpoint, lock) are fixed on the host, not in this form (ST07).
+  const hostFail = failing.find((c) => ['model_loaded', 'endpoint_up', 'gpu_lock_free', 'host_lock'].includes(c.name));
   const privateFail = checks.find((c) => c.name === 'private_seeds' && c.status === 'fail');
   const drift = checks.find((c) => c.name === 'engine_matches' && c.status === 'warn');
   const stale = pf !== null && pfPending;
   const canLaunch = Boolean(pf?.ok) && !configIssues.length && !pfPending && !launching;
-  const suiteOpts = (s: string) => (isObj(studyRaw?.suite_options) && isObj((studyRaw!.suite_options as Record<string, unknown>)[s]) ? ((studyRaw!.suite_options as Record<string, Record<string, unknown>>)[s]) : {});
   const cli = [
     'crucible run',
     `--study studies/${study}`,
@@ -141,57 +143,137 @@ export function RunLauncher() {
   ]
     .filter(Boolean)
     .join(' ');
+  const time = pf ? pf.checked_at.slice(11, 19) : '';
+  const passed = checks.filter((c) => c.status === 'pass').length;
+  const counts = [`${passed} passed`, failing.length ? `${failing.length} failed` : '', drift ? '1 drift (allowed)' : ''].filter(Boolean).join(' · ');
+  const nModes = spec?.modes.length ?? 0;
+  const perModelMode = pf && models.length && nModes ? Math.round(pf.estimate.tasks_total / (models.length * nModes)) : null;
+  const switches = models.slice(1);
+  const resultBadge = (c: Check) =>
+    c.status === 'pass' ? <StatusBadge status="pass" /> : c.status === 'warn' ? <StatusBadge status="warn" label="Drift" /> : c.status === 'skipped' ? <StatusBadge status="skipped" icon="clock" /> : <StatusBadge status={c.status} />;
+  const relaunch = (
+    <>
+      <button type="button" className="btn" onClick={() => void preflight()} disabled={pfPending || configIssues.length > 0}>
+        <Icon name="refresh" className={pfPending ? 'spin' : undefined} /> Re-check
+      </button>
+      <button type="button" className="btn btn-primary" onClick={() => void launch()} disabled={!canLaunch} aria-describedby="launch-why">
+        <Icon name="play" /> {launching ? 'Starting…' : 'Launch run'}
+      </button>
+    </>
+  );
+  const why = (
+    <span id="launch-why" className="sr-only">
+      {canLaunch ? '' : failing.length ? `Launch disabled: ${failing.length} preflight check(s) failed.` : configIssues[0] ?? 'Waiting for preflight.'}
+    </span>
+  );
+
+  /* ---------- Blocked by the host (ST07) ---------- */
+  if (hostFail && !showConfig) {
+    return (
+      <>
+        <h1 className="sr-only">Run launcher</h1>
+        {why}
+        <Banner
+          tone="warning"
+          title={hostFail.title ?? CHECK_NAMES[hostFail.name] ?? hostFail.name}
+          role="alert"
+          action={
+            <button type="button" className="btn" onClick={() => void preflight()} disabled={pfPending}>
+              {pfPending ? 'Checking…' : 'Check again'}
+            </button>
+          }
+        >
+          {hostFail.detail}
+        </Banner>
+        {launchErr ? <ErrorBanner error={launchErr} what="Launch" /> : null}
+        <Card title={`Preflight${pfx?.run_id ? ` · ${pfx.run_id}` : ''}`} sub="POST /api/runs/preflight (proposed)">
+          <div className="table-wrap">
+            <table className="data fixed preflight-table">
+              <caption className="sr-only">Preflight checks</caption>
+              <colgroup>
+                <col />
+                <col style={{ width: 130 }} />
+                <col style={{ width: 408 }} />
+              </colgroup>
+              <thead>
+                <tr>
+                  <th scope="col">Check</th>
+                  <th scope="col">Result</th>
+                  <th scope="col">Detail</th>
+                </tr>
+              </thead>
+              <tbody>
+                {checks.map((c) => (
+                  <tr key={c.name}>
+                    <td>{c.name}</td>
+                    <td>{resultBadge(c)}</td>
+                    <td className="ellipsis" title={c.detail}>
+                      {c.summary ?? c.detail}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+        <div className="row launch-row">
+          <button type="button" className="btn btn-primary" disabled aria-describedby="launch-why">
+            <Icon name="play" /> Launch run
+          </button>
+          <span className="t-small t-secondary">Launch is disabled until no check fails</span>
+          <button type="button" className="link-button t-small launch-edit" onClick={() => setShowConfig(true)}>
+            Edit configuration
+          </button>
+        </div>
+      </>
+    );
+  }
 
   return (
     <>
-      <div className="page-head">
-        <div>
-          <h1 className="t-h1">Run launcher</h1>
-          <span className="t-small t-secondary">Configure a run like crucible run, prove it can start (POST /api/runs/preflight), then launch.</span>
-        </div>
-        <div className="row">
-          <button type="button" className="btn" onClick={() => void preflight()} disabled={pfPending || configIssues.length > 0}>
-            <Icon name="refresh" className={pfPending ? 'spin' : undefined} /> Re-check
-          </button>
-          <button type="button" className="btn btn-primary" onClick={() => void launch()} disabled={!canLaunch} aria-describedby="launch-why">
-            <Icon name="play" /> {launching ? 'Starting…' : 'Launch run'}
-          </button>
-        </div>
-      </div>
-      <span id="launch-why" className="sr-only">
-        {canLaunch ? '' : failing.length ? `Launch disabled: ${failing.length} preflight check(s) failed.` : configIssues[0] ?? 'Waiting for preflight.'}
-      </span>
-      {wrongModel ? (
-        <Banner tone="warning" title="Wrong model loaded" role="alert">
-          {wrongModel.detail}. Load the expected model on the host, then Re-check. Launch is disabled until this passes.
-        </Banner>
-      ) : null}
+      <h1 className="sr-only">Run launcher</h1>
+      {why}
       {privateFail ? (
         <Banner tone="danger" title="Private seeds unavailable">
-          {privateFail.detail}. Set the study's private_env and CRUCIBLE_SEED_HMAC_KEY in the service environment, then Re-check.
+          {privateFail.detail}. Set the study&apos;s private_env and CRUCIBLE_SEED_HMAC_KEY in the service environment, then Re-check.
         </Banner>
       ) : null}
-      {drift ? (
-        <Banner tone="warning" title="Engine drift (allowed)">
-          {drift.detail}. The run can start; speed comparisons across engines will be withheld when the study requires the same engine.
+      {hostFail ? (
+        <Banner tone="warning" title={hostFail.title ?? CHECK_NAMES[hostFail.name] ?? hostFail.name} role="alert">
+          {hostFail.detail}
         </Banner>
       ) : null}
       {launchErr ? <ErrorBanner error={launchErr} what="Launch" /> : null}
-      <div className="grid grid-main-side">
-        <Card title="Run configuration" sub="Same options as the CLI">
-          <div className="form-grid">
-            <Field label="Study" id="rl-study">
+      <div className="launcher-grid">
+        <Card title="Run configuration" sub="Same options as crucible run. Nothing starts until you press Launch run.">
+          <div className="launcher-row">
+            <Field label="Study" id="rl-study" hint={spec ? `${plural(spec.labels.length, 'model')} · ${plural(spec.suites.length, 'suite')} · valid` : undefined}>
               {(p) => (
-                <select {...p} className="select" value={study} onChange={(e) => setSp({ study: e.target.value }, { replace: true })}>
+                <select {...p} className="select mono" value={study} onChange={(e) => setSp({ study: e.target.value }, { replace: true })}>
                   {studies.map((s) => (
                     <option key={s.name}>{s.name}</option>
                   ))}
                 </select>
               )}
             </Field>
-            <Field label="Run id (optional)" id="rl-runid" hint="Empty = generated by the service">
-              {(p) => <input {...p} className="input mono" value={runId} onChange={(e) => setRunId(e.target.value)} placeholder="auto" />}
-            </Field>
+            <div className="field">
+              <span className="field-label" id="rl-seed-label">
+                Seed set
+              </span>
+              <div className="segment" role="group" aria-label="Seed set">
+                <button type="button" aria-pressed={seedSet === 'public'} onClick={() => setSeedSet('public')}>
+                  public
+                </button>
+                <button type="button" aria-pressed={seedSet === 'private'} disabled={!spec?.privateEnv} onClick={() => setSeedSet('private')}>
+                  private
+                </button>
+              </div>
+              <div className="hint">
+                {seedSet === 'private'
+                  ? `private → ${spec?.privateEnv ?? 'private_env'} + CRUCIBLE_SEED_HMAC_KEY; shown as keyed hashes`
+                  : `public seeds ${spec?.publicSeeds.join(', ') ?? '—'}`}
+              </div>
+            </div>
           </div>
           {detail.error ? <ErrorBanner error={detail.error} onRetry={detail.reload} what="Study" /> : null}
           {!spec ? (
@@ -200,111 +282,104 @@ export function RunLauncher() {
             </Busy>
           ) : (
             <>
-              <fieldset>
-                <legend className="t-strong">Models ({models.length} of {spec.labels.length})</legend>
-                <div className="row">
+              <fieldset className="launcher-set">
+                <legend>Models (--models)</legend>
+                <div className="launcher-opts">
                   {spec.labels.map((l) => (
                     <label key={l} className="checkbox">
                       <input type="checkbox" checked={models.includes(l)} onChange={(e) => setModels((m) => (e.target.checked ? spec.labels.filter((x) => m.includes(x) || x === l) : m.filter((x) => x !== l)))} />
-                      <code>{l}</code> <span className="t-small t-secondary">{spec.models[l]}</span>
+                      {l} · {modelName(spec.models[l])}
                     </label>
                   ))}
                 </div>
               </fieldset>
-              <fieldset>
-                <legend className="t-strong">Suites</legend>
-                <div className="row">
+              <fieldset className="launcher-set">
+                <legend>Suites (--suite)</legend>
+                <div className="launcher-opts">
                   {spec.suites.map((s) => (
                     <label key={s} className="checkbox">
                       <input type="checkbox" checked={suites.includes(s)} onChange={(e) => setSuites((m) => (e.target.checked ? spec.suites.filter((x) => m.includes(x) || x === s) : m.filter((x) => x !== s)))} />
-                      <code>{s}</code>
-                      {typeof suiteOpts(s).n_tasks === 'number' ? <span className="t-small t-secondary">{String(suiteOpts(s).n_tasks)}/seed</span> : null}
+                      {s}
                     </label>
                   ))}
                 </div>
               </fieldset>
-              <div className="form-grid">
-                <div className="field">
-                  <span className="field-label">Thinking modes</span>
-                  <span className="t-small">
-                    {spec.modes.join(' / ')} <span className="t-secondary">(from the study; unsupported modes are skipped and logged)</span>
-                  </span>
+              <fieldset className="launcher-set" aria-describedby="rl-modes-note">
+                <legend>Thinking modes</legend>
+                <div className="launcher-opts">
+                  {(['on', 'off'] as const).map((m) => (
+                    <label key={m} className="checkbox">
+                      <input type="checkbox" checked={spec.modes.includes(m)} aria-disabled="true" readOnly onClick={(e) => e.preventDefault()} />
+                      {m}
+                    </label>
+                  ))}
                 </div>
-                <fieldset>
-                  <legend className="t-strong">Seed set</legend>
-                  <div className="row">
-                    <label className="checkbox">
-                      <input type="radio" name="seedset" checked={seedSet === 'public'} onChange={() => setSeedSet('public')} /> public ({spec.publicSeeds.join(', ')})
-                    </label>
-                    <label className="checkbox">
-                      <input type="radio" name="seedset" checked={seedSet === 'private'} disabled={!spec.privateEnv} onChange={() => setSeedSet('private')} /> private
-                      {spec.privateEnv ? <code className="t-small">{spec.privateEnv}</code> : <span className="t-small t-secondary">(no private_env)</span>}
-                    </label>
-                  </div>
-                </fieldset>
-                <Field label="Limit (max tasks per seed)" id="rl-limit" issues={limitIssue ? [{ path: 'limit', code: 'invalid', message: limitIssue }] : []} hint="Empty = all tasks">
-                  {(p) => <input {...p} className="input mono" value={limit} onChange={(e) => setLimit(e.target.value)} placeholder="all" />}
+                <span id="rl-modes-note" className="sr-only">
+                  Set in the study; unsupported modes are skipped and logged.
+                </span>
+              </fieldset>
+              <div className="launcher-row">
+                <Field label="Limit per suite (--limit)" id="rl-limit" issues={limitIssue ? [{ path: 'limit', code: 'invalid', message: limitIssue }] : []} hint="Leave empty for a full run; e.g. 5 for a smoke run">
+                  {(p) => <input {...p} className="input mono" value={limit} onChange={(e) => setLimit(e.target.value)} placeholder="e.g. 5" />}
+                </Field>
+                <Field label="Run id" id="rl-runid" hint="Generated from start time + seed set">
+                  {(p) => <input {...p} className="input mono runid-input" value={runId} onChange={(e) => setRunId(e.target.value)} placeholder={pfx?.run_id ?? 'auto'} />}
                 </Field>
               </div>
               {configIssues.filter((c) => c !== limitIssue).map((c) => (
                 <Banner key={c} tone="warning" title={c} />
               ))}
-              <div className="grid grid-3">
-                <div>
+              <div className="launcher-stats">
+                <div className="stat-tile">
                   <div className="t-caption">Tasks</div>
                   <div className="t-kpi">{pf ? fmtInt(pf.estimate.tasks_total) : '—'}</div>
-                  <div className="t-small t-secondary">models × modes × tasks × seeds</div>
+                  <div className="t-small t-secondary">{perModelMode ? `${plural(models.length, 'model')} × ${plural(nModes, 'mode')} × ${fmtInt(perModelMode)}` : 'models × modes × tasks × seeds'}</div>
                 </div>
-                <div>
-                  <div className="t-caption">Estimate</div>
-                  <div className="t-kpi">{pf ? fmtDuration(pf.estimate.estimated_minutes * 60) : '—'}</div>
-                  <div className="t-small t-secondary">service estimate</div>
+                <div className="stat-tile">
+                  <div className="t-caption">Estimated time</div>
+                  <div className="t-kpi">{pf ? `≈ ${fmtDuration(pf.estimate.estimated_minutes * 60).replace(/ 0 m$/, '')}` : '—'}</div>
+                  <div className="t-small t-secondary">{pfx?.estimate.basis_run ? `from run ${nbRun(pfx.estimate.basis_run)}` : 'service estimate'}</div>
                 </div>
-                <div>
-                  <div className="t-caption">Seed set</div>
-                  <div className="t-kpi">{seedSet}</div>
+                <div className="stat-tile">
+                  <div className="t-caption">Operator steps</div>
+                  <div className="t-kpi">{switches.length}</div>
+                  <div className="t-small t-secondary">{switches.length ? `mid-run model switches (${switches.join(', ')})` : 'no model switches'}</div>
                 </div>
               </div>
-              <div className="grid" style={{ gap: 4 }}>
-                <div className="row-between">
-                  <span className="t-caption">CLI equivalent</span>
-                  <CopyButton text={cli} />
-                </div>
-                <code className="code" style={{ maxHeight: 80 }}>
+              <p className="cli-bar">
+                <Icon name="terminal" />
+                <code className="mono" aria-label="CLI equivalent">
                   {cli}
                 </code>
-                {body.suites && suites.length > 1 ? (
-                  <span className="t-small t-secondary">The CLI takes a single --suite; this multi-suite subset is available through the Console/API only.</span>
-                ) : null}
-              </div>
+              </p>
+              {body.suites && suites.length > 1 ? (
+                <span className="t-small t-secondary">The CLI takes a single --suite; this multi-suite subset is available through the Console/API only.</span>
+              ) : null}
             </>
           )}
         </Card>
-        <div className="grid" style={{ alignContent: 'start' }}>
-          <Card
-            title="Preflight"
-            sub={pf ? `Checked ${fmtShortTime(pf.checked_at)}${stale ? ' · re-checking…' : ''}` : pfPending ? 'Checking…' : 'Runs when the configuration is complete'}
-            actions={pf ? <StatusBadge status={pfPending ? 'checking' : pf.ok ? 'pass' : 'fail'} label={pfPending ? 'Checking' : pf.ok ? 'Ready' : `${failing.length} failing`} /> : undefined}
-          >
+        <div className="launcher-side">
+          <Card title="Preflight" sub={pf ? `POST /api/runs/preflight · ${time} · ${counts}${stale ? ' · re-checking…' : ''}` : pfPending ? 'Checking…' : 'Runs when the configuration is complete'}>
             {pfErr ? <ErrorBanner error={pfErr} onRetry={() => void preflight()} what="Preflight" /> : null}
             {!pf && pfPending ? <SkeletonCard rows={5} title={false} /> : null}
             {checks.length ? (
-              <ul className="plain-list" aria-label="Preflight checks" aria-busy={pfPending}>
+              <ul className="plain-list preflight-list" aria-label="Preflight checks" aria-busy={pfPending}>
                 {checks.map((c) => (
-                  <li key={c.name} className="list-row">
+                  <li key={c.name} className={`pf-${c.status}`}>
+                    <Icon name={c.status === 'pass' ? 'checkCircle' : c.status === 'warn' ? 'alert' : c.status === 'fail' ? 'xCircle' : 'clock'} />
                     <div>
-                      <span className="t-strong">{CHECK_NAMES[c.name] ?? c.name}</span>
-                      <span className="t-small t-secondary">{c.detail}</span>
+                      <span className="pf-name">{c.name}</span>
+                      <span className="t-small t-secondary">{nbRun(c.detail)}</span>
                     </div>
-                    <StatusBadge status={c.status} />
+                    {c.status === 'pass' ? <StatusBadge status="pass" label="Passed" /> : resultBadge(c)}
                   </li>
                 ))}
               </ul>
             ) : null}
           </Card>
-          <Card title="Operator steps" sub="What you will do by hand during the run. Mid-run steps are prompts in the monitor; they never block launch.">
+          <Card title="Operator steps" sub={pfx?.operator_summary ?? 'What you will do by hand during the run. Mid-run steps are prompts in the monitor; they never block launch.'}>
             {pf && (pf.operator_steps ?? []).length ? (
-              <ol className="plain-list" style={{ listStyle: 'decimal', paddingLeft: 20 }}>
+              <ol className="operator-steps">
                 {(pf.operator_steps ?? []).map((s, i) => (
                   <li key={i}>{s}</li>
                 ))}
@@ -315,8 +390,25 @@ export function RunLauncher() {
               </p>
             )}
           </Card>
+          {drift ? (
+            <Banner tone="info" title="Drift is allowed">
+              {nbRun(drift.note ?? `${drift.detail}. Speed comparisons across engines are withheld when the study requires the same engine.`)}
+            </Banner>
+          ) : null}
+          <div className="row launcher-actions">{relaunch}</div>
         </div>
       </div>
     </>
   );
+
+  function modelName(id: string | undefined) {
+    const m = (shell.models ?? []).find((x) => x.id === id) as { display_name?: string; tags?: Record<string, string> } | undefined;
+    if (!m) return id ?? '';
+    const base = (m.display_name ?? id ?? '').split(' · ')[0];
+    return m.tags?.quant ? `${base} ${m.tags.quant}` : m.display_name ?? id ?? '';
+  }
 }
+
+/** Run ids wrap as one word, like the design tool sets them (non-breaking hyphens). */
+const nbRun = (s: string) => s.replace(/\d{4}-\d\d-\d\dT[\w-]+/g, (m) => m.replace(/-/g, '\u2011'));
+const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
