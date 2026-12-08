@@ -14,7 +14,7 @@ dist/
 downloads/
 eggs/
 .eggs/
-lib/
+/lib/
 lib64/
 parts/
 sdist/
@@ -223,6 +223,6 @@ __marimo__/
 .streamlit/secrets.toml
 
 # Crucible runtime outputs
-results/
+/results/
 report/*/
 !report/templates/

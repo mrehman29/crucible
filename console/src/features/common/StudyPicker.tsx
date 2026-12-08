@@ -34,7 +34,7 @@ export function StudyPicker({ area }: { area: string }) {
       <ul className="plain-list">
         {list.map((s) => (
           <li key={s.name}>
-            <Link to={`/${area}/${encodeURIComponent(s.name)}`}>{s.name}</Link> <span className="t-secondary t-small">{s.title}</span>
+            <Link style={{ textDecoration: "underline", color: "var(--color-text-primary)" }} to={`/${area}/${encodeURIComponent(s.name)}`}>{s.name}</Link> <span className="t-secondary t-small">{s.title}</span>
           </li>
         ))}
       </ul>
