@@ -791,11 +791,13 @@
    "thinking": false,
    "suite": "s3_longctx",
    "task_id": "s3-multihop-0117",
-   "seed": "#a41f...9c",
+   "seed": "#a41f…9c",
    "elapsed_s": 18.4,
    "tok_per_s": 74.2,
    "prompt_tokens": 16384,
-   "completion_tokens": 812
+   "completion_tokens": 812,
+   "bucket": "16,384-token bucket",
+   "ttft_s": 1.92
   },
   "prompt": {
    "prompt_id": "op-1",
@@ -812,7 +814,17 @@
   },
   "live_tok_s": 74.2,
   "live_model": "M2 · thinking off · server 76.0",
-  "tasks_per_hour": 881
+  "tasks_per_hour": 881,
+  "models": [
+   "M1",
+   "M2",
+   "M3"
+  ],
+  "modes": [
+   "on",
+   "off"
+  ],
+  "eta_clock": "22:29"
  },
  "preflight": {
   "ok": true,
@@ -2426,5 +2438,82 @@
   ],
   "run_id": "2026-12-12T09-30Z_private",
   "operator_summary": null
+ },
+ "run_events": [
+  {
+   "event": "operator_prompt",
+   "ts": "2026-12-12T13:52:40Z",
+   "data": {
+    "summary": "Load M2 on gpu-box with ctx 65536, then Continue"
+   }
+  },
+  {
+   "event": "state",
+   "ts": "2026-12-12T13:58:12Z",
+   "data": {
+    "summary": "resumed after operator_prompt (M2 loaded, ctx 65536)"
+   }
+  },
+  {
+   "event": "progress",
+   "ts": "2026-12-12T16:40:58Z",
+   "data": {
+    "summary": "M2 off · s3_longctx 140/288"
+   }
+  },
+  {
+   "event": "host_check",
+   "ts": "2026-12-12T16:41:07Z",
+   "data": {
+    "summary": "gpu-box up · 38 ms · qwen4-35b-a3b@ud-q5_k_xl loaded"
+   }
+  },
+  {
+   "event": "task_result",
+   "ts": "2026-12-12T16:41:56Z",
+   "data": {
+    "summary": "s3-multihop-0115 · M2 off · error context_overflow"
+   }
+  },
+  {
+   "event": "task_result",
+   "ts": "2026-12-12T16:42:05Z",
+   "data": {
+    "summary": "s3-multihop-0116 · M2 off · passed · 9.8 s"
+   }
+  }
+ ],
+ "run_states": {
+  "st10": {
+   "status": "paused",
+   "sub_state": "waiting_operator",
+   "tasks_done": 3816,
+   "elapsed_s": 15720,
+   "paused_at": "2026-12-12T13:52:00Z",
+   "prompt": {
+    "prompt_id": "op-1",
+    "host": "gpu-box",
+    "backend": "lmstudio",
+    "host_mode": "verify-only",
+    "expected_label": "M2",
+    "model_id": "qwen4-35b-a3b-unsloth-ud-q5kxl",
+    "server_model_key": "qwen4-35b-a3b@ud-q5_k_xl",
+    "ctx_len": 65536
+   }
+  },
+  "st11": {
+   "status": "interrupted",
+   "stopped_at": "2026-12-12T16:42:00Z",
+   "error": "crucible ui --port 7860 stopped while M2 off · s3-multihop-0117 was running (SIGTERM)"
+  },
+  "st12": {
+   "status": "running",
+   "resumed_at": "2026-12-12T17:05:00Z",
+   "rerun": 0,
+   "resume_detail": "Restarted M2 off · s3-multihop-0117. Engine and model fingerprint match the interrupted session."
+  },
+  "st15": {
+   "status": "running"
+  }
  }
 }

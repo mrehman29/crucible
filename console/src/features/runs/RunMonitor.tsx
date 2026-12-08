@@ -5,7 +5,7 @@ import { progressMatrix, runField } from '../../api/adapters';
 import { usePageMeta, useShellData } from '../../app/shellData';
 import { Banner, Card, Dialog, ErrorBanner, SkeletonCard, Stat, StatusBadge, useAnnounce, useToast } from '../../components/ui';
 import { Icon } from '../../components/Icon';
-import { fmtClock, fmtDuration, fmtFixed, fmtInt, fmtPercent, fmtSeed } from '../../lib/format';
+import { fmtClock, fmtDuration, fmtFixed, fmtInt, fmtSeed } from '../../lib/format';
 import { SseController, initialMonitor, monitorReducer, TERMINAL, type RunState } from '../../lib/sse';
 
 type Action = 'pause' | 'resume' | 'cancel' | 'continue' | null;
@@ -128,64 +128,103 @@ export function RunMonitor() {
   const skipped = (snap.skipped_modes ?? []) as Record<string, string>[];
   const studyName = snapStudy;
   const showPrompt = prompt && promptDismissed !== prompt.prompt_id;
+  const promptX = prompt as (typeof prompt & { expected_label?: string; model_id?: string; backend?: string; host_mode?: string }) | null;
   const failedReason = runField<string>(snap, 'error');
   const snapshotTokS = runField<number>(snap, 'live_tok_s');
   const snapshotModel = runField<string>(snap, 'live_model');
   const liveTokS = st.liveTokS ?? snapshotTokS;
   const liveModel = st.liveModel ?? snapshotModel;
 
+  const pct = total ? (100 * done) / total : 0;
+  // Without a live matrix (snapshot only) the page shows the run summary: the state frames.
+  const compact = labels.length === 0;
+  const runLabels = (runField<string[]>(snap, 'models') ?? labels) as string[];
+  const runModes = (runField<string[]>(snap, 'modes') ?? [...new Set(labels.flatMap((l) => Object.keys(matrix[l])))]) as string[];
+  const startedAt = runField<string>(snap, 'started_at');
+  const pausedAt = runField<string>(snap, 'paused_at');
+  const stoppedAt = runField<string>(snap, 'stopped_at');
+  const resumedAt = runField<string>(snap, 'resumed_at');
+  const hm = (iso: string | null | undefined) => fmtClock(iso).slice(0, 5);
+  const resumed = Boolean(resumedAt || st.resumedAt) && ['running', 'queued'].includes(status);
+  const when = waiting || status === 'paused'
+    ? pausedAt ? `paused ${hm(pausedAt)}` : ''
+    : status === 'interrupted'
+      ? stoppedAt ? `stopped ${hm(stoppedAt)}` : ''
+      : resumed && resumedAt
+        ? `resumed ${hm(resumedAt)}`
+        : [compact || !startedAt ? '' : `started ${hm(startedAt)}`, `elapsed ${fmtDuration(snap.elapsed_s)}`].filter(Boolean).join(' · ');
+  const subtitle = [
+    studyName,
+    `seed set ${snap.seed_set}`,
+    runLabels.length ? runLabels.join(' ') : '',
+    runModes.length ? `thinking ${runModes.join('/')}` : '',
+    when,
+    !compact && !TERMINAL.has(status) ? `live via GET /api/runs/{id}/events (SSE)` : '',
+  ].filter(Boolean).join(' · ');
+  const tone = waiting || status === 'paused' ? 'warning' : status === 'interrupted' || status === 'failed' ? 'danger' : status === 'done' ? 'success' : 'accent';
+  const stateWord = waiting ? 'Paused' : status === 'interrupted' ? 'Interrupted' : status === 'paused' ? 'Paused' : status === 'running' ? 'Running' : status;
+  const badge = waiting ? (
+    <StatusBadge status="paused" label="Paused · waiting for you" icon="stopSolid" />
+  ) : resumed ? (
+    <StatusBadge status="running" label="Running · resumed" />
+  ) : (
+    <StatusBadge status={status} />
+  );
+  const errRate = done ? `${((100 * errorsTotal) / done).toFixed(1)}% of done` : '';
+  const ctxTask = cur as (Record<string, unknown> & { bucket?: string; elapsed_s?: number; completion_tokens?: number; ttft_s?: number }) | null;
+  const etaClock = runField<string>(snap, 'eta_clock');
+
   return (
     <>
-      <div className="page-head">
+      {status === 'interrupted' ? (
+        <Banner
+          tone="danger"
+          title={`Run interrupted${stoppedAt ? ` at ${hm(stoppedAt)}` : ''}`}
+          action={
+            <button type="button" className="btn" onClick={() => void resume(false)} disabled={action !== null}>
+              {action === 'resume' ? 'Resuming…' : 'Resume run'}
+            </button>
+          }
+        >
+          {failedReason ? `${failedReason}. ` : ''}
+          {fmtInt(done)} finished results are saved. Resume skips them and restarts the unfinished task.
+        </Banner>
+      ) : null}
+      {resumed ? (
+        <Banner tone="success" title={`Resumed${resumedAt ? ` at ${hm(resumedAt)}` : ''}`}>
+          {fmtInt(done)} results kept, {fmtInt(runField<number>(snap, 'rerun') ?? 0)} re-run. {runField<string>(snap, 'resume_detail') ?? 'Completed tasks are skipped.'}
+        </Banner>
+      ) : null}
+      <div className="page-head monitor-head">
         <div>
-          <h1 className="t-h1 mono" style={{ fontFamily: 'var(--font-family-sans)' }}>
-            {id}
-          </h1>
-          <span className="t-small t-secondary">
-            {studyName} · seed set {snap.seed_set} · elapsed {fmtDuration(snap.elapsed_s)} · live via GET /api/runs/{'{id}'}/events (SSE)
+          <h1 className="t-h1">{id}</h1>
+          <span className="t-small t-secondary monitor-sub" title={subtitle}>
+            {subtitle}
           </span>
         </div>
         <div className="row">
-          <StatusBadge status={waiting ? 'waiting_operator' : status} />
-          {canPause ? (
+          {badge}
+          {!compact && canPause ? (
             <button type="button" className="btn" onClick={() => void pause()} disabled={action !== null}>
               <Icon name="pause" /> {action === 'pause' ? 'Pausing…' : 'Pause'}
             </button>
           ) : null}
-          {canResume ? (
+          {!compact && canResume ? (
             <button type="button" className="btn btn-primary" onClick={() => void resume(false)} disabled={action !== null}>
               <Icon name="play" /> {action === 'resume' ? 'Resuming…' : 'Resume'}
             </button>
           ) : null}
           {canCancel ? (
-            <button type="button" className="btn btn-danger" onClick={() => setConfirmCancel(true)} disabled={action !== null}>
+            <button type="button" className={`btn btn-danger${compact ? ' sr-only' : ''}`} onClick={() => setConfirmCancel(true)} disabled={action !== null}>
               <Icon name="stop" /> Cancel run
             </button>
           ) : null}
         </div>
       </div>
 
-      {st.conn === 'reconnecting' ? (
+      {st.conn === 'reconnecting' && !compact ? (
         <Banner tone="info" title="Reconnecting…">
           The event stream dropped. Tiles keep their last values; the monitor reconnects with Last-Event-ID so no progress is lost or counted twice.
-        </Banner>
-      ) : null}
-      {status === 'interrupted' ? (
-        <Banner
-          tone="danger"
-          title="Run interrupted"
-          action={
-            <button type="button" className="btn" onClick={() => void resume(false)} disabled={action !== null}>
-              <Icon name="play" /> Resume
-            </button>
-          }
-        >
-          {fmtInt(done)} of {fmtInt(total)} tasks are saved{failedReason ? ` (${failedReason})` : ''}. Resume skips completed tasks and re-checks the model fingerprint first.
-        </Banner>
-      ) : null}
-      {st.resumedAt && ['running', 'queued'].includes(status) ? (
-        <Banner tone="success" title="Run resumed">
-          Continuing from {fmtInt(done)} saved tasks; completed tasks are skipped.
         </Banner>
       ) : null}
       {driftErr ? (
@@ -231,7 +270,7 @@ export function RunMonitor() {
       ) : null}
       {status === 'failed' ? <Banner tone="danger" title="Run failed">{failedReason ?? 'See the event log for the error.'}</Banner> : null}
       {status === 'cancelled' ? <Banner tone="info" title="Run cancelled">Completed results are kept on disk. A cancelled run cannot be resumed; start a new run.</Banner> : null}
-      {isPrivate ? (
+      {isPrivate && !compact ? (
         <Banner tone="info" title="Private seed set">
           Seeds are shown only as hashes; prompts and answers of this run are masked and never requested.
         </Banner>
@@ -243,182 +282,215 @@ export function RunMonitor() {
         </Banner>
       ) : null}
 
-      <div className="grid" style={{ gap: 4 }}>
+      <div className={`monitor-progress tone-${tone}`}>
         <div className="row-between t-small">
           <span>
             Overall · {fmtInt(done)} / {fmtInt(total)} tasks
           </span>
-          <span>{fmtPercent(done, total)}</span>
+          <span className="monitor-state">
+            <Icon name={tone === 'warning' ? 'stopSolid' : tone === 'danger' ? 'xCircle' : tone === 'success' ? 'checkCircle' : 'loader'} size={12} />
+            <span className="t-secondary">{stateWord}</span>
+            <span>{Math.round(pct)}%</span>
+          </span>
         </div>
         <div className="progress" role="progressbar" aria-label="Overall progress" aria-valuemin={0} aria-valuemax={total} aria-valuenow={done}>
-          <span style={{ width: total ? `${(100 * done) / total}%` : 0 }} />
+          <span style={{ width: `${pct}%` }} />
         </div>
       </div>
 
-      <div className="grid grid-4">
-        <Stat label="Tasks done" value={fmtInt(done)} sub={`of ${fmtInt(total)} · ${total ? ((100 * done) / total).toFixed(1) : '0.0'}%`} />
-            <Stat label="Live speed" value={liveTokS !== null && liveTokS !== undefined ? `${fmtFixed(liveTokS, 1)} tok/s` : '—'} sub={liveModel ?? 'from task_result events'} />
-        <Stat label="Errors" value={fmtInt(errorsTotal)} sub={done ? `${((100 * errorsTotal) / done).toFixed(1)}% of done · scored 0` : 'scored 0, listed separately'} />
-        <Stat label="ETA" value={fmtDuration(snap.eta_s)} sub={rate ? `${fmtInt(rate)} tasks / h` : '—'} />
+      <div className={`monitor-stats${compact ? ' is-compact' : ''}`}>
+        <Stat label="Tasks done" value={fmtInt(done)} sub={`of ${fmtInt(total)} · ${pct.toFixed(1)}%`} />
+        {compact ? null : (
+          <Stat label="Live speed" value={liveTokS !== null && liveTokS !== undefined ? `${fmtFixed(liveTokS, 1)} tok/s` : '—'} sub={liveModel ?? 'from task_result events'} />
+        )}
+        <Stat label="Errors" value={fmtInt(errorsTotal)} sub={[errRate, compact ? 'scored 0' : 'scored 0, listed separately'].filter(Boolean).join(' · ')} />
+        {compact ? (
+          <Stat label="Elapsed" value={fmtDuration(snap.elapsed_s)} sub={startedAt ? `started ${hm(startedAt)}` : '—'} />
+        ) : (
+          <Stat label="ETA" value={fmtDuration(snap.eta_s)} sub={rate ? `${etaClock ? `≈ ${etaClock} at ` : ''}${fmtInt(rate)} tasks / h` : '—'} />
+        )}
       </div>
 
-      <div className="grid grid-main-side">
-           <Card title="Progress by model × mode × suite" sub="Cells: done / total for this run. Order: M1 → M2 → M3, thinking on then off.">
-          {labels.length === 0 ? (
-            <p className="t-secondary" style={{ margin: 0 }}>
-              The matrix appears once the run starts.
-            </p>
-          ) : (
-            <div className="table-wrap">
-              <table className="data">
-                <caption className="sr-only">Progress matrix</caption>
-                <thead>
-                  <tr>
-                    <th scope="col">Model · mode</th>
-                    {suites.map((s) => (
-                      <th key={s} scope="col">
-                        {s}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {labels.flatMap((l) =>
-                    Object.keys(matrix[l]).map((mode) => {
-                      const active = cur && cur.model_label === l && (cur.thinking === true ? 'on' : 'off') === mode;
-                      return (
-                        <tr key={`${l}-${mode}`} className={active ? 'selected' : undefined}>
-                          <th scope="row" style={{ background: 'transparent', textTransform: 'none', fontSize: 'var(--font-size-body-default)', fontWeight: 400, color: 'var(--color-text-primary)' }}>
-                            <code>{l}</code> · {mode}
-                          </th>
-                          {suites.map((s) => {
-                            const c = matrix[l][mode][s];
-                            if (!c) return <td key={s}>—</td>;
-                            const complete = c.done >= c.total;
-                            const live = active && cur?.suite === s && !complete;
-                            return (
-                              <td key={s}>
-                                <span className="matrix-cell">
-                                  <Icon name={complete ? 'checkCircle' : live ? 'loader' : 'clock'} size={14} className={live ? 'spin' : undefined} />
-                                  <span className="sr-only">{complete ? 'complete' : live ? 'running' : 'pending'}</span>
-                                  {complete ? c.total : `${c.done}/${c.total}`}
-                                  {c.errors ? <span className="t-danger"> · {c.errors} err</span> : null}
-                                </span>
-                              </td>
-                            );
-                          })}
-                        </tr>
-                      );
-                    }),
-                  )}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </Card>
-        <Card title="Current task">
-          {cur ? (
-            <dl className="kv">
-              <dt>model</dt>
-              <dd>
-                {String(cur.model_label ?? '')} · {String(cur.model_id ?? '')}
-              </dd>
-              <dt>thinking</dt>
-              <dd>{cur.thinking === true ? 'on' : cur.thinking === false ? 'off' : '—'}</dd>
-              <dt>suite</dt>
-              <dd>{String(cur.suite ?? '—')}</dd>
-              <dt>task</dt>
-              <dd>{String(cur.task_id ?? '—')}</dd>
-              <dt>seed</dt>
-              <dd>{fmtSeed(cur.seed, snap.seed_set)}</dd>
-              <dt>tok/s</dt>
-               <dd>{liveTokS !== null && liveTokS !== undefined ? `${fmtFixed(liveTokS, 1)} live · TTFT 1.92 s` : '—'}</dd>
-            </dl>
-          ) : (
-            <p className="t-secondary" style={{ margin: 0 }}>
-              {TERMINAL.has(status) ? 'No task running: the run has ended.' : waiting ? 'Paused for the operator.' : 'No task running right now.'}
-            </p>
-          )}
-        </Card>
-      </div>
-
-      <div className="grid grid-main-side">
-        <Card title="Event log" sub={`Newest first · SSE events: progress, current_task, task_result, operator_prompt, host_check, state · stream ${st.conn}`}>
-          {st.log.length === 0 ? (
-            <p className="t-secondary" style={{ margin: 0 }}>
-              No events yet.
-            </p>
-          ) : (
-            <ol className="event-log" aria-label="Event log" aria-live="off">
-              {st.log.slice(0, 60).map((e) => (
-                <li key={e.id}>
-                  <code className="t-secondary">{e.ts ? fmtClock(e.ts) : fmtClock(new Date(e.receivedAt).toISOString())}</code>
-                  <span className="tag">{e.event}</span>
-                  <span>{e.summary}</span>
-                </li>
-              ))}
-            </ol>
-          )}
-        </Card>
-        <Card title="Errors so far" sub="error field of the result record (A5.4)">
-          {errorsTotal === 0 ? (
-            <p className="t-secondary" style={{ margin: 0 }}>
-              No errors.
-            </p>
-          ) : (
-            <div className="table-wrap">
-              <table className="data">
-                <thead>
-                  <tr>
-                    <th scope="col">Error</th>
-                    <th scope="col" className="num">
-                      Count
-                    </th>
-                    <th scope="col">
-                      <span className="sr-only">View</span>
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {Object.entries(snap.errors ?? {}).map(([k, v]) => (
-                    <tr key={k}>
-                      <td className="mono">{k}</td>
-                      <td className="num">{v}</td>
-                      <td>
-                        <Link to={`/inspect?study=${encodeURIComponent(studyName)}&run=${encodeURIComponent(id)}&error=${encodeURIComponent(k)}`}>
-                          View <span className="sr-only">{k} records</span>
-                        </Link>
-                      </td>
+      {compact ? null : (
+        <>
+          <div className="monitor-top">
+            <Card title="Progress by model × mode × suite" sub={`Cells: done / total for this run. Order: ${labels.join(' → ')}, thinking ${runModes.join(' then ')}.`}>
+              <div className="table-wrap">
+                <table className="data fixed monitor-matrix">
+                  <caption className="sr-only">Progress matrix</caption>
+                  <colgroup>
+                    <col style={{ width: 120 }} />
+                  </colgroup>
+                  <thead>
+                    <tr>
+                      <th scope="col">Model · mode</th>
+                      {suites.map((s) => (
+                        <th key={s} scope="col">
+                          {(s.split('_')[0] ?? s).toUpperCase()}
+                          <span className="sr-only"> {s}</span>
+                        </th>
+                      ))}
                     </tr>
+                  </thead>
+                  <tbody>
+                    {labels.flatMap((l) =>
+                      Object.keys(matrix[l]).map((mode) => {
+                        const active = cur && cur.model_label === l && (cur.thinking === true ? 'on' : 'off') === mode;
+                        return (
+                          <tr key={`${l}-${mode}`} className={active ? 'selected' : undefined}>
+                            <th scope="row">
+                              <code>{l}</code> <span className="t-secondary">· {mode}</span>
+                            </th>
+                            {suites.map((s) => {
+                              const c = matrix[l][mode][s];
+                              if (!c) return <td key={s}>—</td>;
+                              const complete = c.done >= c.total;
+                              const live = active && (cur?.suite === s || String(cur?.suite ?? '').startsWith(`${s}_`)) && !complete;
+                              return (
+                                <td key={s}>
+                                  <span className={`matrix-cell${complete ? ' is-done' : live ? ' is-live' : ' is-pending'}`}>
+                                    <Icon name={complete ? 'checkCircle' : live ? 'loader' : 'clock'} size={14} />
+                                    <span className="sr-only">{complete ? 'complete' : live ? 'running' : 'pending'}</span>
+                                    {complete ? c.total : `${c.done}/${c.total}`}
+                                    {c.errors ? <span className="t-danger"> · {c.errors} err</span> : null}
+                                  </span>
+                                </td>
+                              );
+                            })}
+                          </tr>
+                        );
+                      }),
+                    )}
+                  </tbody>
+                </table>
+              </div>
+              <p className="t-small t-secondary" style={{ margin: 0 }}>
+                Row totals: {rowTotals(matrix)}.
+              </p>
+            </Card>
+            <Card title="Current task">
+              {ctxTask ? (
+                <dl className="kv monitor-kv">
+                  <dt>model</dt>
+                  <dd>
+                    {String(ctxTask.model_label ?? '')} · {String(ctxTask.model_id ?? '')}
+                  </dd>
+                  <dt>thinking</dt>
+                  <dd>{ctxTask.thinking === true ? 'on' : ctxTask.thinking === false ? 'off' : '—'}</dd>
+                  <dt>suite</dt>
+                  <dd>{[ctxTask.suite, ctxTask.bucket].filter(Boolean).map(String).join(' · ') || '—'}</dd>
+                  <dt>task</dt>
+                  <dd>{String(ctxTask.task_id ?? '—')}</dd>
+                  <dt>seed</dt>
+                  <dd>{fmtSeed(ctxTask.seed, snap.seed_set)}</dd>
+                  {typeof ctxTask.elapsed_s === 'number' ? (
+                    <>
+                      <dt>elapsed</dt>
+                      <dd>
+                        {fmtFixed(ctxTask.elapsed_s, 1)} s{typeof ctxTask.completion_tokens === 'number' ? ` · ${fmtInt(ctxTask.completion_tokens)} tokens` : ''}
+                      </dd>
+                    </>
+                  ) : null}
+                  <dt>tok/s</dt>
+                  <dd>
+                    {liveTokS !== null && liveTokS !== undefined ? `${fmtFixed(liveTokS, 1)} live` : '—'}
+                    {typeof ctxTask.ttft_s === 'number' ? ` · TTFT ${fmtFixed(ctxTask.ttft_s, 2)} s` : ''}
+                  </dd>
+                </dl>
+              ) : (
+                <p className="t-secondary" style={{ margin: 0 }}>
+                  {TERMINAL.has(status) ? 'No task running: the run has ended.' : waiting ? 'Paused for the operator.' : 'No task running right now.'}
+                </p>
+              )}
+            </Card>
+          </div>
+
+          <div className="monitor-bottom">
+            <Card title="Event log" sub="Newest first · SSE event types: progress, current_task, task_result, operator_prompt, host_check, state">
+              {st.log.length === 0 ? (
+                <p className="t-secondary" style={{ margin: 0 }}>
+                  No events yet.
+                </p>
+              ) : (
+                <ol className="event-log" aria-label="Event log" aria-live="off">
+                  {st.log.slice(0, 60).map((e) => (
+                    <li key={e.id}>
+                      <span className="mono t-secondary">{e.ts ? fmtClock(e.ts) : fmtClock(new Date(e.receivedAt).toISOString())}</span>
+                      <span className="tag mono">{e.event}</span>
+                      <span>{e.summary}</span>
+                    </li>
                   ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </Card>
-      </div>
+                </ol>
+              )}
+            </Card>
+            <Card title="Errors so far" sub="error field of the result record (A5.4)">
+              {errorsTotal === 0 ? (
+                <p className="t-secondary" style={{ margin: 0 }}>
+                  No errors.
+                </p>
+              ) : (
+                <div className="table-wrap">
+                  <table className="data fixed monitor-errors">
+                    <colgroup>
+                      <col />
+                      <col style={{ width: 90 }} />
+                      <col style={{ width: 90 }} />
+                    </colgroup>
+                    <thead>
+                      <tr>
+                        <th scope="col">Error</th>
+                        <th scope="col" className="num">
+                          Count
+                        </th>
+                        <th scope="col">
+                          <span className="sr-only">View</span>
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {Object.entries(snap.errors ?? {}).map(([k, v]) => (
+                        <tr key={k}>
+                          <td className="mono">{k}</td>
+                          <td className="num">{v}</td>
+                          <td>
+                            <Link className="btn btn-ghost" to={`/inspect?study=${encodeURIComponent(studyName)}&run=${encodeURIComponent(id)}&error=${encodeURIComponent(k)}`}>
+                              <Icon name="chevronRight" /> View <span className="sr-only">{k} records</span>
+                            </Link>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </Card>
+          </div>
+        </>
+      )}
 
       {showPrompt && prompt ? (
         <Dialog
-          title="Operator action needed"
+          title={promptX?.expected_label && prompt.host ? `Load ${promptX.expected_label} on ${prompt.host}` : 'Operator action needed'}
           role="alertdialog"
           describedBy="op-desc"
+          small
           onClose={() => setPromptDismissed(prompt.prompt_id)}
           actions={
             <>
               <button type="button" className="btn" onClick={() => setPromptDismissed(prompt.prompt_id)}>
-                Keep run paused
+                Keep paused
               </button>
               <button type="button" className="btn btn-primary" onClick={() => void cont(prompt.prompt_id)} disabled={action !== null}>
-                {action === 'continue' ? 'Checking host…' : 'Continue'}
+                <Icon name="playOutline" /> {action === 'continue' ? 'Checking host…' : 'Continue'}
               </button>
             </>
           }
         >
           <p id="op-desc" style={{ margin: 0 }}>
-            The run is paused. {prompt.server_model_key ? <>Load <code>{prompt.server_model_key}</code></> : 'Load the expected model'}
-            {prompt.host ? <> on <code>{prompt.host}</code></> : null}
-            {prompt.ctx_len ? <> with context {fmtInt(prompt.ctx_len)}</> : null}, then press Continue. Continue re-checks the host before the run goes on.
+            {promptX?.host_mode ? `${prompt.host} is ${promptX.host_mode}, so you load models yourself. ` : 'The run is paused. '}
+            {promptX?.backend ? `In ${BACKENDS[promptX.backend] ?? promptX.backend} load ` : 'Load '}
+            {promptX?.model_id ?? prompt.server_model_key ?? 'the expected model'}
+            {prompt.ctx_len ? ` with context ${prompt.ctx_len}` : ''}, then press Continue. Crucible checks the fingerprint before it sends a task.
           </p>
           {prompt.reason ? (
             <Banner tone="warning" title="Host check result">
@@ -443,9 +515,10 @@ export function RunMonitor() {
 
       {confirmCancel ? (
         <Dialog
-          title="Cancel this run?"
+          title={`Cancel run ${id}?`}
           role="alertdialog"
           describedBy="cancel-desc"
+          small
           onClose={() => setConfirmCancel(false)}
           actions={
             <>
@@ -453,22 +526,28 @@ export function RunMonitor() {
                 Keep running
               </button>
               <button type="button" className="btn btn-danger" onClick={() => void cancel()} disabled={action !== null}>
-                {action === 'cancel' ? 'Cancelling…' : 'Cancel run'}
+                <Icon name="stop" /> {action === 'cancel' ? 'Cancelling…' : 'Cancel run'}
               </button>
             </>
           }
         >
-          <div id="cancel-desc" className="grid" style={{ gap: 8 }}>
-            <p style={{ margin: 0 }}>
-              Cancel is final: a cancelled run cannot be resumed. To stop temporarily, use Pause instead.
-            </p>
-            <ul style={{ margin: 0, paddingLeft: 20 }}>
-              <li>Kept: the {fmtInt(done)} completed task results and outputs on disk.</li>
-              <li>Not kept: the task in progress; remaining {fmtInt(Math.max(0, total - done))} tasks are not run.</li>
-            </ul>
-          </div>
+          <p id="cancel-desc" style={{ margin: 0 }}>
+            {fmtInt(done)} finished results stay in results/{studyName}/. {fmtInt(Math.max(0, total - done))} tasks will not run. You can start a new run later; cancelled runs cannot be resumed.
+          </p>
         </Dialog>
       ) : null}
     </>
   );
+}
+
+const BACKENDS: Record<string, string> = { lmstudio: 'LM Studio', ollama: 'Ollama', llamacpp: 'llama.cpp', vllm: 'vLLM' };
+
+/** "1,908 per model × mode (s6 = 90 measurements)": the per-row total, and measured suites by name. */
+function rowTotals(m: ReturnType<typeof progressMatrix>): string {
+  const first = Object.values(m)[0];
+  const row = first ? Object.values(first)[0] : undefined;
+  if (!row) return '—';
+  const sum = Object.values(row).reduce((a, c) => a + c.total, 0);
+  const measured = Object.entries(row).filter(([s]) => /^s6/.test(s));
+  return `${fmtInt(sum)} per model × mode${measured.length ? ` (${measured.map(([s, c]) => `${s} = ${c.total} measurements`).join(', ')})` : ''}`;
 }

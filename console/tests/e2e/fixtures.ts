@@ -167,6 +167,18 @@ export const test = base.extend({
            const suites = ['s1', 's2', 's3', 's4', 's5', 's6', 's7'];
            const totals = [120, 360, 288, 450, 360, 90, 240];
            const complete = (done: number[]) => Object.fromEntries(suites.map((suite, i) => [suite, { done: done[i], total: totals[i], errors: 0 }]));
+           if (path.endsWith('/events')) {
+             const last = Number(route.request().headers()['last-event-id'] ?? 0);
+             const evs = ctx.state ? [] : (frames.run_events ?? []).map((ev: Obj, i: number) => ({ ...ev, id: i + 1 })).filter((ev: Obj) => ev.id > last);
+             const body = evs.map((ev: Obj) => `id: ${ev.id}\nevent: ${ev.event}\ndata: ${JSON.stringify({ ...ev.data, ts: ev.ts })}\n\n`).join('');
+             return route.fulfill({ status: 200, contentType: 'text/event-stream', body });
+           }
+           const stateRun = ctx.state ? frames.run_states?.[ctx.state] : undefined;
+           if (stateRun) {
+             // State frames show the run summary only: no live matrix, task or speed in the snapshot.
+             const { current_task: _ct, live_tok_s: _lt, live_model: _lm, prompt: _p, ...extra } = frames.run_live_extra;
+             return route.fulfill(json({ ...configured, ...extra, elapsed_s: 25920, eta_s: null, tasks_done: 6346, tasks_total: 11448, sub_state: null, prompt: null, ...stateRun }));
+           }
            const needsPrompt = ctx.state === 'st10';
            return route.fulfill(json({ ...configured, elapsed_s: 25920, eta_s: 20820, errors: { parse_error: 21, timeout: 18, context_overflow: 14, tool_loop_limit: 11, api_error: 2 }, progress: {
              M1: { on: complete(totals), off: complete(totals) },

@@ -157,7 +157,7 @@ export function RunLauncher() {
         <Icon name="refresh" className={pfPending ? 'spin' : undefined} /> Re-check
       </button>
       <button type="button" className="btn btn-primary" onClick={() => void launch()} disabled={!canLaunch} aria-describedby="launch-why">
-        <Icon name="play" /> {launching ? 'Starting…' : 'Launch run'}
+        <Icon name="playOutline" /> {launching ? 'Starting…' : 'Launch run'}
       </button>
     </>
   );
@@ -218,7 +218,7 @@ export function RunLauncher() {
         </Card>
         <div className="row launch-row">
           <button type="button" className="btn btn-primary" disabled aria-describedby="launch-why">
-            <Icon name="play" /> Launch run
+            <Icon name="playOutline" /> Launch run
           </button>
           <span className="t-small t-secondary">Launch is disabled until no check fails</span>
           <button type="button" className="link-button t-small launch-edit" onClick={() => setShowConfig(true)}>

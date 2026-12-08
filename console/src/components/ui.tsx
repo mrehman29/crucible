@@ -252,6 +252,7 @@ export function Dialog({
   actions,
   onClose,
   wide,
+  small,
   role = 'dialog',
   describedBy,
 }: {
@@ -260,6 +261,8 @@ export function Dialog({
   actions: ReactNode;
   onClose?: () => void;
   wide?: boolean;
+  /** Compact confirm dialog with a close button, placed under the page summary (S10 states). */
+  small?: boolean;
   role?: 'dialog' | 'alertdialog';
   describedBy?: string;
 }) {
@@ -270,9 +273,9 @@ export function Dialog({
     const el = ref.current;
     const focusables = () =>
       el ? Array.from(el.querySelectorAll<HTMLElement>('button:not([disabled]), [href], input:not([disabled]), select, textarea, [tabindex]:not([tabindex="-1"])')) : [];
-    (focusables()[0] ?? el)?.focus();
+    (small ? el : focusables()[0] ?? el)?.focus();
     return () => prev?.focus?.();
-  }, []);
+  }, [small]);
   const onKey = (e: ReactKeyboardEvent) => {
     if (e.key === 'Escape' && onClose) {
       e.stopPropagation();
@@ -293,19 +296,32 @@ export function Dialog({
     }
   };
   return (
-    <div className="dialog-backdrop" onKeyDown={onKey}>
+    <div className={`dialog-backdrop${small ? ' dialog-backdrop-small' : ''}`} onKeyDown={onKey}>
       <div
         ref={ref}
-        className={`dialog${wide ? ' dialog-wide' : ''}`}
+        className={`dialog${wide ? ' dialog-wide' : ''}${small ? ' dialog-small' : ''}`}
         role={role}
         aria-modal="true"
         aria-labelledby={titleId}
         aria-describedby={describedBy}
         tabIndex={-1}
       >
-        <h2 className="t-h2" id={titleId}>
-          {title}
-        </h2>
+        {small ? (
+          <div className="dialog-head">
+            <h2 className="t-h3" id={titleId}>
+              {title}
+            </h2>
+            {onClose ? (
+              <button type="button" className="icon-plain" aria-label="Close" onClick={onClose}>
+                <Icon name="x" />
+              </button>
+            ) : null}
+          </div>
+        ) : (
+          <h2 className="t-h2" id={titleId}>
+            {title}
+          </h2>
+        )}
         {children}
         <div className="dialog-actions">{actions}</div>
       </div>

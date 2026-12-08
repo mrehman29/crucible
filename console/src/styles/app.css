@@ -2609,3 +2609,202 @@ table.preflight-table td {
 .launcher-row .field:has(.runid-input:placeholder-shown):focus-within {
   opacity: 1;
 }
+
+/* Run monitor (S10, ST10–ST12, ST15) */
+.monitor-head > div:first-child {
+  min-width: 0;
+  flex: 1;
+}
+.monitor-sub {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: clip;
+}
+.monitor-progress {
+  display: grid;
+  gap: var(--space-4);
+}
+.monitor-state {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+.monitor-state > span:last-child {
+  margin-left: var(--space-4);
+}
+.tone-accent .monitor-state .icon {
+  color: var(--color-text-accent);
+}
+.tone-warning .monitor-state .icon,
+.tone-warning .progress > span {
+  color: var(--color-text-warning);
+  background: var(--color-text-warning);
+}
+.tone-warning .monitor-state .icon {
+  background: none;
+}
+.tone-danger .monitor-state .icon {
+  color: var(--color-text-danger);
+}
+.tone-danger .progress > span {
+  background: var(--color-text-danger);
+}
+.monitor-top,
+.monitor-bottom {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 420px;
+  gap: var(--space-16);
+  align-items: start;
+}
+@media (max-width: 1200px) {
+  .monitor-top {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+table.monitor-matrix th[scope='row'] {
+  background: transparent;
+  text-transform: none;
+  font-size: var(--font-size-body-small);
+  font-weight: 400;
+  letter-spacing: 0;
+  color: var(--color-text-primary);
+}
+table.monitor-matrix td,
+table.monitor-matrix th[scope='row'] {
+  height: 37px;
+  padding-top: 1px;
+  padding-bottom: 0;
+}
+table.monitor-matrix tr.selected > * {
+  background: var(--color-bg-accent-subtle);
+}
+.matrix-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  font-family: var(--font-family-mono);
+  font-size: var(--font-size-mono-small);
+  white-space: nowrap;
+}
+.matrix-cell.is-done .icon {
+  color: var(--color-text-success);
+}
+.matrix-cell.is-live .icon {
+  color: var(--color-text-accent);
+}
+.matrix-cell.is-pending {
+  color: var(--color-text-secondary);
+}
+.monitor-kv {
+  row-gap: 12px;
+}
+.monitor-kv dd,
+.monitor-kv dt {
+  line-height: 16px;
+}
+.event-log {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-8);
+}
+.event-log li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  font-size: var(--font-size-body-small);
+  line-height: 24px;
+}
+.event-log li > .mono {
+  flex: none;
+  font-size: var(--font-size-mono-small);
+}
+.event-log li > span:last-child {
+  line-height: 16px;
+}
+.event-log .tag {
+  flex: none;
+  font-size: var(--font-size-mono-small);
+  line-height: 16px;
+  padding: 4px 8px;
+}
+table.monitor-errors td {
+  height: 53px;
+}
+table.monitor-errors .btn-ghost {
+  color: var(--color-text-accent);
+}
+.dialog-small {
+  width: min(480px, calc(100vw - 48px));
+  padding: var(--space-20);
+  gap: var(--space-16);
+  border-radius: var(--radius-md);
+}
+.dialog-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-12);
+}
+.dialog-head .t-h3 {
+  margin: 0;
+  font-size: var(--font-size-body-default);
+  line-height: var(--line-height-body-default);
+  font-weight: 600;
+}
+.dialog-small > p {
+  line-height: var(--line-height-body-default);
+}
+/* The design places confirm dialogs under the run summary, not centred in the viewport. */
+@media (min-width: 1280px) {
+  .dialog-backdrop-small {
+    align-items: center;
+    justify-items: start;
+    padding: 0 0 122px 480px;
+  }
+}
+.dialog-head .icon-plain {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  display: inline-grid;
+  place-items: center;
+}
+.dialog-small > p {
+  color: var(--color-text-secondary);
+}
+.dialog-small:focus {
+  outline: none;
+}
+.monitor-head > .row {
+  gap: var(--space-12);
+}
+.monitor-head > .row > .badge {
+  margin-right: var(--space-8);
+}
+.monitor-kv {
+  grid-template-columns: 110px minmax(0, 1fr);
+}
+.monitor-matrix .matrix-cell {
+  gap: 6px;
+}
+.event-log {
+  margin-top: -2px;
+}
+.monitor-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-16);
+  align-items: start;
+}
+.monitor-stats.is-compact {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.monitor-stats .t-small {
+  white-space: normal;
+}
+.event-log li > span:last-child {
+  padding: 2px 0;
+}
