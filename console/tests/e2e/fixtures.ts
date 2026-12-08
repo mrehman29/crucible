@@ -13,7 +13,18 @@ type Obj = Record<string, any>;
 const root = join(process.cwd(), '..');
 const sample = JSON.parse(readFileSync(join(root, 'design', 'sample-data.json'), 'utf8')) as Obj;
 const frames = JSON.parse(readFileSync(join(root, 'design', 'console-fixtures.json'), 'utf8')) as Obj;
+// Frame-drawn values (design/console-fixtures.json analysis_overrides) win over the generated sample.
+function merge(base: Obj, over: Obj | undefined): Obj {
+  if (!over) return base;
+  for (const [k, v] of Object.entries(over)) {
+    if (k.startsWith('_')) continue;
+    base[k] = v && typeof v === 'object' && !Array.isArray(v) && base[k] && typeof base[k] === 'object' ? merge(base[k], v) : v;
+  }
+  return base;
+}
+merge(sample, frames.analysis_overrides?.[sample.study]);
 const sampleFive = JSON.parse(readFileSync(join(root, 'design', 'sample-data-study2.json'), 'utf8')) as Obj;
+merge(sampleFive, frames.analysis_overrides?.[sampleFive.study]);
 export const FIVE_STUDY = String(sampleFive.study);
 export const SAMPLE_STUDY = String(sample.study);
 export const SAMPLE_RUN = String(sample.run_id);
@@ -59,10 +70,17 @@ function modelItems(data: Obj): Obj[] {
 
 function analysis(data: Obj): Obj {
   if (data.models) {
-    return { models: Object.fromEntries(Object.entries(data.models).map(([label, value]) => [label, {
-      model_id: (value as Obj).model_id, display_name: label, tags: { family: (value as Obj).family },
-      crucible: { score: (value as Obj).crucible, ci: (value as Obj).ci }, suites: Object.fromEntries(Object.entries((value as Obj).suites ?? {}).map(([k, score]) => [k, { score }])),
-    }])), modes: [], comparisons: [], hypotheses: [], charts: [], errors: {}, efficiency: {} };
+    // Single-mode study (thinking off): rows carry the registry tags and per-suite task counts.
+    const byId = Object.fromEntries((frames.models ?? []).map((model: Obj) => [model.id, model]));
+    const rows = Object.fromEntries(Object.entries(data.models).map(([label, value]) => {
+      const v = value as Obj;
+      return [label, {
+        model_id: v.model_id, display_name: label, tags: byId[v.model_id]?.tags ?? { family: v.family, arch: v.arch, quant: v.quant },
+        crucible: { score: v.crucible, ci: v.ci },
+        suites: Object.fromEntries(Object.entries(v.suites ?? {}).map(([k, score]) => [k, { score, n: data.tasks_per_suite?.[k] ?? null }])),
+      }];
+    }));
+    return { models: rows, modes: { off: rows }, comparisons: [], hypotheses: [], charts: ['score_by_model', 'suite_scores'], errors: {}, efficiency: {}, run_id: data.run_id };
   }
   const modelsById = Object.fromEntries((frames.models ?? []).map((model: Obj) => [model.id, model]));
   const labelsByName = Object.fromEntries(Object.entries((frames.studies ?? []).find((item: Obj) => item.name === data.study)?.models ?? {}));
@@ -153,6 +171,7 @@ export const test = base.extend({
        }
       if (path.endsWith('/env')) return route.fulfill(json(ctx.state === 'st05' ? frames.env_st05 : ctx.state === 'st02' ? frames.env_st02 : frames.env));
       if (path.includes('/analysis/')) return route.fulfill(json(ctx.state === 'st04' ? { detail: 'analysis unavailable' } : analysis(data), ctx.state === 'st04' ? 500 : 200));
+      if (path.endsWith('/results') && ctx.state === 'st09' && frames.results_st09) return route.fulfill(json(frames.results_st09));
       if (path.endsWith('/results')) return route.fulfill(json(results(data, ctx.state === 'st09')));
       if (path.includes('/outputs/')) return route.fulfill(json(ctx.state === 'st08' ? { ref: 'sample', messages: [], detail: { overflow: { prompt_tokens: 8192, max_tokens: 2048, loaded_ctx: 8192 } } } : { ref: 'sample', content_masked: ctx.state === 'st09', messages: [], detail: {} }));
       if (path.includes('/reports/templates')) return route.fulfill(json({ items: [{ id: 'sample', name: 'Sample', filename: 'sample.md' }] }));

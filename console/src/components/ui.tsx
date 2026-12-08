@@ -136,10 +136,24 @@ export function ErrorBanner({ error, onRetry, what }: { error: ApiError; onRetry
 
 /* ---------- State message (empty, masked …) ---------- */
 
-export function StateMessage({ icon, title, children, action }: { icon: IconName; title: string; children?: ReactNode; action?: ReactNode }) {
+export function StateMessage({
+  icon,
+  title,
+  children,
+  action,
+  tone,
+  align,
+}: {
+  icon: IconName;
+  title: string;
+  children?: ReactNode;
+  action?: ReactNode;
+  tone?: 'warning' | 'info';
+  align?: 'start';
+}) {
   return (
-    <div className="state-msg">
-      <span className="state-icon">
+    <div className={`state-msg${align ? ` state-msg-${align}` : ''}`}>
+      <span className={`state-icon${tone ? ` state-icon-${tone}` : ''}`}>
         <Icon name={icon} size={20} />
       </span>
       <h2 className="t-h3">{title}</h2>

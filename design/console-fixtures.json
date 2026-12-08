@@ -713,7 +713,7 @@
    "hypotheses": []
   }
  ],
-  "runs": [
+ "runs": [
   {
    "run_id": "2026-12-12T09-30Z_private",
    "study": "quantduel",
@@ -759,54 +759,87 @@
    "started_at": "2026-12-08T11:05:00Z",
    "tasks_done": 6360,
    "tasks_total": 6360
+  }
+ ],
+ "run_live_extra": {
+  "current_task": {
+   "model_label": "M2",
+   "model_id": "qwen4-35b-a3b-unsloth-ud-q5kxl",
+   "thinking": false,
+   "suite": "s3_longctx",
+   "task_id": "s3-multihop-0117",
+   "seed": "#a41f...9c",
+   "elapsed_s": 18.4,
+   "tok_per_s": 74.2,
+   "prompt_tokens": 16384,
+   "completion_tokens": 812
+  },
+  "prompt": {
+   "prompt_id": "op-1",
+   "host": "gpu-box",
+   "server_model_key": "qwen4-35b-a3b@ud-q5_k_xl",
+   "ctx_len": 65536
+  },
+  "errors": {
+   "parse_error": 21,
+   "timeout": 18,
+   "context_overflow": 14,
+   "tool_loop_limit": 11,
+   "api_error": 2
+  },
+  "live_tok_s": 74.2,
+  "live_model": "M2 · thinking off · server 76.0",
+  "tasks_per_hour": 881
+ },
+ "preflight": {
+  "ok": true,
+  "checked_at": "2026-12-10T14:00:00Z",
+  "estimate": {
+   "tasks_total": 11448,
+   "estimated_minutes": 780
+  },
+  "checks": [
+   {
+    "name": "config_valid",
+    "status": "pass",
+    "detail": "POST /api/studies/quantduel/validate → 0 errors"
+   },
+   {
+    "name": "private_seeds",
+    "status": "pass",
+    "detail": "CRUCIBLE_PRIVATE_SEEDS + CRUCIBLE_SEED_HMAC_KEY set (env) · values hidden"
+   },
+   {
+    "name": "endpoint_up",
+    "status": "pass",
+    "detail": "gpu-box · GET /v1/models → 200 in 38 ms"
+   },
+   {
+    "name": "model_loaded",
+    "status": "pass",
+    "detail": "gpu-box has M1 loaded (first model in run order)"
+   },
+   {
+    "name": "gpu_lock_free",
+    "status": "pass",
+    "detail": "No run holds gpu-box"
+   },
+   {
+    "name": "engine_matches",
+    "status": "warn",
+    "detail": "gpu-box llama.cpp b6120 ≠ b6098 used by core run"
+   },
+   {
+    "name": "context_fits",
+    "status": "pass",
+    "detail": "M1 loaded with ctx 65536 · S3 prompts + max_tokens fit"
    }
   ],
-  "run_live_extra": {
-   "current_task": {
-    "model_label": "M2",
-    "model_id": "qwen4-35b-a3b-unsloth-ud-q5kxl",
-    "thinking": false,
-    "suite": "s3_longctx",
-    "task_id": "s3-multihop-0117",
-    "seed": "#a41f...9c",
-    "elapsed_s": 18.4,
-    "tok_per_s": 74.2,
-    "prompt_tokens": 16384,
-    "completion_tokens": 812
-   },
-   "prompt": {
-    "prompt_id": "op-1",
-    "host": "gpu-box",
-    "server_model_key": "qwen4-35b-a3b@ud-q5_k_xl",
-    "ctx_len": 65536
-   },
-   "errors": {
-    "parse_error": 21,
-    "timeout": 18,
-    "context_overflow": 14,
-    "tool_loop_limit": 11,
-    "api_error": 2
-   },
-   "live_tok_s": 74.2,
-   "live_model": "M2 · thinking off · server 76.0",
-   "tasks_per_hour": 881
-  },
-  "preflight": {
-   "ok": true,
-   "checked_at": "2026-12-10T14:00:00Z",
-   "estimate": { "tasks_total": 11448, "estimated_minutes": 780 },
-   "checks": [
-    { "name": "config_valid", "status": "pass", "detail": "POST /api/studies/quantduel/validate → 0 errors" },
-    { "name": "private_seeds", "status": "pass", "detail": "CRUCIBLE_PRIVATE_SEEDS + CRUCIBLE_SEED_HMAC_KEY set (env) · values hidden" },
-    { "name": "endpoint_up", "status": "pass", "detail": "gpu-box · GET /v1/models → 200 in 38 ms" },
-    { "name": "model_loaded", "status": "pass", "detail": "gpu-box has M1 loaded (first model in run order)" },
-    { "name": "gpu_lock_free", "status": "pass", "detail": "No run holds gpu-box" },
-    { "name": "engine_matches", "status": "warn", "detail": "gpu-box llama.cpp b6120 ≠ b6098 used by core run" },
-    { "name": "context_fits", "status": "pass", "detail": "M1 loaded with ctx 65536 · S3 prompts + max_tokens fit" }
-   ],
-   "operator_steps": ["before_model: M2 — when M1 finishes, load the expected model on gpu-box (ctx 65536), then press Continue in the monitor."]
-  },
-  "ui_inputs": {
+  "operator_steps": [
+   "before_model: M2 — when M1 finishes, load the expected model on gpu-box (ctx 65536), then press Continue in the monitor."
+  ]
+ },
+ "ui_inputs": {
   "s06": {
    "#new-study-name": "qwen4-quants"
   },
@@ -915,6 +948,12 @@
    {
     "select": "select[aria-label='Run']",
     "value": "2026-12-10T14-00Z_core"
+   }
+  ],
+  "s12": [
+   {
+    "select": "select[aria-label='Run']",
+    "value": "2026-12-08T11-05Z_core"
    }
   ]
  },
@@ -1027,5 +1066,355 @@
  },
  "efficiency_extra": {
   "vram_total_gb": 24
+ },
+ "analysis_overrides": {
+  "_comment": "Values as drawn in the approved frames (S11, S13); deep-merged over design/sample-data.json by the e2e fixtures.",
+  "quantduel": {
+   "modes": {
+    "on": {
+     "M1": {
+      "crucible": {
+       "score": 68.5,
+       "ci": [
+        66.2,
+        70.8
+       ]
+      },
+      "suites": {
+       "s1_coding": {
+        "ci": [
+         33.7,
+         51.3
+        ]
+       },
+       "s2_tools": {
+        "ci": [
+         77.1,
+         85.2
+        ]
+       },
+       "s3_longctx": {
+        "ci": [
+         63.4,
+         74.1
+        ]
+       },
+       "s4_reasoning": {
+        "ci": [
+         70.2,
+         78.3
+        ]
+       },
+       "s5_ifeval": {
+        "ci": [
+         79.5,
+         87.2
+        ]
+       },
+       "s7_honesty": {
+        "ci": [
+         55.1,
+         67.4
+        ]
+       }
+      }
+     },
+     "M2": {
+      "crucible": {
+       "score": 71.4,
+       "ci": [
+        69.1,
+        73.6
+       ]
+      },
+      "suites": {
+       "s1_coding": {
+        "ci": [
+         36.1,
+         53.9
+        ]
+       },
+       "s2_tools": {
+        "ci": [
+         82.2,
+         89.4
+        ]
+       },
+       "s3_longctx": {
+        "ci": [
+         70.7,
+         80.6
+        ]
+       },
+       "s4_reasoning": {
+        "ci": [
+         71.1,
+         79.1
+        ]
+       },
+       "s5_ifeval": {
+        "ci": [
+         80.4,
+         87.9
+        ]
+       },
+       "s7_honesty": {
+        "ci": [
+         56.4,
+         68.6
+        ]
+       }
+      }
+     },
+     "M3": {
+      "crucible": {
+       "score": 68.3,
+       "ci": [
+        66.0,
+        70.7
+       ]
+      },
+      "suites": {
+       "s1_coding": {
+        "ci": [
+         38.6,
+         56.4
+        ]
+       },
+       "s2_tools": {
+        "ci": [
+         74.1,
+         82.6
+        ]
+       },
+       "s3_longctx": {
+        "ci": [
+         64.9,
+         75.4
+        ]
+       },
+       "s4_reasoning": {
+        "ci": [
+         67.4,
+         75.7
+        ]
+       },
+       "s5_ifeval": {
+        "ci": [
+         73.2,
+         81.8
+        ]
+       },
+       "s7_honesty": {
+        "ci": [
+         59.0,
+         71.0
+        ]
+       }
+      }
+     }
+    }
+   },
+   "comparisons": {
+    "C1": {
+     "question": "Upgrade from Qwen3.8-27B to Qwen4?",
+     "isolates": "model generation + MoE vs dense (both official Q4)",
+     "fairness": {
+      "fair": true,
+      "engine": "llama.cpp b6098"
+     },
+     "rows": {
+      "crucible_score": {
+       "diff": 0.2,
+       "ci": [
+        -2.1,
+        2.5
+       ],
+       "p": 0.873,
+       "p_holm": 1.0
+      },
+      "s1_coding": {
+       "diff": -5.0,
+       "ci": [
+        -13.9,
+        3.9
+       ],
+       "p": 0.27,
+       "p_holm": 1.0
+      },
+      "s2_tools": {
+       "diff": 2.8,
+       "ci": [
+        -1.4,
+        6.9
+       ],
+       "p": 0.19,
+       "p_holm": 1.0
+      },
+      "s3_longctx": {
+       "diff": -1.4,
+       "ci": [
+        -6.7,
+        3.9
+       ],
+       "p": 0.609,
+       "p_holm": 1.0
+      },
+      "s4_reasoning": {
+       "diff": 2.7,
+       "ci": [
+        -1.4,
+        6.8
+       ],
+       "p": 0.203,
+       "p_holm": 1.0
+      },
+      "s5_ifeval": {
+       "diff": 5.8,
+       "ci": [
+        1.7,
+        9.9
+       ],
+       "p": 0.005,
+       "p_holm": 0.037
+      },
+      "s7_honesty": {
+       "diff": -3.7,
+       "ci": [
+        -9.9,
+        2.4
+       ],
+       "p": 0.228,
+       "p_holm": 1.0
+      }
+     }
+    },
+    "C2": {
+     "question": "Is the Unsloth Q5_K_XL worth it over the official Q4?",
+     "isolates": "quantization (same model)",
+     "rows": {
+      "crucible_score": {
+       "ci": [
+        0.6,
+        5.1
+       ]
+      }
+     }
+    },
+    "C3": {
+     "question": "Unsloth Q5_K_XL vs the dense Qwen3.8?",
+     "isolates": "quant + model generation"
+    }
+   },
+   "hypotheses": {
+    "H1": {
+     "text": "M1 ≥ M3 on Crucible Score",
+     "summary": "68.5 vs 68.3 · Δ +0.2 [−2.1, 2.5] · point estimate meets ≥, but the CI includes values below 0",
+     "has_check": true
+    },
+    "H2": {
+     "text": "M1 generates ≥ 2× faster than M3",
+     "summary": "92.4 / 38.6 tok/s = 2.39× ≥ 2 · same engine",
+     "has_check": true
+    },
+    "H3": {
+     "text": "M2 beats M1 clearly on long context and tool calling, little on short reasoning",
+     "summary": "C2: s3 +6.9 [1.8, 12.1], s2 +4.7 [0.9, 8.6] — both n.s. after Holm (0.059, 0.086); s4 +0.9 [−3.1, 4.9]",
+     "verdict": "text_only",
+     "has_check": false
+    },
+    "H4": {
+     "text": "Thinking improves reasoning and coding, costs latency, sometimes breaks structured output",
+     "summary": "on − off (M1): s4 +15.1, s1 +7.5, s5 −2.8 points",
+     "verdict": "text_only",
+     "has_check": false
+    },
+    "H5": {
+     "text": "Qwen4 has fewer JSON / schema failures than Qwen3.8",
+     "summary": "parse_error: M1 9, M2 7, M3 17 of 1,818 tasks",
+     "verdict": "text_only",
+     "has_check": false
+    },
+    "H6": {
+     "text": "Dense M3 holds up better on long multi-step tasks",
+     "summary": "s1: M3 47.5 vs M1 42.5 (Δ −5.0, n.s.); s3 multi-hop: see Output inspector",
+     "verdict": "text_only",
+     "has_check": false
+    }
+   }
+  },
+  "smallmix5": {
+   "run_id": "2026-12-08T11-05Z_core",
+   "tasks_per_suite": {
+    "s1_coding": 80,
+    "s2_tools": 240,
+    "s3_longctx": 192,
+    "s4_reasoning": 300,
+    "s5_ifeval": 240,
+    "s7_honesty": 160
+   },
+   "models": {
+    "C": {
+     "ci": [
+      62.5,
+      68.2
+     ]
+    },
+    "B": {
+     "ci": [
+      60.0,
+      65.7
+     ]
+    },
+    "D": {
+     "ci": [
+      57.1,
+      62.9
+     ]
+    }
+   }
+  }
+ },
+ "results_st09": {
+  "items": [
+   {
+    "output_ref": "outputs/2026-12-12T09-30Z_private/s3-multihop-0117__M2__t1__private.json",
+    "run_id": "2026-12-12T09-30Z_private",
+    "task_id": "s3-multihop-0117",
+    "model_label": "M2",
+    "suite": "s3_longctx",
+    "thinking": true,
+    "seed_set": "private",
+    "seed": "#a41f…9c",
+    "passed": true,
+    "content_masked": true
+   },
+   {
+    "output_ref": "outputs/2026-12-12T09-30Z_private/s3-multihop-0118__M2__t1__private.json",
+    "run_id": "2026-12-12T09-30Z_private",
+    "task_id": "s3-multihop-0118",
+    "model_label": "M2",
+    "suite": "s3_longctx",
+    "thinking": true,
+    "seed_set": "private",
+    "seed": "#0be2…41",
+    "passed": false,
+    "content_masked": true
+   },
+   {
+    "output_ref": "outputs/2026-12-12T09-30Z_private/s2-parallel-0310__M2__t1__private.json",
+    "run_id": "2026-12-12T09-30Z_private",
+    "task_id": "s2-parallel-0310",
+    "model_label": "M2",
+    "suite": "s2_tools",
+    "thinking": true,
+    "seed_set": "private",
+    "seed": "#77c9…d2",
+    "passed": true,
+    "content_masked": true
+   }
+  ],
+  "total": 3,
+  "next_cursor": null
  }
 }

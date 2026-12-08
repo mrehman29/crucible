@@ -301,9 +301,11 @@ export interface ComparisonView {
   a: string;
   b: string;
   question: string;
+  /** What the pairing isolates (study comparison note), when given. */
+  isolates: string | null;
   rows: ComparisonRow[];
   verdict: string | null;
-  fairness: { withheld: boolean; reason: string | null } | null;
+  fairness: { withheld: boolean; reason: string | null; engine?: string | null } | null;
   speed: ComparisonRow | null;
 }
 
@@ -342,9 +344,10 @@ export function analysisComparisons(a: Analysis): ComparisonView[] {
       a: String(c.a ?? ''),
       b: String(c.b ?? ''),
       question: String(c.question ?? ''),
+      isolates: str(c.isolates),
       rows,
       verdict: str(c.verdict),
-      fairness: f ? { withheld: f.withheld === true || f.speed_withheld === true, reason: str(f.reason) } : null,
+      fairness: f ? { withheld: f.withheld === true || f.speed_withheld === true, reason: str(f.reason), engine: str(f.engine) } : null,
       speed: isObj(c.speed) ? toRow('speed', c.speed) : null,
     };
   });
@@ -357,6 +360,8 @@ export interface HypothesisView {
   verdict: string | null;
   values: Obj | null;
   evidence: { label: string; ref: string }[];
+  /** One-line numbers behind the hypothesis, when the analysis provides them. */
+  summary: string | null;
 }
 
 export function analysisHypotheses(a: Analysis): HypothesisView[] {
@@ -374,7 +379,7 @@ export function analysisHypotheses(a: Analysis): HypothesisView[] {
       : isObj(h.evidence)
         ? Object.entries(h.evidence).map(([k, v]) => ({ label: k, ref: String(v) }))
         : [];
-    return { id, text: String(h.text ?? ''), hasCheck, verdict, values: isObj(h.values) ? h.values : null, evidence: ev };
+    return { id, text: String(h.text ?? ''), hasCheck, verdict, values: isObj(h.values) ? h.values : null, evidence: ev, summary: str(h.summary) };
   });
 }
 

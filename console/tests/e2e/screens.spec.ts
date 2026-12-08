@@ -42,6 +42,7 @@ function routeFor(frame: string): string {
 
 function fixtureFor(frame: string): string {
   const state = frame.match(/st\d+/)?.[0];
+  if (state === 'st09') return 'fixture=st09&seed=private';
   if (state) return `fixture=${state}`;
   const screen = frame.match(/s\d+/)?.[0];
   return screen === 's12' ? `study=${encodeURIComponent(FIVE_STUDY)}` : '';

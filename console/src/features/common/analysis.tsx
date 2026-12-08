@@ -58,7 +58,7 @@ export function RunSelect({ study, value, onChange }: { study: string; value: st
         <option value="">all runs (latest analysis)</option>
         {runs.map((r) => (
           <option key={r.run_id} value={r.run_id}>
-            run {r.run_id} · {r.status}
+            run {r.run_id}
           </option>
         ))}
       </select>
@@ -79,7 +79,9 @@ export function TagFilters({
   tagRows,
   value,
   onChange,
+  compact = false,
 }: {
+  compact?: boolean;
   tagRows: Record<string, string>[];
   value: Record<string, string>;
   onChange: (key: string, v: string | null) => void;
@@ -91,12 +93,14 @@ export function TagFilters({
     const rank = (k: string) => (TAG_ORDER.includes(k) ? TAG_ORDER.indexOf(k) : k === 'backend' ? 99 : 50);
     return [...m.entries()].sort((a, b) => rank(a[0]) - rank(b[0])).map(([k, vs]) => [k, [...vs].sort()] as const);
   }, [tagRows]);
-  if (!keys.length) return null;
+  // Compact (analysis toolbars): the first two schema tag keys; any other key appears once filtered.
+  const shownKeys = compact ? keys.filter(([k], i) => i < 2 || value[k] !== undefined) : keys;
+  if (!shownKeys.length) return null;
   return (
     <div className="row tag-filters" role="group" aria-label="Filter by tag">
       <Icon name="filter" />
-      <span className="t-small t-secondary">Filter by tag</span>
-      {keys.map(([k, vs]) => {
+      {compact ? null : <span className="t-small t-secondary">Filter by tag</span>}
+      {shownKeys.map(([k, vs]) => {
         const cur = value[k];
         const next = cur === undefined ? vs[0] : vs[vs.indexOf(cur) + 1] ?? null;
         return (
