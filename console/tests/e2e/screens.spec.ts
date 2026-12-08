@@ -16,7 +16,7 @@ function routeFor(frame: string): string {
     const routes: Record<string, string> = {
       st01: '/models', st02: '/', st03: '/results', st04: '/results', st05: '/hosts', st06: '/',
       st07: '/runs/new', st08: '/inspect', st09: '/results', st10: '/runs', st11: '/runs',
-      st12: '/runs', st13: '/models/new', st14: '/studies', st15: '/runs', st16: '/',
+      st12: '/runs', st13: '/models/new?quick=1', st14: '/studies', st15: '/runs', st16: '/design/state-matrix',
     };
     if (INSPECT_ROUTES[state]) return INSPECT_ROUTES[state];
     if (state === 'st09') return `/results/${encodeURIComponent(SAMPLE_STUDY)}`;
@@ -56,7 +56,6 @@ function frameSize(name: string): { width: number; height: number } {
 }
 
 async function prepareState(page: Page, state: string | undefined) {
-  if (state === 'st13') await page.getByRole('button', { name: /validate/i }).click().catch(() => undefined);
   if (state === 'st14') await page.getByRole('button', { name: /validate/i }).click().catch(() => undefined);
   if (state === 'st15') await page.getByRole('button', { name: /cancel run/i }).dispatchEvent('click').catch(() => undefined);
 }

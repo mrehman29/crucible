@@ -140,6 +140,7 @@ export const test = base.extend({
       // ST03: only the analysis request is slow, so the loading skeleton is what is on screen.
       if (ctx.state === 'st03' && path.includes('/analysis/')) await new Promise((resolve) => setTimeout(resolve, 10_000));
       if (path.endsWith('/health')) return route.fulfill(json(frames.health));
+      if (path.endsWith('/models') && route.request().method() === 'POST' && ctx.state === 'st13') return route.fulfill(json(frames.model_validation_st13));
       if (path.endsWith('/models')) return route.fulfill(json({ items: ctx.state === 'st01' || ctx.state === 'st02' ? [] : frames.models }));
       if (path.includes('/models/')) {
         const id = decodeURIComponent(path.split('/models/')[1]?.split('/')[0] ?? '');

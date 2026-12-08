@@ -2808,3 +2808,88 @@ table.monitor-errors .btn-ghost {
 .event-log li > span:last-child {
   padding: 2px 0;
 }
+
+/* Quick add model (ST13) */
+.quick-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.quick-actions {
+  gap: var(--space-8);
+}
+.btn-link {
+  border-color: transparent;
+  background: transparent;
+  color: var(--color-text-accent);
+}
+.focus-target:focus {
+  outline: none;
+}
+.quick-grid {
+  align-items: start;
+}
+.quick-grid {
+  row-gap: var(--space-8);
+}
+.quick-grid .input[aria-invalid='true'] {
+  height: 40px;
+}
+
+/* State matrix board (ST16) */
+.reference-board.state-board {
+  padding: var(--space-32);
+  gap: var(--space-24);
+  align-content: start;
+}
+.state-board h1 {
+  margin: 0;
+}
+.state-card {
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-lg);
+  padding: var(--space-16);
+}
+.state-card .table-wrap {
+  overflow: hidden;
+}
+table.state-table {
+  width: auto;
+}
+table.state-table th[scope='row'] {
+  background: transparent;
+  text-transform: none;
+  font-size: var(--font-size-body-default);
+  font-weight: 400;
+  letter-spacing: 0;
+  color: var(--color-text-primary);
+}
+table.state-table td,
+table.state-table th[scope='row'] {
+  height: 37px;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+.state-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+.state-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 1px solid var(--color-text-primary);
+  flex: none;
+}
+.state-dot.is-drawn {
+  background: var(--color-text-primary);
+}
+.state-cell {
+  gap: 6px;
+}
+.state-dot {
+  width: 11px;
+  height: 11px;
+}
+.reference-board.state-board {
+  gap: var(--space-16);
+}

@@ -176,6 +176,82 @@ function Cover() {
   );
 }
 
+
+/** ST16: which state frame each screen uses ("*" drawn frame, "o" shared pattern, "-" cannot happen). */
+const STATE_COLS = ['Empty', 'Loading', 'Error', 'Offline', 'Wrong model', 'Ctx overflow', 'Masked', 'Run state', 'Validation'];
+const STATE_ROWS: [string, string][] = [
+  ['Home', '*ST02 oST03 oST04 *ST05* oST07 - - oST10 -'],
+  ['Models registry', '*ST01 oST03 oST04 oST05 - - - - -'],
+  ['Model detail & check', '- oST03 oST04 oST05 oST07 - - - -'],
+  ['Add model form', '- oST03 oST04 oST06 - - - - *ST13'],
+  ['Hosts & backends', 'oST01 oST03 oST04 *ST05 oST07 - - - oST13'],
+  ['Studies list', 'oST01 oST03 oST04 oST06 - - - - -'],
+  ['Study builder', '- oST03 oST04 oST06 - - - - *ST14'],
+  ['Run launcher', 'oST01 oST03 oST04 oST05 *ST07 - oST09 - oST14'],
+  ['Run monitor', 'oST01 oST03 oST04 oST05 oST10 - oST09 *ST10–12,_15 -'],
+  ['Results', 'oST01 *ST03 *ST04 oST06 - - *ST09 - -'],
+  ['Comparisons', 'oST01 oST03 oST04 oST06 - - oST09 - -'],
+  ['Charts', 'oST01 oST03 oST04 oST06 - - oST09 - -'],
+  ['Output inspector', 'oST01 oST03 oST04 oST06 - *ST08 *ST09 - -'],
+  ['Efficiency', 'oST01 oST03 oST04 oST06 - - - - -'],
+  ['Reports', 'oST01 oST03 oST04 oST06 - - oST09 - oST14'],
+];
+
+function StateMatrixBoard() {
+  return (
+    <div className="reference-board state-board">
+      <h1 className="t-h1">State matrix</h1>
+      <p className="t-secondary" style={{ margin: 0 }}>Every screen handles every state that can reach it. ● = drawn frame (ST id); ○ = uses the shared pattern from that frame; — = cannot happen on this screen.</p>
+      <div className="state-card">
+        <div className="table-wrap">
+          <table className="data fixed state-table">
+            <caption className="sr-only">State matrix</caption>
+            <colgroup>
+              <col style={{ width: 180 }} />
+              {STATE_COLS.map((c) => (
+                <col key={c} style={{ width: 122 }} />
+              ))}
+            </colgroup>
+            <thead>
+              <tr>
+                <th scope="col">Screen</th>
+                {STATE_COLS.map((c) => (
+                  <th key={c} scope="col">
+                    {c}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {STATE_ROWS.map(([screen, cells]) => (
+                <tr key={screen}>
+                  <th scope="row">{screen}</th>
+                  {cells.split(' ').map((c, i) => (
+                    <td key={i}>
+                      {c === '-' ? (
+                        '—'
+                      ) : (
+                        <span className="state-cell">
+                          <span className={c[0] === '*' ? 'state-dot is-drawn' : 'state-dot'} aria-hidden="true" />
+                          <span className="sr-only">{c[0] === '*' ? 'drawn frame ' : 'shared pattern '}</span>
+                          {c.slice(1).replace('_', ' ')}
+                        </span>
+                      )}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <p className="t-small t-secondary" style={{ margin: 0 }}>
+        * ST06 (service offline) replaces every screen: the Console shell cannot load data without crucible ui --port 7860.
+      </p>
+    </div>
+  );
+}
+
 export function DesignBoards() {
   const loc = useLocation();
   const { frame } = useParams();
@@ -191,6 +267,8 @@ export function DesignBoards() {
       return <SpacingBoard />;
     case 'components':
       return <ComponentsBoard />;
+    case 'state-matrix':
+      return <StateMatrixBoard />;
     case 'f01-main-user-flow':
       return <FlowBoard />;
     default:

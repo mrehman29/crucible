@@ -1029,6 +1029,23 @@
    {
     "click": "[role='group'][aria-label='Seed set'] button:has-text('private')"
    }
+  ],
+  "st13": [
+   {
+    "fill": "#qm-id",
+    "value": "Qwen4 35B"
+   },
+   {
+    "fill": "#qm-ctx",
+    "value": "300000"
+   },
+   {
+    "fill": "#qm-sha",
+    "value": "9c1e44"
+   },
+   {
+    "click": "button:has-text('Save model')"
+   }
   ]
  },
  "env_st02": {
@@ -2515,5 +2532,26 @@
   "st15": {
    "status": "running"
   }
+ },
+ "model_validation_st13": {
+  "valid": false,
+  "errors": [
+   {
+    "path": "id",
+    "code": "pattern",
+    "message": "Use lowercase letters, digits and hyphens, e.g. qwen4-35b-a3b-unsloth-ud-q4kxl"
+   },
+   {
+    "path": "serving.ctx_len",
+    "code": "max",
+    "message": "Must be ≤ 262,144 (max from GGUF metadata)"
+   },
+   {
+    "path": "artifact.sha256",
+    "code": "length",
+    "message": "Expected 64 hex characters (got 6)"
+   }
+  ],
+  "warnings": []
  }
 }

@@ -5,11 +5,19 @@ import { usePageMeta, useShellData } from '../../app/shellData';
 import { Banner, Card, ErrorBanner, Field, ProblemsTable, SkeletonCard, useToast } from '../../components/ui';
 import { Icon } from '../../components/Icon';
 import { ARTIFACT_FORMATS, BACKENDS, REASONING_OUTPUTS, REASONING_TOGGLES, clientModelIssues, fieldPath, issuesByField, type ModelForm } from '../../lib/validation';
+import { QuickModelForm } from './QuickModelForm';
 import { emptyModelForm, formFromSpec, modelYaml, payloadFromForm } from './modelForm';
 
 type Path = string;
 
 export function ModelFormPage() {
+  const { id } = useParams();
+  const [sp] = useSearchParams();
+  // Hooks below run unconditionally; the quick variant is a separate component.
+  return !id && sp.get('quick') ? <QuickModelForm /> : <FullModelForm />;
+}
+
+function FullModelForm() {
   const { id } = useParams();
   const [sp] = useSearchParams();
   const from = sp.get('from');
