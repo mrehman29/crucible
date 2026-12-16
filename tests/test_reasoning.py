@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import pytest
 from crucible.reasoning import apply_reasoning_toggle, extract_reasoning
 from crucible.schema import ReasoningSpec
 
@@ -37,6 +38,49 @@ def test_prompt_switch_toggle() -> None:
 
     _, msgs_off = apply_reasoning_toggle({}, [{"role": "user", "content": "hello"}], spec, False)
     assert msgs_off[0]["content"] == "hello /no_think"
+
+
+def test_reasoning_effort_toggle() -> None:
+    spec = ReasoningSpec(
+        supports_thinking=True,
+        toggle="reasoning_effort",
+        on={},
+        off={"reasoning_effort": "none"},
+        output="auto",
+    )
+    payload_on, msgs_on = apply_reasoning_toggle(
+        {}, [{"role": "user", "content": "hi"}], spec, True
+    )
+    assert "reasoning_effort" not in payload_on
+    assert msgs_on == [{"role": "user", "content": "hi"}]
+
+    payload_off, msgs_off = apply_reasoning_toggle(
+        {}, [{"role": "user", "content": "hi"}], spec, False
+    )
+    assert payload_off["reasoning_effort"] == "none"
+    assert msgs_off == [{"role": "user", "content": "hi"}]
+
+    spec_explicit = ReasoningSpec(
+        supports_thinking=True,
+        toggle="reasoning_effort",
+        on={"reasoning_effort": "high"},
+        off={"reasoning_effort": "none"},
+        output="auto",
+    )
+    payload_high, _ = apply_reasoning_toggle(
+        {}, [{"role": "user", "content": "hi"}], spec_explicit, True
+    )
+    assert payload_high["reasoning_effort"] == "high"
+
+    bad_spec = ReasoningSpec(
+        supports_thinking=True,
+        toggle="reasoning_effort",
+        on={"other_key": "bad"},
+        off={},
+        output="auto",
+    )
+    with pytest.raises(ValueError, match="reasoning_effort"):
+        apply_reasoning_toggle({}, [{"role": "user", "content": "hi"}], bad_spec, True)
 
 
 def test_extract_reasoning_auto_and_explicit() -> None:

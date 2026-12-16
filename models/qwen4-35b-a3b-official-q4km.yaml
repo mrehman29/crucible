@@ -17,20 +17,17 @@ artifact:
 serving:
   backend: lmstudio
   engine: llama.cpp
-  server_model_key: <VERIFY>
+  server_model_key: qwen/qwen4-35b-a3b
   endpoint: ${CRUCIBLE_ENDPOINT:-http://localhost:1234/v1}
-  api_key_env: null
+  api_key_env: CRUCIBLE_ENDPOINT_KEY
   ctx_len: 65536
   timeout_s: 600
 reasoning:
   supports_thinking: true
-  toggle: chat_template_kwargs
-  "on":
-    chat_template_kwargs:
-      enable_thinking: true
+  toggle: reasoning_effort
+  "on": {}
   "off":
-    chat_template_kwargs:
-      enable_thinking: false
+    reasoning_effort: none
   output: auto
 sampling:
   default:
