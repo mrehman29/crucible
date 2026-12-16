@@ -52,6 +52,27 @@ def _toggle_chat_template_kwargs(
     return payload, messages
 
 
+@register_reasoning_toggle("reasoning_effort")
+def _toggle_reasoning_effort(
+    payload: dict[str, Any],
+    messages: list[dict[str, Any]],
+    spec: ReasoningSpec,
+    thinking: bool,
+) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    cfg = spec.on if thinking else spec.off
+    if cfg:
+        for key, value in cfg.items():
+            if key != "reasoning_effort":
+                raise ValueError(
+                    f"reasoning_effort toggle may only set 'reasoning_effort', got {key!r}"
+                )
+            if value is None:
+                payload.pop("reasoning_effort", None)
+            else:
+                payload["reasoning_effort"] = copy.deepcopy(value)
+    return payload, messages
+
+
 @register_reasoning_toggle("prompt_switch")
 def _toggle_prompt_switch(
     payload: dict[str, Any],
@@ -103,7 +124,7 @@ def extract_reasoning(
     reasoning_content: str | None,
     output_mode: Literal["auto", "reasoning_content", "think_tags", "none"] = "auto",
 ) -> tuple[str, str | None, Literal["reasoning_content", "think_tags", "none"]]:
-    """Extract reasoning trace and return ``(clean_text, reasoning, source)``."""
+    """Extract reasoning trace and return `(clean_text, reasoning, source)`."""
     if output_mode == "none":
         return content, None, "none"
 

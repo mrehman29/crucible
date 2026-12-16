@@ -3,7 +3,11 @@
 ## {{ study.title | text }}
 
 **Question:** {{ study.title | text }}
+{% if summary.run_id is not none -%}
 **Run:** `{{ fact('Run id', '/run_id', summary.run_id) }}`
+{% else -%}
+**Inputs fingerprint:** `{{ fact('Inputs fingerprint', '/inputs_fingerprint', summary.inputs_fingerprint) }}`
+{% endif -%}
 **Results:** {{ fact('Total results', '/total_results', summary.total_results) }}
 
 ## Findings

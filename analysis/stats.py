@@ -144,8 +144,9 @@ def _mcnemar_p(discordant: dict[str, int]) -> float:
 
 
 def _surprises(records: list[dict[str, Any]]) -> str:
-    eligible = [row for row in records if row.get("output_ref") and row.get("error")]
-    eligible += [row for row in records if row.get("output_ref") and not row.get("error")]
+    public_records = [row for row in records if row.get("seed_set") != "private"]
+    eligible = [row for row in public_records if row.get("output_ref") and row.get("error")]
+    eligible += [row for row in public_records if row.get("output_ref") and not row.get("error")]
     eligible = sorted(
         eligible,
         key=lambda row: (
@@ -215,6 +216,41 @@ def _weighted_score_totals(totals: dict[str, tuple[float, int]], dataset: Datase
         if values
         else None
     )
+
+
+def _weighted_score_ci(rows: list[dict[str, Any]], dataset: Dataset) -> list[float | None]:
+    weights = _score_weights(dataset)
+    by_suite_task: dict[str, dict[str, list[float]]] = defaultdict(lambda: defaultdict(list))
+    for row in rows:
+        suite = str(row.get("suite", ""))
+        if suite in weights and weights[suite] > 0:
+            by_suite_task[suite][str(row["task_id"])].append(float(row["score"]))
+    if not by_suite_task:
+        return [None, None]
+    task_summaries: dict[str, list[tuple[float, int]]] = {
+        suite: [(sum(scores), len(scores)) for _, scores in sorted(tasks.items())]
+        for suite, tasks in sorted(by_suite_task.items())
+    }
+    rng = random.Random(BOOTSTRAP_SEED)
+    estimates: list[float] = []
+    for _ in range(BOOTSTRAP_RESAMPLES):
+        sampled_totals: dict[str, tuple[float, int]] = {}
+        for suite, task_values in task_summaries.items():
+            sampled = [task_values[rng.randrange(len(task_values))] for _ in task_values]
+            sampled_totals[suite] = (
+                sum(item[0] for item in sampled),
+                sum(item[1] for item in sampled),
+            )
+        est = _weighted_score_totals(sampled_totals, dataset)
+        if est is not None:
+            estimates.append(est)
+    if not estimates:
+        return [None, None]
+    estimates.sort()
+    return [
+        estimates[int(0.025 * len(estimates))],
+        estimates[int(0.975 * len(estimates)) - 1],
+    ]
 
 
 def _cluster_score_differences(
@@ -676,7 +712,7 @@ def analyze_dataset(dataset: Dataset, *, inputs_fingerprint: str | None = None) 
             {
                 "label": label,
                 "score": score,
-                "ci": aggregate["ci"],
+                "ci": _weighted_score_ci(rows, dataset),
                 "n": aggregate["n"],
                 "pass_rate": aggregate["pass_rate"],
                 "errors": aggregate["errors"],

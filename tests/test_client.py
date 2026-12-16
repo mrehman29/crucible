@@ -210,3 +210,83 @@ def test_client_wall_clock_timeout_while_streaming() -> None:
     client = OpenAIClient(retry_delays=(), transport=httpx.MockTransport(_slow_stream))
     comp = client.complete(model, [{"role": "user", "content": "hi"}], thinking=False)
     assert comp.error == "timeout"
+
+
+def test_client_reasoning_effort_toggle_transport_and_rejection() -> None:
+    import json as _json
+
+    import httpx
+    from crucible.schema import ReasoningSpec
+
+    cfg = MockBackendConfig(
+        model_id="mock-model-a",
+        reasoning_mode="reasoning_content",
+        canned_response="42",
+        canned_reasoning="step-by-step",
+    )
+    effort_spec = ReasoningSpec(
+        supports_thinking=True,
+        toggle="reasoning_effort",
+        on={},
+        off={"reasoning_effort": "none"},
+        output="auto",
+    )
+    with MockServerThread(cfg) as srv:
+        model = load_model_spec(
+            REPO_ROOT / "models" / "_mock-a.yaml",
+            environ={"CRUCIBLE_MOCK_ENDPOINT": srv.base_url},
+        ).model_copy(update={"reasoning": effort_spec})
+        client = OpenAIClient(retry_delays=(0.01,))
+
+        comp_on = client.complete(model, [{"role": "user", "content": "hi"}], thinking=True)
+        assert comp_on.error is None
+        assert comp_on.text == "42"
+        assert comp_on.reasoning == "step-by-step"
+        assert comp_on.reasoning_source == "reasoning_content"
+
+        comp_off = client.complete(model, [{"role": "user", "content": "hi"}], thinking=False)
+        assert comp_off.error is None
+        assert comp_off.text == "42"
+        assert comp_off.reasoning is None
+        assert comp_off.reasoning_source == "none"
+
+    captured_bodies: list[dict] = []
+
+    def _inspect_and_reject(request: httpx.Request) -> httpx.Response:
+        body = _json.loads(request.content.decode("utf-8"))
+        captured_bodies.append(body)
+        if body.get("reasoning_effort") == "unsupported":
+            return httpx.Response(400, json={"error": {"message": "invalid reasoning_effort"}})
+        sse = (
+            b'data: {"choices":[{"index":0,"delta":{"content":"ok"},"finish_reason":"stop"}],'
+            b'"usage":{"prompt_tokens":3,"completion_tokens":1}}\n\ndata: [DONE]\n\n'
+        )
+        return httpx.Response(200, content=sse, headers={"content-type": "text/event-stream"})
+
+    base_model = load_model_spec(REPO_ROOT / "models" / "_mock-a.yaml").model_copy(
+        update={"reasoning": effort_spec}
+    )
+    transport_client = OpenAIClient(
+        retry_delays=(), transport=httpx.MockTransport(_inspect_and_reject)
+    )
+    ok_on = transport_client.complete(
+        base_model, [{"role": "user", "content": "hi"}], thinking=True
+    )
+    assert ok_on.error is None
+    assert "reasoning_effort" not in captured_bodies[0]
+
+    ok_off = transport_client.complete(
+        base_model, [{"role": "user", "content": "hi"}], thinking=False
+    )
+    assert ok_off.error is None
+    assert captured_bodies[1]["reasoning_effort"] == "none"
+
+    bad_model = base_model.model_copy(
+        update={
+            "reasoning": effort_spec.model_copy(update={"off": {"reasoning_effort": "unsupported"}})
+        }
+    )
+    rejected = transport_client.complete(
+        bad_model, [{"role": "user", "content": "hi"}], thinking=False
+    )
+    assert rejected.error == "api_error"
