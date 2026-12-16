@@ -144,8 +144,9 @@ def _mcnemar_p(discordant: dict[str, int]) -> float:
 
 
 def _surprises(records: list[dict[str, Any]]) -> str:
-    eligible = [row for row in records if row.get("output_ref") and row.get("error")]
-    eligible += [row for row in records if row.get("output_ref") and not row.get("error")]
+    public_records = [row for row in records if row.get("seed_set") != "private"]
+    eligible = [row for row in public_records if row.get("output_ref") and row.get("error")]
+    eligible += [row for row in public_records if row.get("output_ref") and not row.get("error")]
     eligible = sorted(
         eligible,
         key=lambda row: (

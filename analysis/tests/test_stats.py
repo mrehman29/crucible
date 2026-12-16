@@ -391,3 +391,31 @@ def test_leaderboard_weighted_ci_contains_point_estimate_with_unbalanced_suites(
     assert row["score"] == pytest.approx(75.0)
     assert row["ci"][0] is not None and row["ci"][1] is not None
     assert row["ci"][0] <= row["score"] <= row["ci"][1]
+
+
+def test_surprises_withholds_private_seed_set_output_refs(tmp_path: Path) -> None:
+    public_rows = [
+        result(label="A", score=0.0, seed=1, error="timeout").model_copy(
+            update={
+                "task_id": f"pub-task-{idx}",
+                "seed_set": "public",
+                "output_ref": f"outputs/run-public/pub-task-{idx}.json",
+            }
+        )
+        for idx in range(6)
+    ]
+    private_rows = [
+        result(label="A", score=0.0, seed=1, error="timeout").model_copy(
+            update={
+                "task_id": f"priv-task-{idx}",
+                "seed_set": "private",
+                "output_ref": f"outputs/run-private/priv-task-{idx}__sdeadbeef1234.json",
+            }
+        )
+        for idx in range(6)
+    ]
+    summary = analyze_dataset(make_dataset(tmp_path, records=public_rows + private_rows))
+    assert "pub-task-" in summary["surprises"]
+    assert "priv-task-" not in summary["surprises"]
+    assert "run-private" not in summary["surprises"]
+    assert "sdeadbeef1234" not in summary["surprises"]
