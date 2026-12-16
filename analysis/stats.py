@@ -15,8 +15,18 @@ from .load import AnalysisError, Dataset
 
 BOOTSTRAP_RESAMPLES = 10_000
 BOOTSTRAP_SEED = 7_421
+MIN_DECODE_WINDOW_S = 0.05
 EXPECT_RE = re.compile(r"^(?P<ratio>ratio)?(?P<op>>=|<=|>|<)(?P<num>[0-9]+(?:\.[0-9]+)?)?$")
 ERRORS = ("timeout", "parse_error", "api_error", "context_overflow", "tool_loop_limit")
+
+
+def _is_valid_speed_row(row: dict[str, Any]) -> bool:
+    """Exclude errored, non-positive, and sub-50ms single-packet decode bursts."""
+    if row.get("error") is not None or float(row.get("tok_per_s", 0)) <= 0:
+        return False
+    lat = float(row.get("latency_s", 0))
+    ttft = float(row.get("ttft_s", 0))
+    return not (lat > 0 and (lat - ttft) < MIN_DECODE_WINDOW_S)
 
 
 def bootstrap_ci(
@@ -70,11 +80,7 @@ def _passes(value: float, op: str, threshold: float) -> bool:
 
 def _group_stats(rows: list[dict[str, Any]]) -> dict[str, Any]:
     scores = [float(row["score"]) for row in rows]
-    valid_speed = [
-        float(row["tok_per_s"])
-        for row in rows
-        if row.get("error") is None and float(row.get("tok_per_s", 0)) > 0
-    ]
+    valid_speed = [float(row["tok_per_s"]) for row in rows if _is_valid_speed_row(row)]
     valid_ttft = [
         float(row["ttft_s"])
         for row in rows
@@ -144,17 +150,65 @@ def _mcnemar_p(discordant: dict[str, int]) -> float:
 
 
 def _surprises(records: list[dict[str, Any]]) -> str:
-    public_records = [row for row in records if row.get("seed_set") != "private"]
-    eligible = [row for row in public_records if row.get("output_ref") and row.get("error")]
-    eligible += [row for row in public_records if row.get("output_ref") and not row.get("error")]
-    eligible = sorted(
-        eligible,
+    public_records = [
+        row for row in records if row.get("seed_set") != "private" and row.get("output_ref")
+    ]
+    non_error_failures = sorted(
+        [
+            row
+            for row in public_records
+            if not row.get("error") and float(row.get("score", 0)) < 1.0
+        ],
         key=lambda row: (
-            0 if row.get("error") else 1,
             float(row.get("score", 0)),
-            str(row.get("model_label", "")),
+            str(row.get("suite", "")),
             str(row.get("task_id", "")),
+            str(row.get("model_label", "")),
         ),
+    )
+    errored = sorted(
+        [row for row in public_records if row.get("error")],
+        key=lambda row: (
+            str(row.get("suite", "")),
+            str(row.get("task_id", "")),
+            str(row.get("model_label", "")),
+        ),
+    )
+    successes = sorted(
+        [
+            row
+            for row in public_records
+            if not row.get("error") and float(row.get("score", 0)) >= 1.0
+        ],
+        key=lambda row: (
+            str(row.get("suite", "")),
+            str(row.get("task_id", "")),
+            str(row.get("model_label", "")),
+        ),
+    )
+
+    def _round_robin_by_model(pool: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        buckets: dict[str, list[dict[str, Any]]] = defaultdict(list)
+        for item in pool:
+            buckets[str(item.get("model_label", ""))].append(item)
+        ordered_labels = sorted(buckets)
+        interleaved: list[dict[str, Any]] = []
+        idx = 0
+        while True:
+            added = False
+            for lbl in ordered_labels:
+                if idx < len(buckets[lbl]):
+                    interleaved.append(buckets[lbl][idx])
+                    added = True
+            if not added:
+                break
+            idx += 1
+        return interleaved
+
+    eligible = (
+        _round_robin_by_model(non_error_failures)
+        + _round_robin_by_model(errored)
+        + _round_robin_by_model(successes)
     )[:10]
     if len(eligible) < 5:
         return "Insufficient data for deterministic surprise selection."
@@ -323,8 +377,51 @@ def _cluster_score_differences(
     return observed, cast(list[float], ci), [str(pair[0]["task_id"]) for pair in pairs]
 
 
+def _cluster_speed_ratio(
+    pairs: list[tuple[dict[str, Any], dict[str, Any]]],
+) -> tuple[float | None, list[float | None], int]:
+    """Ratio of paired mean speeds with one joint, suite-task cluster bootstrap."""
+    valid_pairs = [
+        pair
+        for pair in pairs
+        if _is_valid_speed_row(pair[0])
+        and _is_valid_speed_row(pair[1])
+        and float(pair[1].get("tok_per_s", 0)) > 0
+    ]
+    if not valid_pairs:
+        return None, [None, None], 0
+    observed = sum(float(pair[0]["tok_per_s"]) for pair in valid_pairs) / sum(
+        float(pair[1]["tok_per_s"]) for pair in valid_pairs
+    )
+    clusters: dict[tuple[str, str], list[tuple[dict[str, Any], dict[str, Any]]]] = defaultdict(list)
+    for pair in valid_pairs:
+        clusters[(str(pair[0]["suite"]), str(pair[0]["task_id"]))].append(pair)
+    cluster_keys = sorted(clusters)
+    rng = random.Random(BOOTSTRAP_SEED)
+    estimates: list[float] = []
+    for _ in range(BOOTSTRAP_RESAMPLES):
+        sampled = [
+            pair
+            for _ in cluster_keys
+            for pair in clusters[cluster_keys[rng.randrange(len(cluster_keys))]]
+        ]
+        denominator = sum(float(pair[1]["tok_per_s"]) for pair in sampled)
+        if denominator > 0:
+            estimates.append(sum(float(pair[0]["tok_per_s"]) for pair in sampled) / denominator)
+    estimates.sort()
+    ci: list[float | None] = (
+        [estimates[int(0.025 * len(estimates))], estimates[int(0.975 * len(estimates)) - 1]]
+        if estimates
+        else [None, None]
+    )
+    return observed, ci, len(valid_pairs)
+
+
 def _efficiency(rows: list[dict[str, Any]]) -> dict[str, Any]:
-    speed = [row for row in rows if row.get("error") is None and float(row.get("tok_per_s", 0)) > 0]
+    speed = [row for row in rows if _is_valid_speed_row(row)]
+    s6_runs = sum(
+        1 for row in rows if row.get("suite") == "s6_efficiency" and row.get("error") is None
+    )
     ttft = [row for row in rows if row.get("error") is None and float(row.get("ttft_s", 0)) > 0]
     vram = [
         row.get("server_stats", {}).get("peak_vram_gb")
@@ -358,6 +455,7 @@ def _efficiency(rows: list[dict[str, Any]]) -> dict[str, Any]:
         else None,
         "tokens_per_correct": token_total / len(correct) if correct else None,
         "excluded_speed_records": len(rows) - len(speed),
+        "runs": s6_runs or None,
     }
 
 
@@ -428,6 +526,10 @@ def _hypotheses(dataset: Dataset) -> list[dict[str, Any]]:
         ]
 
         metric = check.metric
+        score_suites = set(_score_weights(dataset))
+        if metric == "crucible_score":
+            pooled_left = [row for row in pooled_left if row["suite"] in score_suites]
+            pooled_right = [row for row in pooled_right if row["suite"] in score_suites]
 
         def paired_values(
             left_rows: list[dict[str, Any]],
@@ -455,10 +557,7 @@ def _hypotheses(dataset: Dataset) -> list[dict[str, Any]]:
             for key in sorted(set(left_by_key) & set(right_by_key), key=str):
                 left_row, right_row = left_by_key[key], right_by_key[key]
                 if metric_check == "gen_tok_per_s" and (
-                    left_row.get("error") is not None
-                    or right_row.get("error") is not None
-                    or float(left_row.get("tok_per_s", 0)) <= 0
-                    or float(right_row.get("tok_per_s", 0)) <= 0
+                    not _is_valid_speed_row(left_row) or not _is_valid_speed_row(right_row)
                 ):
                     continue
                 left_value = (
@@ -501,11 +600,10 @@ def _hypotheses(dataset: Dataset) -> list[dict[str, Any]]:
         excluded_pairs = 0
         for key in common_keys:
             lrow, rrow = left_pairs[key], right_pairs[key]
+            if metric == "crucible_score" and lrow["suite"] not in score_suites:
+                continue
             if metric == "gen_tok_per_s" and (
-                lrow.get("error") is not None
-                or rrow.get("error") is not None
-                or float(lrow.get("tok_per_s", 0)) <= 0
-                or float(rrow.get("tok_per_s", 0)) <= 0
+                not _is_valid_speed_row(lrow) or not _is_valid_speed_row(rrow)
             ):
                 excluded_pairs += 1
                 continue
@@ -543,13 +641,40 @@ def _hypotheses(dataset: Dataset) -> list[dict[str, Any]]:
                 for row in dataset.records
                 if row["model_label"] == b and bool(row["thinking"]) == mode
             ]
-            diffs, task_ids = paired_values(left, right)
-            mode_ci = bootstrap_ci(diffs, task_ids=task_ids)
+            if metric == "crucible_score":
+                left = [row for row in left if row["suite"] in score_suites]
+                right = [row for row in right if row["suite"] in score_suites]
+            mode_ci: list[float | None]
+            if metric == "crucible_score":
+                mode_observed, raw_mode_ci, mode_task_ids = _cluster_score_differences(
+                    left, right, dataset
+                )
+                mode_ci = cast(list[float | None], raw_mode_ci)
+                mode_diff = mode_observed
+                mode_n = len(mode_task_ids)
+            else:
+                mode_pairs = []
+                lmap, rmap = pair_map(left), pair_map(right)
+                for key in sorted(set(lmap) & set(rmap), key=str):
+                    lrow, rrow = lmap[key], rmap[key]
+                    if metric == "gen_tok_per_s" and (
+                        not _is_valid_speed_row(lrow) or not _is_valid_speed_row(rrow)
+                    ):
+                        continue
+                    mode_pairs.append((lrow, rrow))
+                mode_n = len(mode_pairs)
+                if ratio:
+                    mode_diff, mode_ci, mode_n = _cluster_speed_ratio(mode_pairs)
+                else:
+                    mode_values = [value(lrow) - value(rrow) for lrow, rrow in mode_pairs]
+                    mode_diff = sum(mode_values) / len(mode_values) if mode_values else None
+                    task_ids = [str(left_row["task_id"]) for left_row, _ in mode_pairs]
+                    mode_ci = cast(list[float | None], bootstrap_ci(mode_values, task_ids=task_ids))
             mode_rows.append(
                 {
                     "label": "on" if mode else "off",
-                    "n": len(diffs),
-                    "diff": sum(diffs) / len(diffs) if diffs else None,
+                    "n": mode_n,
+                    "diff": mode_diff,
                     "ci": mode_ci,
                 }
             )
@@ -557,8 +682,8 @@ def _hypotheses(dataset: Dataset) -> list[dict[str, Any]]:
         observed_diffs = diffs
         ci: list[float | None]
         if metric == "crucible_score":
-            score_left = [p[0] for p in valid_pairs] if valid_pairs else pooled_left
-            score_right = [p[1] for p in valid_pairs] if valid_pairs else pooled_right
+            score_left = [p[0] for p in valid_pairs]
+            score_right = [p[1] for p in valid_pairs]
             observed, cluster_ci, task_ids = _cluster_score_differences(
                 score_left, score_right, dataset
             )
@@ -568,39 +693,7 @@ def _hypotheses(dataset: Dataset) -> list[dict[str, Any]]:
                 _weighted_score(score_right, dataset),
             ]
         elif ratio and valid_pairs:
-            rng = random.Random(BOOTSTRAP_SEED)
-            clusters: dict[tuple[str, str], list[tuple[dict[str, Any], dict[str, Any]]]] = (
-                defaultdict(list)
-            )
-            for pair in valid_pairs:
-                clusters[(str(pair[0]["suite"]), str(pair[0]["task_id"]))].append(pair)
-            cluster_keys = sorted(clusters)
-            n_clusters = len(cluster_keys)
-            estimates = []
-            for _ in range(BOOTSTRAP_RESAMPLES):
-                sampled = [
-                    pair
-                    for _ in range(n_clusters)
-                    for pair in clusters[cluster_keys[rng.randrange(n_clusters)]]
-                ]
-                denom = sum(value(p[1]) for p in sampled)
-                if denom > 0:
-                    estimates.append(sum(value(p[0]) for p in sampled) / denom)
-            estimates.sort()
-            ci = cast(
-                list[float | None],
-                [
-                    estimates[int(0.025 * len(estimates))],
-                    estimates[int(0.975 * len(estimates)) - 1],
-                ]
-                if estimates
-                else [None, None],
-            )
-            observed = (
-                sum(value(p[0]) for p in valid_pairs) / sum(value(p[1]) for p in valid_pairs)
-                if sum(value(p[1]) for p in valid_pairs)
-                else None
-            )
+            observed, ci, _ = _cluster_speed_ratio(valid_pairs)
         else:
             ci = cast(list[float | None], bootstrap_ci(diffs, task_ids=task_ids))
             observed = (
@@ -643,7 +736,14 @@ def _hypotheses(dataset: Dataset) -> list[dict[str, Any]]:
                 "threshold": threshold,
                 "ci": ci,
                 "values": {"a": values[0], "b": values[1]},
-                "evidence": [{"label": "pooled", "n": len(observed_diffs), "ci": ci}] + mode_rows,
+                "evidence": [
+                    {
+                        "label": "pooled",
+                        "n": len(task_ids) if metric == "crucible_score" else len(observed_diffs),
+                        "ci": ci,
+                    }
+                ]
+                + mode_rows,
                 "verdict": verdict,
                 "reason": reason,
                 "excluded_pairs": excluded_pairs,
@@ -845,6 +945,8 @@ def analyze_dataset(dataset: Dataset, *, inputs_fingerprint: str | None = None) 
         raw_length = row.get("meta", {}).get("context_length")
         if raw_length is None:
             raw_length = row.get("meta", {}).get("length")
+        if raw_length is None:
+            raw_length = row.get("meta", {}).get("bucket")
         if raw_length is not None:
             try:
                 length = int(raw_length)
@@ -911,6 +1013,148 @@ def analyze_dataset(dataset: Dataset, *, inputs_fingerprint: str | None = None) 
                     "n": len(bucket_rows),
                 }
             )
+    lb_by_label = {str(item["label"]): item for item in model_rows}
+    modes_present = sorted({bool(row["thinking"]) for row in records})
+    modes_stats: dict[str, dict[str, Any]] = {"all": {}}
+    for label in sorted(dataset.models):
+        lb_row = lb_by_label[label]
+        pooled_suites = {
+            suite: _group_stats(
+                [row for row in records if row["model_label"] == label and row["suite"] == suite]
+            )
+            for suite in quality_suites
+            if any(row["model_label"] == label and row["suite"] == suite for row in records)
+        }
+        modes_stats["all"][label] = {
+            "crucible": {"score": lb_row["score"], "ci": lb_row["ci"], "n": lb_row["n"]},
+            "suites": pooled_suites,
+            "efficiency": efficiency[label],
+        }
+    for mode_bool in modes_present:
+        mode_key = "on" if mode_bool else "off"
+        modes_stats[mode_key] = {}
+        for label in sorted(dataset.models):
+            m_all = [
+                row
+                for row in records
+                if row["model_label"] == label and bool(row["thinking"]) == mode_bool
+            ]
+            m_qual = [row for row in m_all if row["suite"] in quality_suites]
+            m_suites = {
+                suite: suite_stats[f"{label}|{mode_bool}|{suite}"]
+                for suite in quality_suites
+                if f"{label}|{mode_bool}|{suite}" in suite_stats
+            }
+            modes_stats[mode_key][label] = {
+                "crucible": {
+                    "score": _weighted_score(m_qual, dataset),
+                    "ci": _weighted_score_ci(m_qual, dataset),
+                    "n": len(m_qual),
+                    "pass_rate": (
+                        sum(float(row["score"]) == 1.0 for row in m_qual) / len(m_qual)
+                        if m_qual
+                        else None
+                    ),
+                },
+                "suites": m_suites,
+                "efficiency": _efficiency(m_all),
+            }
+
+    def _build_comp_summary(filter_mode: bool | None) -> list[dict[str, Any]]:
+        filtered = (
+            records
+            if filter_mode is None
+            else [row for row in records if bool(row["thinking"]) == filter_mode]
+        )
+        raw_rows: list[tuple[dict[str, Any], float]] = []
+        grouped_out: list[dict[str, Any]] = []
+        for comparison in dataset.study.comparisons:
+            left_qual = [
+                row
+                for row in filtered
+                if row["model_label"] == comparison.a and row["suite"] in quality_suites
+            ]
+            right_qual = [
+                row
+                for row in filtered
+                if row["model_label"] == comparison.b and row["suite"] in quality_suites
+            ]
+            obs_diff, obs_ci, obs_task_ids = _cluster_score_differences(
+                left_qual, right_qual, dataset
+            )
+            overall_p = None
+            overall_row: dict[str, Any] = {
+                "metric": "crucible_score",
+                "diff": obs_diff,
+                "ci": obs_ci if len(obs_ci) == 2 else [None, None],
+                "p": overall_p,
+                "p_holm": None,
+                "n": len(obs_task_ids),
+                "verdict": "insufficient_data" if obs_diff is None else "inconclusive",
+            }
+            if (
+                obs_diff is not None
+                and len(obs_ci) == 2
+                and obs_ci[0] is not None
+                and obs_ci[1] is not None
+            ):
+                overall_row["verdict"] = (
+                    ("a_higher" if obs_diff > 0 else "b_higher")
+                    if not (obs_ci[0] <= 0 <= obs_ci[1])
+                    else "no_significant_difference"
+                )
+            c_rows = [overall_row]
+            for suite in quality_suites:
+                s_left = [row for row in left_qual if row["suite"] == suite]
+                s_right = [row for row in right_qual if row["suite"] == suite]
+                s_diffs, s_disc, s_tids = _paired(s_left, s_right)
+                s_ci = bootstrap_ci(s_diffs, task_ids=s_tids)
+                s_p = _mcnemar_p(s_disc)
+                pts_ci = (
+                    [100.0 * s_ci[0], 100.0 * s_ci[1]]
+                    if s_ci[0] is not None and s_ci[1] is not None
+                    else [None, None]
+                )
+                s_row: dict[str, Any] = {
+                    "metric": suite,
+                    "diff": (100.0 * sum(s_diffs) / len(s_diffs)) if s_diffs else None,
+                    "ci": pts_ci,
+                    "p": s_p if s_diffs else None,
+                    "p_holm": None,
+                    "verdict": "no_significant_difference" if s_diffs else "insufficient_data",
+                }
+                if s_diffs:
+                    raw_rows.append((s_row, s_p))
+                c_rows.append(s_row)
+            grouped_out.append(
+                {
+                    "id": comparison.id,
+                    "a": comparison.a,
+                    "b": comparison.b,
+                    "question": comparison.question,
+                    "rows": c_rows,
+                    "fairness": _fairness(dataset, comparison.a, comparison.b),
+                }
+            )
+        for (target_row, _), adj_p in zip(
+            raw_rows, _holm([p_val for _, p_val in raw_rows]), strict=True
+        ):
+            target_row["p_holm"] = adj_p
+            ci_lo, ci_hi = target_row["ci"][0], target_row["ci"][1]
+            if (
+                target_row["diff"] is not None
+                and ci_lo is not None
+                and ci_hi is not None
+                and not (ci_lo <= 0 <= ci_hi)
+                and adj_p < 0.05
+            ):
+                target_row["verdict"] = "a_higher" if target_row["diff"] > 0 else "b_higher"
+        return grouped_out
+
+    comparison_summaries: dict[str, list[dict[str, Any]]] = {"all": _build_comp_summary(None)}
+    for mode_bool in modes_present:
+        comparison_summaries["on" if mode_bool else "off"] = _build_comp_summary(mode_bool)
+
     summary: dict[str, Any] = {
         "study": dataset.study_name,
         "title": dataset.study.title,
@@ -919,9 +1163,11 @@ def analyze_dataset(dataset: Dataset, *, inputs_fingerprint: str | None = None) 
         "total_results": len(records),
         "models": models,
         "leaderboard": model_rows,
-        "modes": sorted({bool(row["thinking"]) for row in records}),
+        "modes": modes_present,
+        "modes_stats": modes_stats,
         "suite_stats": suite_stats,
         "comparisons": comparisons,
+        "comparison_summaries": comparison_summaries,
         "hypotheses": [],
         "thinking_effect": thinking_effect,
         "errors": errors,

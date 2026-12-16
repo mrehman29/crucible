@@ -237,8 +237,13 @@ export function analysisModes(a: Analysis): string[] {
  */
 export function analysisRows(a: Analysis, mode: string | null): ModelRow[] {
   const models = isObj(a.models) ? a.models : {};
-  const modesBlock = isObj((a as Obj).modes) ? ((a as Obj).modes as Obj) : null;
-  const byMode = mode && modesBlock && isObj(modesBlock[mode]) ? (modesBlock[mode] as Obj) : null;
+  const modesBlock = isObj((a as Obj).modes)
+    ? ((a as Obj).modes as Obj)
+    : isObj((a as Obj).modes_stats)
+      ? ((a as Obj).modes_stats as Obj)
+      : null;
+  const modeKey = mode && modesBlock && isObj(modesBlock[mode]) ? mode : modesBlock && isObj(modesBlock.all) ? 'all' : null;
+  const byMode = modeKey && modesBlock ? (modesBlock[modeKey] as Obj) : null;
   const eff = isObj(a.efficiency) ? a.efficiency : {};
   return Object.entries(models).map(([label, raw]) => {
     const m = isObj(raw) ? raw : {};
@@ -248,7 +253,8 @@ export function analysisRows(a: Analysis, mode: string | null): ModelRow[] {
     if (crucible.ci === null) crucible = { ...crucible, ci: asCI(src.crucible_ci ?? src.ci) };
     const suitesRaw = isObj(src.suites) ? src.suites : {};
     const suites = Object.fromEntries(Object.entries(suitesRaw).map(([k, v]) => [k, scoreCI(v)]));
-    const e = isObj(eff[label]) ? (eff[label] as Obj) : {};
+    const modeEff = modeEntry && isObj(modeEntry.efficiency) ? (modeEntry.efficiency as Obj) : null;
+    const e = modeEff ?? (isObj(eff[label]) ? (eff[label] as Obj) : {});
     const tags = isObj(m.tags) ? Object.fromEntries(Object.entries(m.tags).map(([k, v]) => [k, String(v)])) : {};
     return {
       label,
@@ -257,8 +263,8 @@ export function analysisRows(a: Analysis, mode: string | null): ModelRow[] {
       tags,
       crucible,
       suites,
-      nTasks: num(m.n_tasks),
-      passRate: num(m.pass_rate),
+      nTasks: num(crucible.n) ?? num(m.n_tasks),
+      passRate: num(modeEntry?.crucible && isObj(modeEntry.crucible) ? modeEntry.crucible.pass_rate : m.pass_rate),
       tokS: num(e.gen_tok_per_s) ?? num(e.mean_tok_per_s) ?? num(m.mean_tok_per_s),
     };
   });
@@ -322,9 +328,11 @@ function toRow(metric: string, v: unknown): ComparisonRow {
   };
 }
 
-/** Comparisons: frozen schema says array of objects; G14 proposes keyed `{C1: {...}}`. Both read. */
-export function analysisComparisons(a: Analysis): ComparisonView[] {
-  const raw = (a as Obj).comparisons;
+/** Comparisons: frozen schema says array of objects; G14 proposes keyed `{C1: {...}}`; stats.py emits `comparison_summaries`. */
+export function analysisComparisons(a: Analysis, mode: string | null = null): ComparisonView[] {
+  const summaries = isObj((a as Obj).comparison_summaries) ? ((a as Obj).comparison_summaries as Obj) : null;
+  const summaryKey = mode && summaries && Array.isArray(summaries[mode]) ? mode : summaries && Array.isArray(summaries.all) ? 'all' : null;
+  const raw = summaryKey && summaries ? summaries[summaryKey] : (a as Obj).comparisons;
   const entries: [string, Obj][] = Array.isArray(raw)
     ? raw.filter(isObj).map((c) => [String(c.id ?? ''), c])
     : isObj(raw)
@@ -336,7 +344,7 @@ export function analysisComparisons(a: Analysis): ComparisonView[] {
       : Array.isArray(c.rows)
         ? c.rows.filter(isObj).map((r) => toRow(String(r.metric ?? ''), r))
         : 'diff' in c
-          ? [toRow('crucible_score', c)]
+          ? [toRow(str(c.suite) ?? 'crucible_score', c)]
           : [];
     const f = isObj(c.fairness) ? c.fairness : null;
     return {
@@ -347,7 +355,7 @@ export function analysisComparisons(a: Analysis): ComparisonView[] {
       isolates: str(c.isolates),
       rows,
       verdict: str(c.verdict),
-      fairness: f ? { withheld: f.withheld === true || f.speed_withheld === true, reason: str(f.reason), engine: str(f.engine) } : null,
+      fairness: f ? { withheld: f.withheld === true || f.speed_withheld === true || f.comparable === false, reason: str(f.reason), engine: str(f.engine) } : null,
       speed: isObj(c.speed) ? toRow('speed', c.speed) : null,
     };
   });
@@ -425,8 +433,18 @@ export interface EfficiencyRow {
   withheld: string | null;
 }
 
-export function analysisEfficiency(a: Analysis): EfficiencyRow[] {
-  const e = isObj(a.efficiency) ? a.efficiency : {};
+export function analysisEfficiency(a: Analysis, mode: string | null = null): EfficiencyRow[] {
+  const modesStats = isObj((a as Obj).modes_stats) ? ((a as Obj).modes_stats as Obj) : null;
+  const byMode = mode && modesStats && isObj(modesStats[mode]) ? (modesStats[mode] as Obj) : null;
+  const e = byMode
+    ? Object.fromEntries(
+        Object.entries(byMode)
+          .filter(([, mv]) => isObj(mv) && isObj((mv as Obj).efficiency))
+          .map(([lbl, mv]) => [lbl, (mv as Obj).efficiency]),
+      )
+    : isObj(a.efficiency)
+      ? a.efficiency
+      : {};
   return Object.entries(e)
     .filter(([, v]) => isObj(v))
     .map(([label, v]) => {

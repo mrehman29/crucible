@@ -226,3 +226,5 @@ __marimo__/
 /results/
 report/*/
 !report/templates/
+!report/quantduel/
+!report/quantduel/**

@@ -1,0 +1,50 @@
+{
+  "caption": "n=20592; seeds=private,public; hardware=unknown; backend=unknown; engine=unknown",
+  "charts": [
+    {
+      "id": "suite_scores",
+      "status": "ok",
+      "caption": "n=20592; seeds=private,public; hardware=unknown; backend=unknown; engine=unknown"
+    },
+    {
+      "id": "comparisons",
+      "status": "ok",
+      "caption": "n=20592; seeds=private,public; hardware=unknown; backend=unknown; engine=unknown"
+    },
+    {
+      "id": "speed",
+      "status": "ok",
+      "caption": "n=20592; seeds=private,public; hardware=unknown; backend=unknown; engine=unknown"
+    },
+    {
+      "id": "thinking_effect",
+      "status": "ok",
+      "caption": "n=20592; seeds=private,public; hardware=unknown; backend=unknown; engine=unknown"
+    },
+    {
+      "id": "long_context",
+      "status": "ok",
+      "caption": "n=20592; seeds=private,public; hardware=unknown; backend=unknown; engine=unknown"
+    },
+    {
+      "id": "format_failures",
+      "status": "ok",
+      "caption": "n=20592; seeds=private,public; hardware=unknown; backend=unknown; engine=unknown"
+    },
+    {
+      "id": "tag_groups",
+      "status": "ok",
+      "caption": "n=20592; seeds=private,public; hardware=unknown; backend=unknown; engine=unknown"
+    },
+    {
+      "id": "tradeoff_frontier",
+      "status": "not_applicable",
+      "reason": "chart is not applicable: no memory telemetry"
+    },
+    {
+      "id": "reliability",
+      "status": "not_applicable",
+      "reason": "chart is not applicable: no reliability data"
+    }
+  ]
+}

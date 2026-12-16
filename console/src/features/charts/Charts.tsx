@@ -12,6 +12,8 @@ import { ChartLinks } from '../common/ChartLinks';
 
 const fmtPlain = (v: number) => (v < 0 ? `${MINUS}${Math.abs(v).toFixed(1)}` : v.toFixed(1));
 const fmtSignedTick = (t: number) => (t === 0 ? '0' : t > 0 ? `+${t}` : `${MINUS}${-t}`);
+export const SUITE_SCORE_CAPTION = 'Mean task score per suite; partial credit is retained';
+export const chartModes = (modes: string[]) => (['on', 'off'] as const).filter((m) => modes.length === 0 || modes.includes(m));
 
 /**
  * S14: the study's charts drawn from the analysis payload; each card links the engine-rendered
@@ -20,13 +22,12 @@ const fmtSignedTick = (t: number) => (t === 0 ? '0' : t > 0 ? `+${t}` : `${MINUS
 export function Charts() {
   const { study = '' } = useParams();
   usePageMeta([{ label: study, to: `/studies/${encodeURIComponent(study)}/edit` }, { label: 'Charts' }]);
-  const { analysis, runId, mode, modes, set, sp } = useAnalysisQuery(study);
+  const { analysis, runId, mode, modes, set } = useAnalysisQuery(study);
   const shell = useShellData();
   const a = analysis.data;
   const charts = a ? analysisCharts(a) : [];
   const zip = apiUrl('/api/analysis/{study}/charts.zip', { study });
-  const both = sp.get('thinking') === 'both';
-  const opts = (['on', 'off'] as const).filter((m) => modes.length === 0 || modes.includes(m));
+  const opts = chartModes(modes);
 
   const toolbar = (
     <div className="row-between toolbar charts-toolbar">
@@ -35,8 +36,8 @@ export function Charts() {
         {opts.length && mode ? (
           <Segment<string>
             label="thinking"
-            options={[...opts.map((m) => ({ id: m, label: m })), ...(opts.length === 2 ? [{ id: 'both', label: 'both' }] : [])]}
-            value={both ? 'both' : mode}
+            options={opts.map((m) => ({ id: m, label: m }))}
+            value={mode}
             onChange={(m) => set('thinking', m)}
           />
         ) : null}
@@ -75,8 +76,8 @@ export function Charts() {
   const sorted = [...rows].sort((x, y) => (y.crucible.score ?? -1) - (x.crucible.score ?? -1));
   const suites = [...new Set(rows.flatMap((r) => Object.keys(r.suites)))];
   const has = (re: RegExp) => charts.find((c) => re.test(c.id));
-  const eff = analysisEfficiency(a);
-  const comps = analysisComparisons(a);
+  const eff = analysisEfficiency(a, m);
+  const comps = analysisComparisons(a, m);
   const onRows = analysisRows(a, 'on');
   const offRows = analysisRows(a, 'off');
   const n = rows[0] ? Object.values(rows[0].suites).reduce((p, q) => p + (q?.n ?? 0), 0) : 0;
@@ -97,10 +98,15 @@ export function Charts() {
   })();
   const effRows = eff.filter((e) => order.includes(e.label));
   const engine = effRows.find((e) => e.engineLabel)?.engineLabel?.split(' ').pop();
-  const s6runs = effRows.find((e) => e.runs)?.runs;
   const vramCap = Number((a.efficiency as Record<string, Record<string, unknown>> | undefined)?.[effRows[0]?.label ?? '']?.vram_total_gb) || null;
   const ctx = rows.map((r) => shell.models?.find((x) => x.id === r.modelId)?.serving).find((s) => s && typeof (s as Record<string, unknown>).ctx_len === 'number') as Record<string, unknown> | undefined;
   const offload = effRows.filter((e) => (e.offloadLayers ?? 0) > 0);
+  const thinkingDeltas = suites.flatMap((suite) => rows.flatMap((r) => {
+    const on = onRows.find((x) => x.label === r.label)?.suites[suite]?.score;
+    const off = offRows.find((x) => x.label === r.label)?.suites[suite]?.score;
+    return typeof on === 'number' && typeof off === 'number' ? [on - off] : [];
+  }));
+  const deltaAxis = signedAxis(thinkingDeltas);
 
   const cols: ReactNode[][] = [[], [], []];
   const push = (i: number, node: ReactNode) => node && cols[i].push(node);
@@ -112,7 +118,7 @@ export function Charts() {
       'Score per suite',
       `thinking ${m} · bars ${order.join(', ')}`,
       <GroupedBars rows={rows} suites={suites} order={order} width={344} plotH={150} barW={12} ticks={[0, 50, 100]} legendById={false} value={(r, s) => r.suites[s]?.score} label={`Score per suite for ${order.join(', ')}`} />,
-      foot('Values = percent of tasks passed per suite'),
+      foot(SUITE_SCORE_CAPTION),
     ),
   );
   push(
@@ -120,15 +126,15 @@ export function Charts() {
     card(
       /speed/,
       'Speed vs quality',
-      `gen tok/s (S6) vs Crucible Score · thinking ${m}`,
+      `gen tok/s (filtered mean) vs Crucible Score · thinking ${m}`,
       <Scatter rows={rows} order={order} speed={(l) => eff.find((e) => e.label === l)?.genTokS ?? rows.find((r) => r.label === l)?.tokS ?? null} />,
-      foot(`Speed medians from ${s6runs ?? '—'} S6 runs${engine ? ` · same engine ${engine}` : ''}`),
+      foot(`Mean generation throughput from filtered records${engine ? ` · same engine ${engine}` : ''}`),
     ),
   );
   push(
     0,
     comps.length
-      ? card(/paired|compar/, 'Paired differences by comparison', `Crucible Score, A ${MINUS} B · 95% CI · Holm across rows`, <CompareForest comps={comps} />, (
+      ? card(/paired|compar/, 'Paired differences by comparison', `Crucible Score, A ${MINUS} B · 95% CI · CI-only verdict; Holm adjustment applies to suite rows in Comparisons`, <CompareForest comps={comps} />, (
           <>
             {comps
               .map((c) => c.rows.find((r) => r.metric === 'crucible_score'))
@@ -138,7 +144,7 @@ export function Charts() {
                   * CI excludes 0 but p Holm = {r!.pHolm!.toFixed(3)} → not significant
                 </p>
               ))}
-            {foot('Filled = significant after Holm · hollow = not')}
+            {foot('Filled = CI excludes 0 (CI-only); suite-row Holm results are in Comparisons.')}
           </>
         ))
       : null,
@@ -158,9 +164,9 @@ export function Charts() {
             plotH={150}
             barW={12}
             L={30}
-            domain={[-5, 20]}
+            domain={deltaAxis.domain}
             height={180}
-            ticks={[-5, 0, 5, 10, 15, 20]}
+            ticks={deltaAxis.ticks}
             legendById={false}
             value={(r, s) => {
               const on = onRows.find((x) => x.label === r.label)?.suites[s]?.score;
@@ -212,8 +218,7 @@ function Scatter({ rows, order, speed }: { rows: ModelRow[]; order: string[]; sp
   const P = 286;
   const H = 150;
   const xMax = Math.max(100, Math.ceil(Math.max(...pts.map((p) => p.x)) / 25) * 25);
-  const yMin = Math.floor((Math.min(...pts.map((p) => p.y)) - 2) / 5) * 5 - 1;
-  const yMax = yMin + 10;
+  const [yMin, yMax] = scoreDomain(pts.map((p) => p.y));
   const x = (v: number) => L + (v / xMax) * P;
   const y = (v: number) => H - ((v - yMin) / (yMax - yMin)) * H;
   return (
@@ -241,6 +246,24 @@ function Scatter({ rows, order, speed }: { rows: ModelRow[]; order: string[]; sp
       ))}
     </svg>
   );
+}
+
+export function signedAxis(values: number[]): { domain: [number, number]; ticks: number[] } {
+  if (!values.length) return { domain: [-5, 5], ticks: [-5, 0, 5] };
+  const extent = Math.max(Math.abs(Math.min(0, ...values)), Math.abs(Math.max(0, ...values)));
+  const step = Math.max(1, Math.ceil(extent / 15) * 5);
+  const bound = Math.max(step, Math.ceil(extent / step) * step);
+  const ticks: number[] = [];
+  for (let tick = -bound; tick <= bound; tick += step) ticks.push(tick);
+  return { domain: [-bound, bound], ticks };
+}
+
+export function scoreDomain(values: number[]): [number, number] {
+  if (!values.length) return [0, 100];
+  const lo = Math.min(...values);
+  const hi = Math.max(...values);
+  const margin = Math.max(2, Math.ceil((hi - lo) * 0.1));
+  return [Math.max(0, Math.floor(lo - margin)), Math.min(100, Math.ceil(hi + margin))];
 }
 
 function CompareForest({ comps }: { comps: ReturnType<typeof analysisComparisons> }) {

@@ -14,6 +14,10 @@ import { ChartLinks } from '../common/ChartLinks';
 
 type Tab = 'leaderboard' | 'suites' | 'errors';
 
+export function resultsScoreScope(hasRun: boolean, privateView: boolean): string {
+  return hasRun ? `${privateView ? 'private' : 'public'} run seeds` : 'pooled public + private seeds';
+}
+
 export function Results() {
   const { study = '' } = useParams();
   usePageMeta([{ label: study, to: `/studies/${encodeURIComponent(study)}/edit` }, { label: 'Results' }]);
@@ -37,7 +41,7 @@ export function Results() {
   const shown = rows.filter((r) => matchesTags(r.tagsResolved, tagFilters)).sort((x, y) => (y.crucible.score ?? -1) - (x.crucible.score ?? -1));
   const suites = useMemo(() => [...new Set(rows.flatMap((r) => Object.keys(r.suites)))], [rows]);
   const errs = a ? analysisErrors(a) : { byModel: null, totals: {} };
-  const comps = a ? analysisComparisons(a) : [];
+  const comps = a ? analysisComparisons(a, mode) : [];
   const charts = a ? analysisCharts(a) : [];
   const scoreChart = charts.find((c) => /score/.test(c.id));
   const selRun = runs.find((r) => r.run_id === runId);
@@ -64,7 +68,8 @@ export function Results() {
     : [
         wide ? `${study} · ${rows.length} models from ${families} families` : `Crucible Score = mean of ${suiteRanges(suites)} (${studyItem?.weights ? 'study weights' : 'default weights'})`,
         `thinking ${mode ?? 'n/a'}${modes.length === 1 ? ' (study setting)' : ''}`,
-        seeds.length ? `${privateView ? 'private' : 'public'} seeds ${seedRange(seeds)}` : null,
+        runId && seeds.length ? `${privateView ? 'private' : 'public'} run seeds ${seedRange(seeds)}` : null,
+        !runId ? 'scores pool public + private seed sets' : null,
         graded ? `${fmtInt(graded)} graded tasks per model` : null,
         '95% bootstrap CI',
       ].filter(Boolean).join(' · ');
@@ -91,12 +96,12 @@ export function Results() {
         <RunSelect study={study} value={runId} onChange={(v) => set('run', v)} />
         <ModeSegment modes={modes} value={mode} onChange={(m) => set('thinking', m)} />
         <Segment
-          label="seed set"
+          label="data view"
           options={[
-            { id: 'public', label: 'public' },
-            { id: 'private', label: 'private' },
+            { id: 'public', label: runId ? 'run scores' : 'pooled scores' },
+            { id: 'private', label: 'private records' },
           ]}
-          value={privateView ? 'private' : 'public'}
+          value={seedSet === 'private' ? 'private' : 'public'}
           onChange={(v) => set('seed', v === 'public' ? null : v)}
         />
         <TagFilters compact tagRows={rows.map((r) => r.tagsResolved)} value={tagFilters} onChange={(k, v) => set(`tag.${k}`, v)} />
@@ -149,7 +154,7 @@ export function Results() {
     );
   }
 
-  if (seedSet === 'private') return <PrivateRecords study={study} runId={runId} privateEnv={(studyItem?.seeds as Record<string, unknown> | undefined)?.private_env as string | undefined} />;
+  if (seedSet === 'private') return <><h1 className="sr-only">Results</h1>{toolbar}<PrivateRecords study={study} runId={runId} privateEnv={(studyItem?.seeds as Record<string, unknown> | undefined)?.private_env as string | undefined} /></>;
 
   return (
     <>
@@ -204,7 +209,7 @@ export function Results() {
                     ))}
                     {hasTokS ? (
                       <th scope="col" className="num">
-                        S6 tok/s
+                        Gen tok/s mean
                       </th>
                     ) : null}
                     {errs.byModel ? (
@@ -278,7 +283,7 @@ export function Results() {
           <div className={`grid ${wide ? 'grid-charts-wide' : 'grid-chart-errors'}`}>
             <Card
               title="Crucible Score by model"
-              sub={`thinking ${mode ?? 'n/a'} · ${privateView ? 'private' : 'public'} seeds · 95% CI`}
+              sub={`thinking ${mode ?? 'n/a'} · ${resultsScoreScope(Boolean(runId), privateView)} · 95% CI`}
               actions={
                 scoreChart ? (
                   <div className="chart-actions">

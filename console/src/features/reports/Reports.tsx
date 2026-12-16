@@ -120,7 +120,7 @@ export function Reports() {
                   </label>
                 ))}
               </fieldset>
-              <Banner tone="info" title="Every number is checked">
+              <Banner tone="info" title="Numeric claims are checked">
                 Claims in the text are matched to the analysis JSON before export. Flagged claims block export until edited or acknowledged.
               </Banner>
               <div className="report-actions">
@@ -164,7 +164,7 @@ export function Reports() {
           {!report && !blocked && !err ? (
             <section className="card">
               <StateMessage icon="file" title="No report generated yet">
-                Pick a template and a run, then Generate. Every number in the draft is checked against its source.
+                Pick a template and a run, then Generate. Numeric claims are checked against their source.
               </StateMessage>
             </section>
           ) : null}
@@ -256,7 +256,7 @@ const INCLUDE: [string, string][] = [
   ['leaderboard', 'Leaderboard and per-suite tables'],
   ['comparisons', 'Comparisons with forest plots'],
   ['hypotheses', 'Hypotheses'],
-  ['efficiency', 'Efficiency and VRAM'],
+  ['efficiency', 'Efficiency telemetry'],
   ['errors', 'Error breakdown'],
 ];
 

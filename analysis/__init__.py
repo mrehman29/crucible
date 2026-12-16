@@ -8,7 +8,7 @@ from typing import Any
 from .load import load_dataset
 from .stats import analyze_dataset
 
-ANALYSIS_VERSION = "wp4-analysis-v5"
+ANALYSIS_VERSION = "wp6-analysis-v6"
 
 
 def _inputs_fingerprint(dataset: Any, *, studies_dir: Path, models_dir: Path) -> str:

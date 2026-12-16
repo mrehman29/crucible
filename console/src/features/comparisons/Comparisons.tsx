@@ -6,8 +6,13 @@ import { Icon } from '../../components/Icon';
 import { fmtP, fmtScore, fmtSigned, isNotSignificant, MINUS } from '../../lib/format';
 import { ModeSegment, useAnalysisQuery } from '../common/analysis';
 
-/** Verdict text for a comparison row: only when CI excludes 0 AND p_holm < 0.05. Never invented. */
+/** Suite verdicts require Holm significance; overall score verdicts use CI only. */
 export function rowVerdict(r: ComparisonRow, a: string, b: string): { status: string; text: string } {
+  if (r.metric === 'crucible_score' && r.p === null && r.ci && r.diff !== null) {
+    return r.ci[0] <= 0 && r.ci[1] >= 0
+      ? { status: 'inconclusive', text: 'CI includes 0 (CI only)' }
+      : { status: 'pass', text: `${r.diff !== null && r.diff > 0 ? a : b} higher (CI only)` };
+  }
   const ns = isNotSignificant(r.ci, r.pHolm);
   if (r.diff === null) return { status: 'unknown', text: r.reason ? `— (${r.reason})` : '— (not in analysis payload)' };
   if (ns === null) return { status: 'unknown', text: 'no CI / p in payload' };
@@ -27,7 +32,7 @@ export function Comparisons() {
   const { analysis, mode, modes, set, setMany, sp: params } = useAnalysisQuery(study);
   const shell = useShellData();
   const a = analysis.data;
-  const comps = a ? analysisComparisons(a) : [];
+  const comps = a ? analysisComparisons(a, mode) : [];
   const hyps = a ? analysisHypotheses(a) : [];
   const rows = a ? analysisRows(a, mode) : [];
   const tabParam = params.get('tab') === 'hypotheses' ? 'hypotheses' : params.get('c') ?? comps[0]?.id ?? 'hypotheses';
@@ -124,7 +129,7 @@ function ComparisonView({ c, study, rows: models, nameOf }: { c: ComparisonView;
         </Card>
       ) : (
         <div className="grid compare-grid">
-          <Card title={`Paired difference A ${MINUS} B (points)`} sub={`95% CI · filled square = significant after Holm correction across the ${rows.length} rows; hollow = not significant`}>
+          <Card title={`Paired difference A ${MINUS} B (points)`} sub="Suite rows: filled = CI excludes 0 and Holm p < 0.05 across this mode's suite-row family. Crucible Score row: CI only.">
             <ForestPlot rows={rows} a={c.a} b={c.b} />
             <div className="t-small t-secondary forest-foot">
               <span>
@@ -140,14 +145,14 @@ function ComparisonView({ c, study, rows: models, nameOf }: { c: ComparisonView;
                   Paired differences {c.a} {MINUS} {c.b}
                 </caption>
                 <colgroup>
-                  <col style={{ width: 100 }} />
-                  <col style={{ width: 50 }} />
-                  <col style={{ width: 50 }} />
-                  <col style={{ width: 50 }} />
-                  <col style={{ width: 88 }} />
-                  <col style={{ width: 54 }} />
-                  <col style={{ width: 52 }} />
-                  <col style={{ width: 116 }} />
+                  <col style={{ width: 85 }} />
+                  <col style={{ width: 45 }} />
+                  <col style={{ width: 45 }} />
+                  <col style={{ width: 45 }} />
+                  <col style={{ width: 85 }} />
+                  <col style={{ width: 75 }} />
+                  <col style={{ width: 60 }} />
+                  <col style={{ width: 120 }} />
                 </colgroup>
                 <thead>
                   <tr>
@@ -164,11 +169,11 @@ function ComparisonView({ c, study, rows: models, nameOf }: { c: ComparisonView;
                     <th scope="col" className="num">
                       95% CI
                     </th>
-                    <th scope="col" className="num">
-                      p
+                    <th scope="col" className="num" style={{ whiteSpace: 'normal' }}>
+                      McNemar<br />p
                     </th>
-                    <th scope="col" className="num">
-                      p Holm
+                    <th scope="col" className="num" style={{ whiteSpace: 'normal' }}>
+                      Holm<br />p
                     </th>
                     <th scope="col">Verdict</th>
                   </tr>
@@ -210,7 +215,7 @@ function ComparisonView({ c, study, rows: models, nameOf }: { c: ComparisonView;
               <div className="speed-line">
                 <Icon name="gauge" />
                 <span className="t-small">
-                  Speed (S6): {c.a} {A.tokS.toFixed(1)} vs {c.b} {B.tokS.toFixed(1)} gen tok/s = {(A.tokS / B.tokS).toFixed(2)}×{fair && c.fairness?.engine ? ` · same engine ${c.fairness.engine} → comparable` : ''}
+                  Speed (filtered mean): {c.a} {A.tokS.toFixed(1)} vs {c.b} {B.tokS.toFixed(1)} gen tok/s = {(A.tokS / B.tokS).toFixed(2)}×{fair && c.fairness?.engine ? ` · same engine ${c.fairness.engine} → comparable` : ''}
                 </span>
                 {fair ? <StatusBadge status="pass" label="Fair" /> : null}
               </div>

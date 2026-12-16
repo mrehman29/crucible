@@ -15,18 +15,34 @@
 {{ include_file('leaderboard') }}
 
 ## Comparisons
-{% for row in summary.comparisons -%}
-- {{ row.a | text }} vs {{ row.b | text }} ({{ row.suite | text }}): {{ row.verdict | text }}; {{ row.question | text }}; difference {{ fact(row.id ~ ' ' ~ row.suite ~ ' difference', '/comparisons/' ~ loop.index0 ~ '/diff', row.diff) }}.
+Overall-score rows are CI-only and have null p-values. When mode-grouped comparisons are present, suite-row differences and Holm-adjusted p-values use the same mode-specific families as the Console.
+{% if summary.comparison_summaries is defined %}
+{% for family_name in ['all', 'off', 'on'] -%}
+{% if family_name in summary.comparison_summaries %}
+### {{ {'all': 'Pooled modes', 'off': 'Thinking off', 'on': 'Thinking on'}[family_name] }}
+{% for comparison in summary.comparison_summaries[family_name] -%}
+{% set comparison_index = loop.index0 %}
+#### {{ comparison.id | text }} · {{ comparison.a | text }} vs {{ comparison.b | text }}
+| Metric | Difference (points) | 95% CI | n | Holm p | Verdict |
+|---|---:|---:|---:|---:|---|
+{% for row in comparison.rows -%}
+| {{ row.metric | text }} | {{ fact(comparison.id ~ ' ' ~ row.metric ~ ' difference', '/comparison_summaries/' ~ family_name ~ '/' ~ comparison_index ~ '/rows/' ~ loop.index0 ~ '/diff', row.diff) }} | {% if row.ci is defined %}{{ fact(comparison.id ~ ' ' ~ row.metric ~ ' CI', '/comparison_summaries/' ~ family_name ~ '/' ~ comparison_index ~ '/rows/' ~ loop.index0 ~ '/ci', row.ci) }}{% else %}—{% endif %} | {% if row.n is defined %}{{ fact(comparison.id ~ ' ' ~ row.metric ~ ' n', '/comparison_summaries/' ~ family_name ~ '/' ~ comparison_index ~ '/rows/' ~ loop.index0 ~ '/n', row.n) }}{% else %}—{% endif %} | {% if row.p_holm is defined %}{{ fact(comparison.id ~ ' ' ~ row.metric ~ ' Holm p', '/comparison_summaries/' ~ family_name ~ '/' ~ comparison_index ~ '/rows/' ~ loop.index0 ~ '/p_holm', row.p_holm) }}{% else %}—{% endif %} | {{ row.verdict | default('not reported') | text }} |
 {% endfor %}
+{% endfor %}
+{% endif %}
+{% endfor %}
+{% else %}
+No mode-grouped comparison summaries are present in this analysis payload.
+{% endif %}
 
 ## Hypotheses
 {{ include_file('hypotheses') }}
 
 ## Charts
 {% for chart in summary.charts -%}
-- `charts/{{ chart }}.png`
+- `../charts/{{ chart }}.png`
 {% endfor %}
 
-## Limitations
-
 {{ include_file('limitations') }}
+
+Study-specific caveats for this run are detailed in the companion [limitations.md](limitations.md).

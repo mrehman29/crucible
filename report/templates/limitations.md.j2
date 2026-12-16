@@ -1,5 +1,9 @@
 ## Limitations
 
-- Results reflect only the supplied tasks, seeds, models, and environment metadata.
-- Missing telemetry is reported as unavailable and is not treated as zero.
-- Error outcomes are reported separately from incorrect answers.
+- This report summarizes {{ fact('Total results covered by these limitations', '/total_results', summary.total_results) }} result records from the supplied tasks, seeds, models, and environment; it does not establish performance on other workloads or environments.
+- Confidence intervals quantify uncertainty under the analysis resampling design. They do not remove limitations from task coverage, sample size, or model and serving configuration.
+- Comparisons describe observed results under the recorded conditions and should not be read as causal effects of model size, quantization, or reasoning mode.
+- Missing telemetry is reported as unavailable and is not treated as zero. Error outcomes are reported separately from incorrect answers.
+{% if summary.warnings %}
+- Analysis warnings: {% for warning in summary.warnings %}{{ warning | text }}{% if not loop.last %}; {% endif %}{% endfor %}.
+{% endif %}

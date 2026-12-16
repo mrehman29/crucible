@@ -419,3 +419,166 @@ def test_surprises_withholds_private_seed_set_output_refs(tmp_path: Path) -> Non
     assert "priv-task-" not in summary["surprises"]
     assert "run-private" not in summary["surprises"]
     assert "sdeadbeef1234" not in summary["surprises"]
+
+
+def test_surprises_round_robin_models_is_deterministic(tmp_path: Path) -> None:
+    rows = [
+        result(label=label, score=0.0, seed=index).model_copy(
+            update={"task_id": f"{label}-{index}"}
+        )
+        for index in range(6)
+        for label in ("A", "B")
+    ]
+    first = analyze_dataset(make_dataset(tmp_path, records=rows))["surprises"]
+    second = analyze_dataset(make_dataset(tmp_path, records=rows))["surprises"]
+    labels = [line.split(" / ", 1)[0][2:] for line in first.splitlines()]
+    assert first == second
+    assert labels[:6] == ["A", "B", "A", "B", "A", "B"]
+
+
+def test_speed_excludes_sub_50ms_single_packet_decode_outliers(tmp_path: Path) -> None:
+    study = make_study(
+        hypotheses=[
+            {
+                "id": "H2",
+                "text": "A >= 2x faster than B",
+                "check": {"metric": "gen_tok_per_s", "compare": ["A", "B"], "expect": "ratio>=2"},
+            }
+        ]
+    )
+    records = (
+        [
+            result(label="A", score=1.0, seed=idx, tok_per_s=75.0, ttft_s=0.5).model_copy(
+                update={"task_id": f"t-{idx}", "latency_s": 1.5}
+            )
+            for idx in range(1, 6)
+        ]
+        + [
+            result(label="B", score=1.0, seed=idx, tok_per_s=30.0, ttft_s=0.5).model_copy(
+                update={"task_id": f"t-{idx}", "latency_s": 1.5}
+            )
+            for idx in range(1, 5)
+        ]
+        + [
+            # Single-packet sub-50ms decode burst (2ms decode window -> bogus 25,000 tok/s)
+            result(label="B", score=1.0, seed=5, tok_per_s=25000.0, ttft_s=1.0).model_copy(
+                update={"task_id": "t-5", "latency_s": 1.002}
+            )
+        ]
+    )
+    summary = analyze_dataset(make_dataset(tmp_path, records=records, study=study))
+    assert summary["efficiency"]["A"]["gen_tok_per_s"] == pytest.approx(75.0)
+    assert summary["efficiency"]["B"]["gen_tok_per_s"] == pytest.approx(30.0)
+    assert summary["efficiency"]["B"]["excluded_speed_records"] == 1
+    assert summary["hypotheses"][0]["verdict"] == "supported"
+
+
+def test_mode_score_hypothesis_matches_clustered_comparison_and_mode_outputs(
+    tmp_path: Path,
+) -> None:
+    study = make_study(
+        hypotheses=[
+            {
+                "id": "H1",
+                "text": "A scores higher",
+                "check": {"metric": "crucible_score", "compare": ["A", "B"], "expect": ">=0"},
+            }
+        ]
+    )
+    records = []
+    for mode in (True, False):
+        for seed, (a_score, b_score) in enumerate(((1.0, 0.5), (0.0, 1.0), (1.0, 0.0)), 1):
+            records.extend(
+                [
+                    result(label="A", score=a_score, thinking=mode, seed=seed),
+                    result(label="B", score=b_score, thinking=mode, seed=seed),
+                ]
+            )
+        for seed in (1, 2):
+            records.extend(
+                [
+                    result(
+                        label="A", score=1.0, suite="s6_efficiency", thinking=mode, seed=seed
+                    ).model_copy(update={"task_id": f"eff-{mode}-{seed}"}),
+                    result(
+                        label="B", score=0.0, suite="s6_efficiency", thinking=mode, seed=seed
+                    ).model_copy(update={"task_id": f"eff-{mode}-{seed}"}),
+                ]
+            )
+    summary = analyze_dataset(make_dataset(tmp_path, records=records, study=study))
+    assert summary["modes_stats"]["on"]["A"]["crucible"]["n"] == 3
+    assert "gen_tok_per_s" in summary["modes_stats"]["on"]["A"]["efficiency"]
+    h1 = {row["label"]: row for row in summary["hypotheses"][0]["evidence"]}
+    pooled_comp = summary["comparison_summaries"]["all"][0]["rows"][0]
+    assert h1["pooled"]["ci"] == pooled_comp["ci"]
+    assert h1["pooled"]["n"] == pooled_comp["n"]
+    for mode_label in ("on", "off"):
+        comp = summary["comparison_summaries"][mode_label][0]["rows"][0]
+        assert h1[mode_label]["diff"] == pytest.approx(comp["diff"])
+        assert h1[mode_label]["ci"] == comp["ci"]
+        assert h1[mode_label]["n"] == comp["n"]
+
+
+def test_overall_points_comparison_has_no_mcnemar_p_and_empty_is_insufficient(
+    tmp_path: Path,
+) -> None:
+    records = [result(label="A", score=0.5), result(label="B", score=0.0)]
+    summary = analyze_dataset(make_dataset(tmp_path, records=records))
+    row = summary["comparison_summaries"]["off"][0]["rows"][0]
+    assert row["diff"] == pytest.approx(50.0)
+    assert row["p"] is None
+    assert row["verdict"] == "a_higher"
+
+    empty = analyze_dataset(make_dataset(tmp_path, records=[]))
+    empty_row = empty["comparison_summaries"]["all"][0]["rows"][0]
+    assert empty_row["verdict"] == "insufficient_data"
+
+
+def test_long_context_uses_bucket_and_warns_on_invalid_value(tmp_path: Path) -> None:
+    rows = [
+        result(label="A", score=1, suite="s3_longctx", seed=1).model_copy(
+            update={"meta": {"bucket": 4096}}
+        ),
+        result(label="A", score=0, suite="s3_longctx", seed=2).model_copy(
+            update={"meta": {"bucket": "not-a-length"}}
+        ),
+    ]
+    summary = analyze_dataset(
+        make_dataset(tmp_path, records=rows, study=make_study(suites=["quality", "s3_longctx"]))
+    )
+    assert summary["long_context"] == [{"model": "A", "length": 4096, "accuracy": 1.0, "n": 1}]
+    assert any(w["code"] == "invalid_context_length" for w in summary["warnings"])
+
+
+def test_h2_mode_ratio_is_ratio_of_means(tmp_path: Path) -> None:
+    study = make_study(
+        hypotheses=[
+            {
+                "id": "H2",
+                "text": "A faster",
+                "check": {"metric": "gen_tok_per_s", "compare": ["A", "B"], "expect": "ratio>=1"},
+            }
+        ]
+    )
+    records = []
+    for seed, (av, bv) in enumerate(((20.0, 10.0), (100.0, 20.0)), 1):
+        for label, speed in (("A", av), ("B", bv)):
+            records.append(
+                result(label=label, score=1, seed=seed, tok_per_s=speed, ttft_s=0.5).model_copy(
+                    update={"latency_s": 1.0}
+                )
+            )
+    records.extend(
+        [
+            result(label="A", score=1, seed=3, tok_per_s=400, ttft_s=0.5).model_copy(
+                update={"task_id": "task-invalid-pair", "latency_s": 1.0}
+            ),
+            result(
+                label="B", score=1, seed=3, tok_per_s=500, ttft_s=0.5, error="timeout"
+            ).model_copy(update={"task_id": "task-invalid-pair", "latency_s": 1.0}),
+        ]
+    )
+    summary = analyze_dataset(make_dataset(tmp_path, records=records, study=study))
+    evidence = next(e for e in summary["hypotheses"][0]["evidence"] if e["label"] == "off")
+    assert evidence["diff"] == pytest.approx(120 / 30)
+    assert evidence["n"] == 2

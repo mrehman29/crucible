@@ -20,7 +20,7 @@ export function Efficiency() {
   const a = analysis.data;
   const spec = detail.data ? toStudy(detail.data.study as Record<string, unknown> & { name: string }) : null;
   const hasEfficiencySuite = spec ? spec.suites.some((s) => /efficiency/.test(s)) : true;
-  const rows = a ? analysisEfficiency(a) : [];
+  const rows = a ? analysisEfficiency(a, mode) : [];
   const shell = useShellData();
   const modelRows = a ? analysisRows(a, mode) : [];
   const order = modelRows.map((r) => r.label);
@@ -37,8 +37,6 @@ export function Efficiency() {
   const withheld = rows.filter((r) => r.withheld);
   const engines = [...new Set(rows.map((r) => r.engineLabel).filter(Boolean))];
 
-  const seeds = spec?.publicSeeds.length ?? 0;
-  const runsPer = rows.find((r) => r.runs)?.runs ?? null;
   const vramCap = Number((a?.efficiency as Record<string, Record<string, unknown>> | undefined)?.[rows[0]?.label ?? '']?.vram_total_gb) || null;
   const charts = a ? analysisCharts(a) : [];
   const toolbar = (
@@ -48,7 +46,7 @@ export function Efficiency() {
         <ModeSegment modes={modes} value={mode} onChange={(m) => set('thinking', m)} />
         {rows.length ? (
           <span className="t-small t-secondary charts-note">
-            S6 · {runsPer ?? '—'} runs per model × mode{runsPer && seeds ? ` (${Math.round(runsPer / seeds)} per seed)` : ''} · medians{engines.length ? ` · engine ${engines.join(' · ')}` : ''}
+            Mean generation throughput (filtered records){engines.length ? ` · engine ${engines.join(' · ')}` : ''}
           </span>
         ) : null}
       </div>
@@ -115,7 +113,7 @@ export function Efficiency() {
             <Stat label="Fastest generation" value={bySpeed[0] ? `${bySpeed[0].label} · ${fmtFixed(bySpeed[0].genTokS, 1)} tok/s` : '—'} sub={bySpeed[0] && slowest && slowest !== bySpeed[0] ? `${(bySpeed[0].genTokS! / slowest.genTokS!).toFixed(2)}× ${slowest.label} (${fmtFixed(slowest.genTokS, 1)})` : 'not in payload'} />
             <Stat label="Lowest TTFT" value={byTtft[0] ? `${byTtft[0].label} · ${fmtFixed(byTtft[0].ttftS, 2)} s` : '—'} sub={byTtft.length ? rest(byTtft, (r) => fmtFixed(r.ttftS, 2)) : 'not in payload'} />
             <Stat label="Fewest tokens per correct" value={byTokens[0] ? `${byTokens[0].label} · ${fmtInt(byTokens[0].tokensPerCorrect)}` : '—'} sub={byTokens.length ? rest(byTokens, (r) => fmtInt(r.tokensPerCorrect)) : 'not in payload'} />
-            <Stat label="Peak VRAM" value={peak ? `${peak.label} · ${fmtFixed(peak.peakVramGb, 1)} GB` : '—'} sub={peak ? `of ${vramCap ?? '—'} GB${(peak.offloadLayers ?? 0) > 0 ? ` · ${peak.offloadLayers} layers offloaded` : ''}` : 'needs an efficiency suite'} />
+            <Stat label="Peak VRAM" value={peak ? `${peak.label} · ${fmtFixed(peak.peakVramGb, 1)} GB` : '—'} sub={peak ? `of ${vramCap ?? '—'} GB${(peak.offloadLayers ?? 0) > 0 ? ` · ${peak.offloadLayers} layers offloaded` : ''}` : hasEfficiencySuite ? 'no VRAM telemetry in this run' : 'needs an efficiency suite'} />
           </div>
           <Card title="Per model" sub={`GET /api/analysis/${study} → efficiency (proposed shape, see contract gaps)`}>
             <div className="table-wrap">
@@ -161,7 +159,7 @@ export function Efficiency() {
             </div>
           </Card>
           <div className="grid grid-2">
-            <Card className="chart-wide" title="Generation speed" sub="median tok/s · S6" actions={charts.find((c) => /speed/.test(c.id)) ? <ChartLinks study={study} id={charts.find((c) => /speed/.test(c.id))!.id} /> : undefined}>
+            <Card className="chart-wide" title="Generation speed" sub="mean tok/s · filtered records" actions={charts.find((c) => /speed/.test(c.id)) ? <ChartLinks study={study} id={charts.find((c) => /speed/.test(c.id))!.id} /> : undefined}>
               <HBars
                 rows={rows.filter((r) => r.genTokS !== null).map((r) => ({ label: r.label, value: r.genTokS!, text: `${fmtFixed(r.genTokS, 1)}${(r.offloadLayers ?? 0) > 0 ? ' *' : ''}` }))}
                 order={order}

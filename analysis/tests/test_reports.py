@@ -203,6 +203,37 @@ def test_analysis_cache_reuses_unchanged_summary_and_force_recomputes(
     assert calls == 1
 
 
+def test_analysis_cache_invalidates_when_analysis_version_changes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _fixture_root(tmp_path)
+    monkeypatch.chdir(tmp_path)
+
+    def run_analysis() -> dict[str, Any]:
+        return analysis.analyze_study(
+            study="_ci_smoke",
+            run_id="run1",
+            results_dir=tmp_path / "results",
+            studies_dir=tmp_path / "studies",
+            models_dir=tmp_path / "models",
+        )
+
+    first = run_analysis()
+    original = analysis.analyze_dataset
+    calls = 0
+
+    def counted(dataset: Dataset, **options: Any) -> dict[str, Any]:
+        nonlocal calls
+        calls += 1
+        return original(dataset, **options)
+
+    monkeypatch.setattr(analysis, "analyze_dataset", counted)
+    monkeypatch.setattr(analysis, "ANALYSIS_VERSION", "test-version-bump")
+    refreshed = run_analysis()
+    assert calls == 1
+    assert refreshed["inputs_fingerprint"] != first["inputs_fingerprint"]
+
+
 def test_fact_check_replaces_template_section(tmp_path: Path) -> None:
     _fixture_root(tmp_path)
     ctx = ServiceContext(root_dir=tmp_path)

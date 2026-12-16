@@ -52,7 +52,7 @@ describe('analysis adapters on the WP1 stub', () => {
 describe('analysis adapters on a full (G14-style) payload', () => {
   const full = {
     models: { A: { model_id: 'a' }, B: { model_id: 'b' } },
-    modes: { on: { A: { crucible: { score: 70, ci: [68, 72] }, suites: { s1: { score: 60, ci: [55, 65], n: 40 } } }, B: { crucible: { score: 69.8, ci: { lo: 67, hi: 72 } } } } },
+    modes: { on: { A: { crucible: { score: 70, ci: [68, 72], pass_rate: 0.6 }, suites: { s1: { score: 60, ci: [55, 65], n: 40 } } }, B: { crucible: { score: 69.8, ci: { lo: 67, hi: 72 }, pass_rate: 0.55 } } } },
     comparisons: { C1: { a: 'A', b: 'B', rows: { crucible_score: { diff: 0.2, ci: [-2.1, 2.5], p: 0.8, p_holm: 0.9 }, s1: { diff: 5, ci: [1, 9], p: 0.01, p_holm: 0.02 } } } },
     errors: { A: { timeout: 2 }, B: { timeout: 1, parse_error: 3 } },
   } as unknown as Analysis;
@@ -61,11 +61,21 @@ describe('analysis adapters on a full (G14-style) payload', () => {
     expect(rows[0].crucible).toMatchObject({ score: 70, ci: [68, 72] });
     expect(rows[0].suites.s1).toMatchObject({ score: 60, ci: [55, 65], n: 40 });
     expect(rows[1].crucible.ci).toEqual([67, 72]);
+    expect(rows[0].passRate).toBe(0.6);
   });
   it('verdict rules: overlapping CI → n.s.; CI excludes 0 and Holm p < 0.05 → better', () => {
     const [c] = analysisComparisons(full);
     const v = Object.fromEntries(c.rows.map((r) => [r.metric, rowVerdict(r, c.a, c.b).text]));
     expect(v).toEqual({ crucible_score: 'no significant difference', s1: 'A better' });
+  });
+  it('labels overall score rows with a null p as CI-only', () => {
+    const [c] = analysisComparisons({
+      ...full,
+      comparison_summaries: { all: [{ id: 'C1', a: 'A', b: 'B', rows: [
+        { metric: 'crucible_score', diff: 1, ci: [0.1, 2], p: null, p_holm: null },
+      ] }] },
+    } as unknown as Analysis);
+    expect(rowVerdict(c.rows[0], c.a, c.b)).toEqual({ status: 'pass', text: 'A higher (CI only)' });
   });
   it('errors per model with totals', () => {
     expect(analysisErrors(full).totals).toEqual({ timeout: 3, parse_error: 3 });
@@ -117,5 +127,33 @@ describe('report export gating', () => {
     expect(exportBlocked([row('mismatch')], true)).toMatch(/mismatch/);
     expect(exportBlocked([row('wording')], false)).toMatch(/wording/);
     expect(exportBlocked([row('wording')], true)).toBeNull();
+  });
+});
+
+describe('analysis adapters on stats.py modes_stats and comparison_summaries', () => {
+  const real = {
+    models: { A: { model_id: 'a' }, B: { model_id: 'b' } },
+    modes: [false, true],
+    modes_stats: {
+      on: {
+        A: { crucible: { score: 92, ci: [90, 94], n: 50 }, suites: { s1: { score: 95, ci: [91, 99], n: 50 } }, efficiency: { gen_tok_per_s: 70, runs: 8 } },
+        B: { crucible: { score: 91, ci: [89, 93], n: 50 }, suites: { s1: { score: 94, ci: [90, 98], n: 50 } }, efficiency: { gen_tok_per_s: 30, runs: 8 } },
+      },
+      off: {
+        A: { crucible: { score: 85, ci: [83, 87], n: 50 }, suites: { s1: { score: 80, ci: [75, 85], n: 50 } }, efficiency: { gen_tok_per_s: 74, runs: 8 } },
+        B: { crucible: { score: 90, ci: [88, 92], n: 50 }, suites: { s1: { score: 90, ci: [86, 94], n: 50 } }, efficiency: { gen_tok_per_s: 28, runs: 8 } },
+      },
+    },
+    comparison_summaries: {
+      on: [{ id: 'C1', a: 'A', b: 'B', question: 'q', rows: [{ metric: 'crucible_score', diff: 1, ci: [-1, 3], p: 0.4, p_holm: 0.4 }] }],
+      off: [{ id: 'C1', a: 'A', b: 'B', question: 'q', rows: [{ metric: 'crucible_score', diff: -5, ci: [-7, -3], p: 0.001, p_holm: 0.005 }] }],
+    },
+  } as unknown as Analysis;
+  it('switches rows, efficiency, and grouped comparisons by thinking mode', () => {
+    expect(analysisRows(real, 'on')[0].crucible).toMatchObject({ score: 92, ci: [90, 94], n: 50 });
+    expect(analysisRows(real, 'off')[0].crucible).toMatchObject({ score: 85, ci: [83, 87], n: 50 });
+    expect(analysisEfficiency(real, 'off')[0]).toMatchObject({ label: 'A', genTokS: 74, runs: 8 });
+    expect(rowVerdict(analysisComparisons(real, 'on')[0].rows[0], 'A', 'B').text).toBe('no significant difference');
+    expect(rowVerdict(analysisComparisons(real, 'off')[0].rows[0], 'A', 'B').text).toBe('B better');
   });
 });
