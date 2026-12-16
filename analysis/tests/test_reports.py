@@ -308,3 +308,28 @@ def test_fact_check_gates_and_wording_ack(
     if status == "wording":
         output = reports.generate_report(ctx, "_ci_smoke", run_id="run1", ack_wording=True)
         assert output["fact_check"][0]["status"] == "wording"
+
+
+def test_multi_run_report_uses_inputs_fingerprint_instead_of_none(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    shutil.copytree(REPO_ROOT / "models", tmp_path / "models")
+    shutil.copytree(REPO_ROOT / "studies", tmp_path / "studies")
+    write_jsonl(
+        tmp_path / "results/_ci_smoke/raw/run_a/results.jsonl",
+        [result(label="A", score=1.0).model_copy(update={"study": "_ci_smoke", "run_id": "run_a"})],
+    )
+    write_jsonl(
+        tmp_path / "results/_ci_smoke/raw/run_b/results.jsonl",
+        [result(label="B", score=0.5).model_copy(update={"study": "_ci_smoke", "run_id": "run_b"})],
+    )
+    monkeypatch.chdir(tmp_path)
+    ctx = ServiceContext(root_dir=tmp_path)
+    summary = get_analysis(ctx, "_ci_smoke")
+    assert summary["run_id"] is None
+    for tmpl in ("summary", "blog"):
+        out = reports.generate_report(ctx, "_ci_smoke", template=tmpl)
+        rendered = Path(out["path"]).read_text(encoding="utf-8")
+        assert "`None`" not in rendered
+        assert summary["inputs_fingerprint"] in rendered
+        assert all(row["status"] == "match" for row in out["fact_check"])

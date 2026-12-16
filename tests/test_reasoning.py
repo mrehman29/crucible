@@ -72,6 +72,18 @@ def test_reasoning_effort_toggle() -> None:
     )
     assert payload_high["reasoning_effort"] == "high"
 
+    spec_clear = ReasoningSpec(
+        supports_thinking=True,
+        toggle="reasoning_effort",
+        on={"reasoning_effort": None},
+        off={"reasoning_effort": "none"},
+        output="auto",
+    )
+    payload_cleared, _ = apply_reasoning_toggle(
+        {"reasoning_effort": "none"}, [{"role": "user", "content": "hi"}], spec_clear, True
+    )
+    assert "reasoning_effort" not in payload_cleared
+
     bad_spec = ReasoningSpec(
         supports_thinking=True,
         toggle="reasoning_effort",

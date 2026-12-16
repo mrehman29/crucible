@@ -6,7 +6,11 @@
 
 ## Method
 
+{% if summary.run_id is not none -%}
 The analysis uses the persisted, schema-validated result records for run `{{ fact('Run id', '/run_id', summary.run_id) }}`.
+{%- else -%}
+The analysis aggregates {{ fact('Total results', '/total_results', summary.total_results) }} persisted, schema-validated result records (inputs fingerprint `{{ fact('Inputs fingerprint', '/inputs_fingerprint', summary.inputs_fingerprint) }}`).
+{%- endif %}
 
 ## Findings
 

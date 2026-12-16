@@ -66,7 +66,10 @@ def _toggle_reasoning_effort(
                 raise ValueError(
                     f"reasoning_effort toggle may only set 'reasoning_effort', got {key!r}"
                 )
-            payload["reasoning_effort"] = copy.deepcopy(value)
+            if value is None:
+                payload.pop("reasoning_effort", None)
+            else:
+                payload["reasoning_effort"] = copy.deepcopy(value)
     return payload, messages
 
 

@@ -53,7 +53,7 @@ serving:
   timeout_s: 600
 reasoning:
   supports_thinking: true
-  toggle: chat_template_kwargs # chat_template_kwargs | prompt_switch | none
+  toggle: chat_template_kwargs # chat_template_kwargs | reasoning_effort | prompt_switch | none
   "on":  { chat_template_kwargs: { enable_thinking: true } }
   "off": { chat_template_kwargs: { enable_thinking: false } }
   output: auto                 # auto | reasoning_content | think_tags | none
@@ -61,6 +61,17 @@ sampling:
   default: { temperature: 0.6, top_p: 0.95, top_k: 20, min_p: 0.0, max_tokens: 1024 }
   thinking_off: null
 license: Apache-2.0
+```
+
+For OpenAI-compatible servers (such as LM Studio) that control thinking via top-level `reasoning_effort` rather than `chat_template_kwargs`, set `toggle: reasoning_effort` (an empty `"on": {}` omits `reasoning_effort` to use the server's default thinking mode, `"on": { reasoning_effort: null }` strips any pre-existing key, and `"off": { reasoning_effort: none }` disables thinking):
+
+```yaml
+reasoning:
+  supports_thinking: true
+  toggle: reasoning_effort
+  "on":  {}
+  "off": { reasoning_effort: none }
+  output: auto
 ```
 
 Verify the model config, endpoint, loaded context length, and thinking toggle (note: LM Studio endpoints that do not expose `/api/v0/models` operational fields report `unqueryable` for JIT/TTL/parallel/context checks):

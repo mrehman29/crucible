@@ -366,3 +366,28 @@ def test_every_frozen_error_type_is_counted(tmp_path: Path, error: ErrorType) ->
         make_dataset(tmp_path, records=[result(label="A", score=0, error=error)])
     )
     assert summary["errors"] == {error: 1}
+
+
+def test_leaderboard_weighted_ci_contains_point_estimate_with_unbalanced_suites(
+    tmp_path: Path,
+) -> None:
+    study = make_study(suites=["small_high", "large_mid"])
+    records = [
+        result(label="A", score=1.0, suite="small_high", seed=1).model_copy(
+            update={"task_id": f"sh-{idx}"}
+        )
+        for idx in range(4)
+    ] + [
+        result(
+            label="A",
+            score=0.6 if idx % 2 == 0 else 0.4,
+            suite="large_mid",
+            seed=1,
+        ).model_copy(update={"task_id": f"lm-{idx}"})
+        for idx in range(60)
+    ]
+    summary = analyze_dataset(make_dataset(tmp_path, records=records, study=study))
+    row = next(item for item in summary["leaderboard"] if item["label"] == "A")
+    assert row["score"] == pytest.approx(75.0)
+    assert row["ci"][0] is not None and row["ci"][1] is not None
+    assert row["ci"][0] <= row["score"] <= row["ci"][1]

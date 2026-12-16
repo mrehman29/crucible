@@ -57,6 +57,9 @@ def _compute_answer(messages: list[dict[str, Any]], config: MockBackendConfig) -
 
 
 def _thinking_requested(body: dict[str, Any], messages: list[dict[str, Any]]) -> bool:
+    effort = body.get("reasoning_effort")
+    if isinstance(effort, str):
+        return effort.strip().lower() not in {"none", "off", "0", "false"}
     kwargs = body.get("chat_template_kwargs")
     if isinstance(kwargs, dict) and "enable_thinking" in kwargs:
         return bool(kwargs["enable_thinking"])
