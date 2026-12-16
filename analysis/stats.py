@@ -6,6 +6,7 @@ import math
 import random
 import re
 from collections import Counter, defaultdict
+from collections.abc import Callable
 from typing import Any, cast
 
 from crucible.runner import atomic_write_json
@@ -377,6 +378,45 @@ def _cluster_score_differences(
     return observed, cast(list[float], ci), [str(pair[0]["task_id"]) for pair in pairs]
 
 
+def _cluster_ratio(
+    pairs: list[tuple[dict[str, Any], dict[str, Any]]],
+    value: Callable[[dict[str, Any]], float],
+) -> tuple[float | None, list[float | None], int]:
+    """Ratio of summed paired values with one joint, suite-task cluster bootstrap.
+
+    The observed ratio and every bootstrap replicate require a positive summed
+    denominator; replicates whose denominator is not positive are discarded.
+    """
+    if not pairs:
+        return None, [None, None], 0
+    denominator_total = sum(value(pair[1]) for pair in pairs)
+    if denominator_total <= 0:
+        return None, [None, None], len(pairs)
+    observed = sum(value(pair[0]) for pair in pairs) / denominator_total
+    clusters: dict[tuple[str, str], list[tuple[dict[str, Any], dict[str, Any]]]] = defaultdict(list)
+    for pair in pairs:
+        clusters[(str(pair[0]["suite"]), str(pair[0]["task_id"]))].append(pair)
+    cluster_keys = sorted(clusters)
+    rng = random.Random(BOOTSTRAP_SEED)
+    estimates: list[float] = []
+    for _ in range(BOOTSTRAP_RESAMPLES):
+        sampled = [
+            pair
+            for _ in cluster_keys
+            for pair in clusters[cluster_keys[rng.randrange(len(cluster_keys))]]
+        ]
+        denominator = sum(value(pair[1]) for pair in sampled)
+        if denominator > 0:
+            estimates.append(sum(value(pair[0]) for pair in sampled) / denominator)
+    estimates.sort()
+    ci: list[float | None] = (
+        [estimates[int(0.025 * len(estimates))], estimates[int(0.975 * len(estimates)) - 1]]
+        if estimates
+        else [None, None]
+    )
+    return observed, ci, len(pairs)
+
+
 def _cluster_speed_ratio(
     pairs: list[tuple[dict[str, Any], dict[str, Any]]],
 ) -> tuple[float | None, list[float | None], int]:
@@ -390,31 +430,14 @@ def _cluster_speed_ratio(
     ]
     if not valid_pairs:
         return None, [None, None], 0
-    observed = sum(float(pair[0]["tok_per_s"]) for pair in valid_pairs) / sum(
-        float(pair[1]["tok_per_s"]) for pair in valid_pairs
-    )
-    clusters: dict[tuple[str, str], list[tuple[dict[str, Any], dict[str, Any]]]] = defaultdict(list)
-    for pair in valid_pairs:
-        clusters[(str(pair[0]["suite"]), str(pair[0]["task_id"]))].append(pair)
-    cluster_keys = sorted(clusters)
-    rng = random.Random(BOOTSTRAP_SEED)
-    estimates: list[float] = []
-    for _ in range(BOOTSTRAP_RESAMPLES):
-        sampled = [
-            pair
-            for _ in cluster_keys
-            for pair in clusters[cluster_keys[rng.randrange(len(cluster_keys))]]
-        ]
-        denominator = sum(float(pair[1]["tok_per_s"]) for pair in sampled)
-        if denominator > 0:
-            estimates.append(sum(float(pair[0]["tok_per_s"]) for pair in sampled) / denominator)
-    estimates.sort()
-    ci: list[float | None] = (
-        [estimates[int(0.025 * len(estimates))], estimates[int(0.975 * len(estimates)) - 1]]
-        if estimates
-        else [None, None]
-    )
-    return observed, ci, len(valid_pairs)
+    return _cluster_ratio(valid_pairs, lambda row: float(row["tok_per_s"]))
+
+
+def _cluster_score_ratio(
+    pairs: list[tuple[dict[str, Any], dict[str, Any]]],
+) -> tuple[float | None, list[float | None], int]:
+    """Ratio of summed configured value scores (0-100 scale) for non-speed metrics."""
+    return _cluster_ratio(pairs, lambda row: 100.0 * float(row["score"]))
 
 
 def _efficiency(rows: list[dict[str, Any]]) -> dict[str, Any]:
@@ -663,8 +686,10 @@ def _hypotheses(dataset: Dataset) -> list[dict[str, Any]]:
                         continue
                     mode_pairs.append((lrow, rrow))
                 mode_n = len(mode_pairs)
-                if ratio:
+                if ratio and metric == "gen_tok_per_s":
                     mode_diff, mode_ci, mode_n = _cluster_speed_ratio(mode_pairs)
+                elif ratio:
+                    mode_diff, mode_ci, mode_n = _cluster_score_ratio(mode_pairs)
                 else:
                     mode_values = [value(lrow) - value(rrow) for lrow, rrow in mode_pairs]
                     mode_diff = sum(mode_values) / len(mode_values) if mode_values else None
@@ -680,6 +705,7 @@ def _hypotheses(dataset: Dataset) -> list[dict[str, Any]]:
             )
         diffs, task_ids = paired_values(pooled_left, pooled_right)
         observed_diffs = diffs
+        ratio_n: int | None = None
         ci: list[float | None]
         if metric == "crucible_score":
             score_left = [p[0] for p in valid_pairs]
@@ -693,7 +719,10 @@ def _hypotheses(dataset: Dataset) -> list[dict[str, Any]]:
                 _weighted_score(score_right, dataset),
             ]
         elif ratio and valid_pairs:
-            observed, ci, _ = _cluster_speed_ratio(valid_pairs)
+            ratio_helper = (
+                _cluster_speed_ratio if metric == "gen_tok_per_s" else _cluster_score_ratio
+            )
+            observed, ci, ratio_n = ratio_helper(valid_pairs)
         else:
             ci = cast(list[float | None], bootstrap_ci(diffs, task_ids=task_ids))
             observed = (
@@ -739,7 +768,11 @@ def _hypotheses(dataset: Dataset) -> list[dict[str, Any]]:
                 "evidence": [
                     {
                         "label": "pooled",
-                        "n": len(task_ids) if metric == "crucible_score" else len(observed_diffs),
+                        "n": len(task_ids)
+                        if metric == "crucible_score"
+                        else ratio_n
+                        if ratio_n is not None
+                        else len(observed_diffs),
                         "ci": ci,
                     }
                 ]
@@ -1121,6 +1154,7 @@ def analyze_dataset(dataset: Dataset, *, inputs_fingerprint: str | None = None) 
                     "ci": pts_ci,
                     "p": s_p if s_diffs else None,
                     "p_holm": None,
+                    "n": len(s_diffs),
                     "verdict": "no_significant_difference" if s_diffs else "insufficient_data",
                 }
                 if s_diffs:

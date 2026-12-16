@@ -364,3 +364,39 @@ def test_multi_run_report_uses_inputs_fingerprint_instead_of_none(
         assert "`None`" not in rendered
         assert summary["inputs_fingerprint"] in rendered
         assert all(row["status"] == "match" for row in out["fact_check"])
+
+
+def test_summary_renders_legacy_pooled_comparisons_without_mode_summaries(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import json
+
+    _fixture_root(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    ctx = ServiceContext(root_dir=tmp_path)
+    get_analysis(ctx, "_ci_smoke", run_id="run1")
+    summary_path = tmp_path / "results/_ci_smoke/analysis/summary.json"
+    payload = json.loads(summary_path.read_text(encoding="utf-8"))
+    assert payload["comparisons"], "fixture must produce pooled comparisons"
+    payload.pop("comparison_summaries")
+    summary_path.write_text(json.dumps(payload), encoding="utf-8")
+    output = reports.generate_report(ctx, "_ci_smoke", template="summary", run_id="run1")
+    content = Path(output["path"]).read_text(encoding="utf-8")
+    assert "Pooled modes (legacy analysis payload)" in content
+    sources = {row["source"] for row in output["fact_check"]}
+    assert "/comparisons/0/diff" in sources
+    assert all(row["status"] == "match" for row in output["fact_check"])
+
+
+def test_summary_inlines_limitations_without_dangling_link(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _fixture_root(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    ctx = ServiceContext(root_dir=tmp_path)
+    get_analysis(ctx, "_ci_smoke", run_id="run1")
+    output = reports.generate_report(ctx, "_ci_smoke", template="summary", run_id="run1")
+    content = Path(output["path"]).read_text(encoding="utf-8")
+    assert "## Limitations" in content
+    assert "(limitations.md)" not in content
+    assert "exact McNemar" in content

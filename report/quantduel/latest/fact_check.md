@@ -136,21 +136,27 @@
 | C1 crucible_score Holm p | `/comparison_summaries/all/0/rows/0/p_holm` | None | match |
 | C1 s1_coding difference | `/comparison_summaries/all/0/rows/1/diff` | 0.0 | match |
 | C1 s1_coding CI | `/comparison_summaries/all/0/rows/1/ci` | [0.0, 0.0] | match |
+| C1 s1_coding n | `/comparison_summaries/all/0/rows/1/n` | 16 | match |
 | C1 s1_coding Holm p | `/comparison_summaries/all/0/rows/1/p_holm` | 1.0 | match |
 | C1 s2_tools difference | `/comparison_summaries/all/0/rows/2/diff` | 0.0 | match |
 | C1 s2_tools CI | `/comparison_summaries/all/0/rows/2/ci` | [0.0, 0.0] | match |
+| C1 s2_tools n | `/comparison_summaries/all/0/rows/2/n` | 16 | match |
 | C1 s2_tools Holm p | `/comparison_summaries/all/0/rows/2/p_holm` | 1.0 | match |
 | C1 s3_longctx difference | `/comparison_summaries/all/0/rows/3/diff` | -0.3255208333333333 | match |
 | C1 s3_longctx CI | `/comparison_summaries/all/0/rows/3/ci` | [-1.1067708333333335, 0.390625] | match |
+| C1 s3_longctx n | `/comparison_summaries/all/0/rows/3/n` | 1536 | match |
 | C1 s3_longctx Holm p | `/comparison_summaries/all/0/rows/3/p_holm` | 1.0 | match |
 | C1 s4_reasoning difference | `/comparison_summaries/all/0/rows/4/diff` | -5.6875 | match |
 | C1 s4_reasoning CI | `/comparison_summaries/all/0/rows/4/ci` | [-7.875, -3.5624999999999996] | match |
+| C1 s4_reasoning n | `/comparison_summaries/all/0/rows/4/n` | 1600 | match |
 | C1 s4_reasoning Holm p | `/comparison_summaries/all/0/rows/4/p_holm` | 5.2088668828231546e-08 | match |
 | C1 s5_ifeval difference | `/comparison_summaries/all/0/rows/5/diff` | 2.013888888888889 | match |
 | C1 s5_ifeval CI | `/comparison_summaries/all/0/rows/5/ci` | [-1.1805555555555554, 5.2976190476190474] | match |
+| C1 s5_ifeval n | `/comparison_summaries/all/0/rows/5/n` | 1680 | match |
 | C1 s5_ifeval Holm p | `/comparison_summaries/all/0/rows/5/p_holm` | 1.0 | match |
 | C1 s7_honesty difference | `/comparison_summaries/all/0/rows/6/diff` | -3.0609050000000027 | match |
 | C1 s7_honesty CI | `/comparison_summaries/all/0/rows/6/ci` | [-4.5087850000000005, -1.6604749999999995] | match |
+| C1 s7_honesty n | `/comparison_summaries/all/0/rows/6/n` | 2000 | match |
 | C1 s7_honesty Holm p | `/comparison_summaries/all/0/rows/6/p_holm` | 5.7916139609061684e-98 | match |
 | C2 crucible_score difference | `/comparison_summaries/all/1/rows/0/diff` | -2.1159296775793877 | match |
 | C2 crucible_score CI | `/comparison_summaries/all/1/rows/0/ci` | [-4.286082040343899, 0.024805849867746588] | match |
@@ -158,21 +164,27 @@
 | C2 crucible_score Holm p | `/comparison_summaries/all/1/rows/0/p_holm` | None | match |
 | C2 s1_coding difference | `/comparison_summaries/all/1/rows/1/diff` | -6.25 | match |
 | C2 s1_coding CI | `/comparison_summaries/all/1/rows/1/ci` | [-12.5, 0.0] | match |
+| C2 s1_coding n | `/comparison_summaries/all/1/rows/1/n` | 16 | match |
 | C2 s1_coding Holm p | `/comparison_summaries/all/1/rows/1/p_holm` | 1.0 | match |
 | C2 s2_tools difference | `/comparison_summaries/all/1/rows/2/diff` | -6.25 | match |
 | C2 s2_tools CI | `/comparison_summaries/all/1/rows/2/ci` | [-12.5, 0.0] | match |
+| C2 s2_tools n | `/comparison_summaries/all/1/rows/2/n` | 16 | match |
 | C2 s2_tools Holm p | `/comparison_summaries/all/1/rows/2/p_holm` | 1.0 | match |
 | C2 s3_longctx difference | `/comparison_summaries/all/1/rows/3/diff` | -0.6022135416666666 | match |
 | C2 s3_longctx CI | `/comparison_summaries/all/1/rows/3/ci` | [-1.3834635416666665, 0.17903645833333331] | match |
+| C2 s3_longctx n | `/comparison_summaries/all/1/rows/3/n` | 1536 | match |
 | C2 s3_longctx Holm p | `/comparison_summaries/all/1/rows/3/p_holm` | 1.0 | match |
 | C2 s4_reasoning difference | `/comparison_summaries/all/1/rows/4/diff` | 5.25 | match |
 | C2 s4_reasoning CI | `/comparison_summaries/all/1/rows/4/ci` | [3.4375000000000004, 7.187499999999999] | match |
+| C2 s4_reasoning n | `/comparison_summaries/all/1/rows/4/n` | 1600 | match |
 | C2 s4_reasoning Holm p | `/comparison_summaries/all/1/rows/4/p_holm` | 8.130983016293383e-08 | match |
 | C2 s5_ifeval difference | `/comparison_summaries/all/1/rows/5/diff` | 0.1636904761904763 | match |
 | C2 s5_ifeval CI | `/comparison_summaries/all/1/rows/5/ci` | [-0.8432539682539684, 1.1755952380952384] | match |
+| C2 s5_ifeval n | `/comparison_summaries/all/1/rows/5/n` | 1680 | match |
 | C2 s5_ifeval Holm p | `/comparison_summaries/all/1/rows/5/p_holm` | 1.0 | match |
 | C2 s7_honesty difference | `/comparison_summaries/all/1/rows/6/diff` | -5.007054999999999 | match |
 | C2 s7_honesty CI | `/comparison_summaries/all/1/rows/6/ci` | [-6.806329999999998, -3.308195] | match |
+| C2 s7_honesty n | `/comparison_summaries/all/1/rows/6/n` | 2000 | match |
 | C2 s7_honesty Holm p | `/comparison_summaries/all/1/rows/6/p_holm` | 6.187847259204709e-05 | match |
 | C3 crucible_score difference | `/comparison_summaries/all/2/rows/0/diff` | -3.292602501653448 | match |
 | C3 crucible_score CI | `/comparison_summaries/all/2/rows/0/ci` | [-5.467837886904746, -1.1156220783729793] | match |
@@ -180,21 +192,27 @@
 | C3 crucible_score Holm p | `/comparison_summaries/all/2/rows/0/p_holm` | None | match |
 | C3 s1_coding difference | `/comparison_summaries/all/2/rows/1/diff` | -6.25 | match |
 | C3 s1_coding CI | `/comparison_summaries/all/2/rows/1/ci` | [-12.5, 0.0] | match |
+| C3 s1_coding n | `/comparison_summaries/all/2/rows/1/n` | 16 | match |
 | C3 s1_coding Holm p | `/comparison_summaries/all/2/rows/1/p_holm` | 1.0 | match |
 | C3 s2_tools difference | `/comparison_summaries/all/2/rows/2/diff` | -6.25 | match |
 | C3 s2_tools CI | `/comparison_summaries/all/2/rows/2/ci` | [-12.5, 0.0] | match |
+| C3 s2_tools n | `/comparison_summaries/all/2/rows/2/n` | 16 | match |
 | C3 s2_tools Holm p | `/comparison_summaries/all/2/rows/2/p_holm` | 1.0 | match |
 | C3 s3_longctx difference | `/comparison_summaries/all/2/rows/3/diff` | -0.927734375 | match |
 | C3 s3_longctx CI | `/comparison_summaries/all/2/rows/3/ci` | [-1.7578125, -0.17903645833333331] | match |
+| C3 s3_longctx n | `/comparison_summaries/all/2/rows/3/n` | 1536 | match |
 | C3 s3_longctx Holm p | `/comparison_summaries/all/2/rows/3/p_holm` | 0.26096007495652884 | match |
 | C3 s4_reasoning difference | `/comparison_summaries/all/2/rows/4/diff` | -0.4375 | match |
 | C3 s4_reasoning CI | `/comparison_summaries/all/2/rows/4/ci` | [-2.1875, 1.3125] | match |
+| C3 s4_reasoning n | `/comparison_summaries/all/2/rows/4/n` | 1600 | match |
 | C3 s4_reasoning Holm p | `/comparison_summaries/all/2/rows/4/p_holm` | 1.0 | match |
 | C3 s5_ifeval difference | `/comparison_summaries/all/2/rows/5/diff` | 2.177579365079365 | match |
 | C3 s5_ifeval CI | `/comparison_summaries/all/2/rows/5/ci` | [-0.7490079365079368, 5.28769841269841] | match |
+| C3 s5_ifeval n | `/comparison_summaries/all/2/rows/5/n` | 1680 | match |
 | C3 s5_ifeval Holm p | `/comparison_summaries/all/2/rows/5/p_holm` | 1.0 | match |
 | C3 s7_honesty difference | `/comparison_summaries/all/2/rows/6/diff` | -8.067960000000022 | match |
 | C3 s7_honesty CI | `/comparison_summaries/all/2/rows/6/ci` | [-9.81490000000001, -6.371425000000004] | match |
+| C3 s7_honesty n | `/comparison_summaries/all/2/rows/6/n` | 2000 | match |
 | C3 s7_honesty Holm p | `/comparison_summaries/all/2/rows/6/p_holm` | 2.108273880549028e-139 | match |
 | C1 crucible_score difference | `/comparison_summaries/off/0/rows/0/diff` | -2.7325073148147965 | match |
 | C1 crucible_score CI | `/comparison_summaries/off/0/rows/0/ci` | [-3.465840462962973, -2.0405108862433963] | match |
@@ -202,21 +220,27 @@
 | C1 crucible_score Holm p | `/comparison_summaries/off/0/rows/0/p_holm` | None | match |
 | C1 s1_coding difference | `/comparison_summaries/off/0/rows/1/diff` | 0.0 | match |
 | C1 s1_coding CI | `/comparison_summaries/off/0/rows/1/ci` | [0.0, 0.0] | match |
+| C1 s1_coding n | `/comparison_summaries/off/0/rows/1/n` | 8 | match |
 | C1 s1_coding Holm p | `/comparison_summaries/off/0/rows/1/p_holm` | 1.0 | match |
 | C1 s2_tools difference | `/comparison_summaries/off/0/rows/2/diff` | 0.0 | match |
 | C1 s2_tools CI | `/comparison_summaries/off/0/rows/2/ci` | [0.0, 0.0] | match |
+| C1 s2_tools n | `/comparison_summaries/off/0/rows/2/n` | 8 | match |
 | C1 s2_tools Holm p | `/comparison_summaries/off/0/rows/2/p_holm` | 1.0 | match |
 | C1 s3_longctx difference | `/comparison_summaries/off/0/rows/3/diff` | -0.9114583333333334 | match |
 | C1 s3_longctx CI | `/comparison_summaries/off/0/rows/3/ci` | [-2.473958333333333, 0.390625] | match |
+| C1 s3_longctx n | `/comparison_summaries/off/0/rows/3/n` | 768 | match |
 | C1 s3_longctx Holm p | `/comparison_summaries/off/0/rows/3/p_holm` | 1.0 | match |
 | C1 s4_reasoning difference | `/comparison_summaries/off/0/rows/4/diff` | -11.125 | match |
 | C1 s4_reasoning CI | `/comparison_summaries/off/0/rows/4/ci` | [-14.249999999999998, -8.25] | match |
+| C1 s4_reasoning n | `/comparison_summaries/off/0/rows/4/n` | 800 | match |
 | C1 s4_reasoning Holm p | `/comparison_summaries/off/0/rows/4/p_holm` | 1.4248660461426106e-13 | match |
 | C1 s5_ifeval difference | `/comparison_summaries/off/0/rows/5/diff` | -5.5555555555555545 | match |
 | C1 s5_ifeval CI | `/comparison_summaries/off/0/rows/5/ci` | [-7.728174603174604, -3.442460317460317] | match |
+| C1 s5_ifeval n | `/comparison_summaries/off/0/rows/5/n` | 840 | match |
 | C1 s5_ifeval Holm p | `/comparison_summaries/off/0/rows/5/p_holm` | 3.752732849193021e-06 | match |
 | C1 s7_honesty difference | `/comparison_summaries/off/0/rows/6/diff` | 1.1969700000000005 | match |
 | C1 s7_honesty CI | `/comparison_summaries/off/0/rows/6/ci` | [-0.3031099999999998, 2.7973700000000004] | match |
+| C1 s7_honesty n | `/comparison_summaries/off/0/rows/6/n` | 1000 | match |
 | C1 s7_honesty Holm p | `/comparison_summaries/off/0/rows/6/p_holm` | 0.0003024147165139425 | match |
 | C2 crucible_score difference | `/comparison_summaries/off/1/rows/0/diff` | -5.712314153439181 | match |
 | C2 crucible_score CI | `/comparison_summaries/off/1/rows/0/ci` | [-9.995896693121708, -1.456390436507931] | match |
@@ -224,21 +248,27 @@
 | C2 crucible_score Holm p | `/comparison_summaries/off/1/rows/0/p_holm` | None | match |
 | C2 s1_coding difference | `/comparison_summaries/off/1/rows/1/diff` | -12.5 | match |
 | C2 s1_coding CI | `/comparison_summaries/off/1/rows/1/ci` | [-25.0, 0.0] | match |
+| C2 s1_coding n | `/comparison_summaries/off/1/rows/1/n` | 8 | match |
 | C2 s1_coding Holm p | `/comparison_summaries/off/1/rows/1/p_holm` | 1.0 | match |
 | C2 s2_tools difference | `/comparison_summaries/off/1/rows/2/diff` | -12.5 | match |
 | C2 s2_tools CI | `/comparison_summaries/off/1/rows/2/ci` | [-25.0, 0.0] | match |
+| C2 s2_tools n | `/comparison_summaries/off/1/rows/2/n` | 8 | match |
 | C2 s2_tools Holm p | `/comparison_summaries/off/1/rows/2/p_holm` | 1.0 | match |
 | C2 s3_longctx difference | `/comparison_summaries/off/1/rows/3/diff` | -1.0416666666666667 | match |
 | C2 s3_longctx CI | `/comparison_summaries/off/1/rows/3/ci` | [-2.604166666666667, 0.5208333333333333] | match |
+| C2 s3_longctx n | `/comparison_summaries/off/1/rows/3/n` | 768 | match |
 | C2 s3_longctx Holm p | `/comparison_summaries/off/1/rows/3/p_holm` | 1.0 | match |
 | C2 s4_reasoning difference | `/comparison_summaries/off/1/rows/4/diff` | 5.75 | match |
 | C2 s4_reasoning CI | `/comparison_summaries/off/1/rows/4/ci` | [3.0, 8.625] | match |
+| C2 s4_reasoning n | `/comparison_summaries/off/1/rows/4/n` | 800 | match |
 | C2 s4_reasoning Holm p | `/comparison_summaries/off/1/rows/4/p_holm` | 0.0003310054653709441 | match |
 | C2 s5_ifeval difference | `/comparison_summaries/off/1/rows/5/diff` | -1.3789682539682542 | match |
 | C2 s5_ifeval CI | `/comparison_summaries/off/1/rows/5/ci` | [-3.0158730158730154, 0.25793650793650774] | match |
+| C2 s5_ifeval n | `/comparison_summaries/off/1/rows/5/n` | 840 | match |
 | C2 s5_ifeval Holm p | `/comparison_summaries/off/1/rows/5/p_holm` | 0.0647287256307108 | match |
 | C2 s7_honesty difference | `/comparison_summaries/off/1/rows/6/diff` | -12.60325 | match |
 | C2 s7_honesty CI | `/comparison_summaries/off/1/rows/6/ci` | [-15.401899999999996, -10.00356] | match |
+| C2 s7_honesty n | `/comparison_summaries/off/1/rows/6/n` | 1000 | match |
 | C2 s7_honesty Holm p | `/comparison_summaries/off/1/rows/6/p_holm` | 4.160786294087078e-16 | match |
 | C3 crucible_score difference | `/comparison_summaries/off/2/rows/0/diff` | -8.444821468253977 | match |
 | C3 crucible_score CI | `/comparison_summaries/off/2/rows/0/ci` | [-12.70952608465609, -4.16895082010582] | match |
@@ -246,21 +276,27 @@
 | C3 crucible_score Holm p | `/comparison_summaries/off/2/rows/0/p_holm` | None | match |
 | C3 s1_coding difference | `/comparison_summaries/off/2/rows/1/diff` | -12.5 | match |
 | C3 s1_coding CI | `/comparison_summaries/off/2/rows/1/ci` | [-25.0, 0.0] | match |
+| C3 s1_coding n | `/comparison_summaries/off/2/rows/1/n` | 8 | match |
 | C3 s1_coding Holm p | `/comparison_summaries/off/2/rows/1/p_holm` | 1.0 | match |
 | C3 s2_tools difference | `/comparison_summaries/off/2/rows/2/diff` | -12.5 | match |
 | C3 s2_tools CI | `/comparison_summaries/off/2/rows/2/ci` | [-25.0, 0.0] | match |
+| C3 s2_tools n | `/comparison_summaries/off/2/rows/2/n` | 8 | match |
 | C3 s2_tools Holm p | `/comparison_summaries/off/2/rows/2/p_holm` | 1.0 | match |
 | C3 s3_longctx difference | `/comparison_summaries/off/2/rows/3/diff` | -1.953125 | match |
 | C3 s3_longctx CI | `/comparison_summaries/off/2/rows/3/ci` | [-3.515625, -0.5208333333333333] | match |
+| C3 s3_longctx n | `/comparison_summaries/off/2/rows/3/n` | 768 | match |
 | C3 s3_longctx Holm p | `/comparison_summaries/off/2/rows/3/p_holm` | 0.12177888164296746 | match |
 | C3 s4_reasoning difference | `/comparison_summaries/off/2/rows/4/diff` | -5.375 | match |
 | C3 s4_reasoning CI | `/comparison_summaries/off/2/rows/4/ci` | [-8.0, -2.875] | match |
+| C3 s4_reasoning n | `/comparison_summaries/off/2/rows/4/n` | 800 | match |
 | C3 s4_reasoning Holm p | `/comparison_summaries/off/2/rows/4/p_holm` | 0.0008268104863089045 | match |
 | C3 s5_ifeval difference | `/comparison_summaries/off/2/rows/5/diff` | -6.934523809523812 | match |
 | C3 s5_ifeval CI | `/comparison_summaries/off/2/rows/5/ci` | [-8.958333333333332, -5.009920634920634] | match |
+| C3 s5_ifeval n | `/comparison_summaries/off/2/rows/5/n` | 840 | match |
 | C3 s5_ifeval Holm p | `/comparison_summaries/off/2/rows/5/p_holm` | 3.5255503360309425e-13 | match |
 | C3 s7_honesty difference | `/comparison_summaries/off/2/rows/6/diff` | -11.40628 | match |
 | C3 s7_honesty CI | `/comparison_summaries/off/2/rows/6/ci` | [-14.40567, -8.50826] | match |
+| C3 s7_honesty n | `/comparison_summaries/off/2/rows/6/n` | 1000 | match |
 | C3 s7_honesty Holm p | `/comparison_summaries/off/2/rows/6/p_holm` | 4.422166412316329e-39 | match |
 | C1 crucible_score difference | `/comparison_summaries/on/0/rows/0/diff` | 0.3791616666666471 | match |
 | C1 crucible_score CI | `/comparison_summaries/on/0/rows/0/ci` | [-0.6767136772486708, 1.4454516534391786] | match |
@@ -268,21 +304,27 @@
 | C1 crucible_score Holm p | `/comparison_summaries/on/0/rows/0/p_holm` | None | match |
 | C1 s1_coding difference | `/comparison_summaries/on/0/rows/1/diff` | 0.0 | match |
 | C1 s1_coding CI | `/comparison_summaries/on/0/rows/1/ci` | [0.0, 0.0] | match |
+| C1 s1_coding n | `/comparison_summaries/on/0/rows/1/n` | 8 | match |
 | C1 s1_coding Holm p | `/comparison_summaries/on/0/rows/1/p_holm` | 1.0 | match |
 | C1 s2_tools difference | `/comparison_summaries/on/0/rows/2/diff` | 0.0 | match |
 | C1 s2_tools CI | `/comparison_summaries/on/0/rows/2/ci` | [0.0, 0.0] | match |
+| C1 s2_tools n | `/comparison_summaries/on/0/rows/2/n` | 8 | match |
 | C1 s2_tools Holm p | `/comparison_summaries/on/0/rows/2/p_holm` | 1.0 | match |
 | C1 s3_longctx difference | `/comparison_summaries/on/0/rows/3/diff` | 0.2604166666666667 | match |
 | C1 s3_longctx CI | `/comparison_summaries/on/0/rows/3/ci` | [0.0, 0.6510416666666667] | match |
+| C1 s3_longctx n | `/comparison_summaries/on/0/rows/3/n` | 768 | match |
 | C1 s3_longctx Holm p | `/comparison_summaries/on/0/rows/3/p_holm` | 1.0 | match |
 | C1 s4_reasoning difference | `/comparison_summaries/on/0/rows/4/diff` | -0.25 | match |
 | C1 s4_reasoning CI | `/comparison_summaries/on/0/rows/4/ci` | [-2.75, 2.25] | match |
+| C1 s4_reasoning n | `/comparison_summaries/on/0/rows/4/n` | 800 | match |
 | C1 s4_reasoning Holm p | `/comparison_summaries/on/0/rows/4/p_holm` | 1.0 | match |
 | C1 s5_ifeval difference | `/comparison_summaries/on/0/rows/5/diff` | 9.583333333333334 | match |
 | C1 s5_ifeval CI | `/comparison_summaries/on/0/rows/5/ci` | [4.315476190476191, 15.17857142857143] | match |
+| C1 s5_ifeval n | `/comparison_summaries/on/0/rows/5/n` | 840 | match |
 | C1 s5_ifeval Holm p | `/comparison_summaries/on/0/rows/5/p_holm` | 0.0009173225322083926 | match |
 | C1 s7_honesty difference | `/comparison_summaries/on/0/rows/6/diff` | -7.318780000000005 | match |
 | C1 s7_honesty CI | `/comparison_summaries/on/0/rows/6/ci` | [-9.5157, -5.315690000000005] | match |
+| C1 s7_honesty n | `/comparison_summaries/on/0/rows/6/n` | 1000 | match |
 | C1 s7_honesty Holm p | `/comparison_summaries/on/0/rows/6/p_holm` | 7.0308919961885095e-115 | match |
 | C2 crucible_score difference | `/comparison_summaries/on/1/rows/0/diff` | 1.4804547982804195 | match |
 | C2 crucible_score CI | `/comparison_summaries/on/1/rows/0/ci` | [0.9052466104497512, 2.0848279563492156] | match |
@@ -290,21 +332,27 @@
 | C2 crucible_score Holm p | `/comparison_summaries/on/1/rows/0/p_holm` | None | match |
 | C2 s1_coding difference | `/comparison_summaries/on/1/rows/1/diff` | 0.0 | match |
 | C2 s1_coding CI | `/comparison_summaries/on/1/rows/1/ci` | [0.0, 0.0] | match |
+| C2 s1_coding n | `/comparison_summaries/on/1/rows/1/n` | 8 | match |
 | C2 s1_coding Holm p | `/comparison_summaries/on/1/rows/1/p_holm` | 1.0 | match |
 | C2 s2_tools difference | `/comparison_summaries/on/1/rows/2/diff` | 0.0 | match |
 | C2 s2_tools CI | `/comparison_summaries/on/1/rows/2/ci` | [0.0, 0.0] | match |
+| C2 s2_tools n | `/comparison_summaries/on/1/rows/2/n` | 8 | match |
 | C2 s2_tools Holm p | `/comparison_summaries/on/1/rows/2/p_holm` | 1.0 | match |
 | C2 s3_longctx difference | `/comparison_summaries/on/1/rows/3/diff` | -0.16276041666666666 | match |
 | C2 s3_longctx CI | `/comparison_summaries/on/1/rows/3/ci` | [-0.48828125, 0.0] | match |
+| C2 s3_longctx n | `/comparison_summaries/on/1/rows/3/n` | 768 | match |
 | C2 s3_longctx Holm p | `/comparison_summaries/on/1/rows/3/p_holm` | 1.0 | match |
 | C2 s4_reasoning difference | `/comparison_summaries/on/1/rows/4/diff` | 4.75 | match |
 | C2 s4_reasoning CI | `/comparison_summaries/on/1/rows/4/ci` | [2.625, 7.124999999999999] | match |
+| C2 s4_reasoning n | `/comparison_summaries/on/1/rows/4/n` | 800 | match |
 | C2 s4_reasoning Holm p | `/comparison_summaries/on/1/rows/4/p_holm` | 0.0009954194810362848 | match |
 | C2 s5_ifeval difference | `/comparison_summaries/on/1/rows/5/diff` | 1.7063492063492063 | match |
 | C2 s5_ifeval CI | `/comparison_summaries/on/1/rows/5/ci` | [0.4464285714285714, 2.956349206349205] | match |
+| C2 s5_ifeval n | `/comparison_summaries/on/1/rows/5/n` | 840 | match |
 | C2 s5_ifeval Holm p | `/comparison_summaries/on/1/rows/5/p_holm` | 0.07364519947638969 | match |
 | C2 s7_honesty difference | `/comparison_summaries/on/1/rows/6/diff` | 2.58914 | match |
 | C2 s7_honesty CI | `/comparison_summaries/on/1/rows/6/ci` | [0.18826999999999966, 5.0854099999999995] | match |
+| C2 s7_honesty n | `/comparison_summaries/on/1/rows/6/n` | 1000 | match |
 | C2 s7_honesty Holm p | `/comparison_summaries/on/1/rows/6/p_holm` | 0.052837675515513174 | match |
 | C3 crucible_score difference | `/comparison_summaries/on/2/rows/0/diff` | 1.8596164649470666 | match |
 | C3 crucible_score CI | `/comparison_summaries/on/2/rows/0/ci` | [0.8833545634920767, 2.8371942427249053] | match |
@@ -312,21 +360,27 @@
 | C3 crucible_score Holm p | `/comparison_summaries/on/2/rows/0/p_holm` | None | match |
 | C3 s1_coding difference | `/comparison_summaries/on/2/rows/1/diff` | 0.0 | match |
 | C3 s1_coding CI | `/comparison_summaries/on/2/rows/1/ci` | [0.0, 0.0] | match |
+| C3 s1_coding n | `/comparison_summaries/on/2/rows/1/n` | 8 | match |
 | C3 s1_coding Holm p | `/comparison_summaries/on/2/rows/1/p_holm` | 1.0 | match |
 | C3 s2_tools difference | `/comparison_summaries/on/2/rows/2/diff` | 0.0 | match |
 | C3 s2_tools CI | `/comparison_summaries/on/2/rows/2/ci` | [0.0, 0.0] | match |
+| C3 s2_tools n | `/comparison_summaries/on/2/rows/2/n` | 8 | match |
 | C3 s2_tools Holm p | `/comparison_summaries/on/2/rows/2/p_holm` | 1.0 | match |
 | C3 s3_longctx difference | `/comparison_summaries/on/2/rows/3/diff` | 0.09765625 | match |
 | C3 s3_longctx CI | `/comparison_summaries/on/2/rows/3/ci` | [-0.32552083333333337, 0.5859375] | match |
+| C3 s3_longctx n | `/comparison_summaries/on/2/rows/3/n` | 768 | match |
 | C3 s3_longctx Holm p | `/comparison_summaries/on/2/rows/3/p_holm` | 1.0 | match |
 | C3 s4_reasoning difference | `/comparison_summaries/on/2/rows/4/diff` | 4.5 | match |
 | C3 s4_reasoning CI | `/comparison_summaries/on/2/rows/4/ci` | [2.25, 6.875000000000001] | match |
+| C3 s4_reasoning n | `/comparison_summaries/on/2/rows/4/n` | 800 | match |
 | C3 s4_reasoning Holm p | `/comparison_summaries/on/2/rows/4/p_holm` | 0.0006553398309336661 | match |
 | C3 s5_ifeval difference | `/comparison_summaries/on/2/rows/5/diff` | 11.289682539682538 | match |
 | C3 s5_ifeval CI | `/comparison_summaries/on/2/rows/5/ci` | [6.2400793650793664, 16.666666666666664] | match |
+| C3 s5_ifeval n | `/comparison_summaries/on/2/rows/5/n` | 840 | match |
 | C3 s5_ifeval Holm p | `/comparison_summaries/on/2/rows/5/p_holm` | 6.78825732278803e-09 | match |
 | C3 s7_honesty difference | `/comparison_summaries/on/2/rows/6/diff` | -4.729639999999994 | match |
 | C3 s7_honesty CI | `/comparison_summaries/on/2/rows/6/ci` | [-6.128650000000005, -3.428139999999999] | match |
+| C3 s7_honesty n | `/comparison_summaries/on/2/rows/6/n` | 1000 | match |
 | C3 s7_honesty Holm p | `/comparison_summaries/on/2/rows/6/p_holm` | 9.265320611857736e-106 | match |
 | H1 pooled n | `/hypotheses/0/evidence/0/n` | 6848 | match |
 | H1 pooled CI | `/hypotheses/0/evidence/0/ci` | [-1.8847193121693238, -0.47921044312168704] | match |

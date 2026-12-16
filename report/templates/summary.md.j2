@@ -15,7 +15,7 @@
 {{ include_file('leaderboard') }}
 
 ## Comparisons
-Overall-score rows are CI-only and have null p-values. When mode-grouped comparisons are present, suite-row differences and Holm-adjusted p-values use the same mode-specific families as the Console.
+Overall-score rows are CI-only and have null p-values. Suite-row p-values come from an exact McNemar test on binary pass/fail outcomes, where a task passes only when its score equals 1; they are Holm-adjusted within each family. The reported difference and 95% CI are a separate statistic: the paired mean-score difference with a task-clustered bootstrap CI. A suite row reports a directional verdict only when its CI excludes 0 and its Holm-adjusted p-value is below the five-percent significance level. When mode-grouped comparisons are present, suite-row differences and Holm-adjusted p-values use the same mode-specific families as the Console.
 {% if summary.comparison_summaries is defined %}
 {% for family_name in ['all', 'off', 'on'] -%}
 {% if family_name in summary.comparison_summaries %}
@@ -32,7 +32,16 @@ Overall-score rows are CI-only and have null p-values. When mode-grouped compari
 {% endif %}
 {% endfor %}
 {% else %}
-No mode-grouped comparison summaries are present in this analysis payload.
+### Pooled modes (legacy analysis payload)
+This analysis payload predates mode-grouped comparison summaries; the pooled per-suite comparisons below are read directly from its `comparisons` list. Differences are on the 0–1 mean-score scale.
+
+| Comparison | Suite | Difference (0–1) | 95% CI | n | Holm p | Verdict |
+|---|---|---:|---:|---:|---:|---|
+{% for row in summary.comparisons -%}
+| {{ row.id | text }} · {{ row.a | text }} vs {{ row.b | text }} | {{ row.suite | text }} | {{ fact(row.id ~ ' ' ~ row.suite ~ ' difference', '/comparisons/' ~ loop.index0 ~ '/diff', row.diff) }} | {% if row.ci is defined %}{{ fact(row.id ~ ' ' ~ row.suite ~ ' CI', '/comparisons/' ~ loop.index0 ~ '/ci', row.ci) }}{% else %}—{% endif %} | {% if row.n is defined %}{{ fact(row.id ~ ' ' ~ row.suite ~ ' n', '/comparisons/' ~ loop.index0 ~ '/n', row.n) }}{% else %}—{% endif %} | {% if row.p_holm is defined %}{{ fact(row.id ~ ' ' ~ row.suite ~ ' Holm p', '/comparisons/' ~ loop.index0 ~ '/p_holm', row.p_holm) }}{% else %}—{% endif %} | {{ row.verdict | default('not reported') | text }} |
+{% else -%}
+| — | — | — | — | — | — | No comparisons reported |
+{% endfor %}
 {% endif %}
 
 ## Hypotheses
@@ -44,5 +53,3 @@ No mode-grouped comparison summaries are present in this analysis payload.
 {% endfor %}
 
 {{ include_file('limitations') }}
-
-Study-specific caveats for this run are detailed in the companion [limitations.md](limitations.md).

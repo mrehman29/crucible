@@ -582,3 +582,85 @@ def test_h2_mode_ratio_is_ratio_of_means(tmp_path: Path) -> None:
     evidence = next(e for e in summary["hypotheses"][0]["evidence"] if e["label"] == "off")
     assert evidence["diff"] == pytest.approx(120 / 30)
     assert evidence["n"] == 2
+
+
+def test_non_speed_ratio_hypothesis_uses_score_ratio_of_sums(tmp_path: Path) -> None:
+    """A suite-metric ratio must use value scores, never tok_per_s."""
+    study = make_study(
+        hypotheses=[
+            {
+                "id": "H3",
+                "text": "A scores higher on quality",
+                "check": {"metric": "quality", "compare": ["A", "B"], "expect": "ratio>=1"},
+            }
+        ]
+    )
+    records = []
+    # Speeds deliberately invert the score ordering; a speed-based ratio would be < 1.
+    for seed, (score_a, score_b) in enumerate(((1.0, 0.5), (1.0, 0.0), (0.5, 0.5)), 1):
+        for thinking in (False, True):
+            records.extend(
+                [
+                    result(label="A", score=score_a, seed=seed, thinking=thinking, tok_per_s=5.0),
+                    result(label="B", score=score_b, seed=seed, thinking=thinking, tok_per_s=50.0),
+                ]
+            )
+    hypothesis = analyze_dataset(make_dataset(tmp_path, records=records, study=study))[
+        "hypotheses"
+    ][0]
+    expected = (100 + 100 + 50) / (50 + 0 + 50)
+    assert hypothesis["observed"] == pytest.approx(expected)
+    assert hypothesis["ci"][0] is not None and hypothesis["ci"][1] is not None
+    assert hypothesis["ci"][0] <= expected <= hypothesis["ci"][1]
+    evidence = {item["label"]: item for item in hypothesis["evidence"]}
+    # A pair whose denominator score is 0 still counts toward the ratio of sums.
+    assert evidence["pooled"]["n"] == 6
+    for mode in ("on", "off"):
+        assert evidence[mode]["diff"] == pytest.approx(expected)
+        assert evidence[mode]["n"] == 3
+
+
+def test_non_speed_ratio_zero_score_denominator_is_inconclusive(tmp_path: Path) -> None:
+    study = make_study(
+        hypotheses=[
+            {
+                "id": "H3",
+                "text": "ratio on zero scores",
+                "check": {"metric": "quality", "compare": ["A", "B"], "expect": "ratio>=1"},
+            }
+        ]
+    )
+    records = [
+        result(label="A", score=1.0, seed=1, tok_per_s=10.0),
+        result(label="B", score=0.0, seed=1, tok_per_s=10.0),
+    ]
+    hypothesis = analyze_dataset(make_dataset(tmp_path, records=records, study=study))[
+        "hypotheses"
+    ][0]
+    assert hypothesis["observed"] is None
+    assert hypothesis["verdict"] == "inconclusive"
+    off = next(item for item in hypothesis["evidence"] if item["label"] == "off")
+    assert off["diff"] is None
+    assert off["ci"] == [None, None]
+
+
+def test_mode_grouped_suite_rows_report_n(tmp_path: Path) -> None:
+    records = []
+    for seed in (1, 2, 3):
+        for thinking in (False, True):
+            records.extend(
+                [
+                    result(label="A", score=1.0, seed=seed, thinking=thinking),
+                    result(label="B", score=0.0, seed=seed, thinking=thinking),
+                ]
+            )
+    summary = analyze_dataset(make_dataset(tmp_path, records=records))
+    for family, expected in (("all", 6), ("on", 3), ("off", 3)):
+        suite_rows = [
+            row
+            for row in summary["comparison_summaries"][family][0]["rows"]
+            if row["metric"] != "crucible_score"
+        ]
+        quality = next(row for row in suite_rows if row["metric"] == "quality")
+        assert quality["n"] == expected
+        assert all("n" in row for row in suite_rows)

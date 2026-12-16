@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { chartModes, scoreDomain, signedAxis, SUITE_SCORE_CAPTION } from '../../src/features/charts/Charts';
+import { chartLinkLabel, PERSISTED_CHART_NOTE } from '../../src/features/common/ChartLinks';
+import { chartModes, forestAxis, scoreDomain, signedAxis, SUITE_SCORE_CAPTION } from '../../src/features/charts/Charts';
 
 describe('analysis chart scales', () => {
   it('offers explicit modes only and describes partial-credit mean scores accurately', () => {
@@ -27,5 +28,35 @@ describe('analysis chart scales', () => {
     expect(signedAxis([])).toEqual({ domain: [-5, 5], ticks: [-5, 0, 5] });
     expect(scoreDomain([])).toEqual([0, 100]);
     expect(scoreDomain([92])).toEqual([90, 94]);
+  });
+
+  it('pads a zero-width forest axis so differences map to finite positions', () => {
+    for (const [lo, hi] of [[0, 0], [4, 4], [-8, -8]]) {
+      const axis = forestAxis(lo, hi);
+      expect(axis.max - axis.min).toBeGreaterThan(0);
+      const pos = 70 + ((lo - axis.min) / (axis.max - axis.min)) * 154;
+      expect(Number.isFinite(pos)).toBe(true);
+      expect(axis.min).toBeLessThanOrEqual(lo);
+      expect(axis.max).toBeGreaterThanOrEqual(hi);
+    }
+    expect(forestAxis(0, 0)).toEqual({ min: -4, max: 4, ticks: [-4, 0, 4] });
+    // Non-degenerate extents keep the existing 4-point snapping.
+    expect(forestAxis(-6.8, 1.4)).toEqual({ min: -8, max: 4, ticks: [-8, -4, 0, 4] });
+  });
+});
+
+describe('persisted chart download labels', () => {
+  it('names each download as a persisted analysis artifact while keeping the visible format first', () => {
+    for (const format of ['PNG', 'SVG', '1080²']) {
+      const label = chartLinkLabel(format);
+      expect(label.startsWith(format)).toBe(true);
+      expect(label).toContain('persisted analysis');
+      expect(label).toMatch(/does not follow the current run or thinking-mode selection/);
+      expect(label).not.toMatch(/pooled/);
+    }
+    expect(PERSISTED_CHART_NOTE).toContain('persisted analysis');
+    expect(PERSISTED_CHART_NOTE).toMatch(/do not follow the run or thinking-mode selection/);
+    // A persisted analysis may be run-specific, so no blanket pooled-across-runs claim.
+    expect(PERSISTED_CHART_NOTE).not.toMatch(/pooled/);
   });
 });

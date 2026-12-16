@@ -13,8 +13,8 @@ Source: `results/quantduel/analysis/summary.json` (fingerprint `4bb09fbb47d5297e
 | H2 pooled paired M1/M3 speed ratio / CI / n | `/hypotheses/1/evidence/0` | 2.53529345; [2.50209693, 2.56860383]; 6687 |
 | H2 on paired M1/M3 speed ratio / CI / n | `/hypotheses/1/evidence/1` | 2.20249610; [2.16885760, 2.23812345]; 3406 |
 | H2 off paired M1/M3 speed ratio / CI / n | `/hypotheses/1/evidence/2` | 2.95193028; [2.89590609, 3.00983726]; 3281 |
-| C2 s4 M2−M1 points / CI / within-mode Holm p | `/comparison_summaries/all/1/rows/4` | +5.25; [+3.44, +7.19]; 8.1e-08 |
-| C2 s7 M2−M1 points / CI / within-mode Holm p | `/comparison_summaries/all/1/rows/6` | -5.01; [-6.81, -3.31]; 6.19e-05 |
+| C2 s4 M2−M1 points / CI / pooled-family Holm p | `/comparison_summaries/all/1/rows/4` | +5.25; [+3.44, +7.19]; 8.1e-08 |
+| C2 s7 M2−M1 points / CI / pooled-family Holm p | `/comparison_summaries/all/1/rows/6` | -5.01; [-6.81, -3.31]; 6.19e-05 |
 | Pooled 65,536-token mixed-task bucket accuracy, n per model | `/long_context/3`, `/long_context/7`, `/long_context/11` | M1 99.74%, M2 98.70%, M3 98.18%; n=384 each across modes |
 | M3 all-suite on−off mean latency delta | `/thinking_effect/M3/latency_delta` | +7.466 seconds per task; not suite-specific |
 | Public M3 empty-completion record summary | `/surprises` | 0 completion tokens after 15.47s; format miss; score 0 |

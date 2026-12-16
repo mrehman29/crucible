@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { analysisCharts, analysisComparisons, analysisErrors, analysisRows, isStub, modelTags, type ModelRow } from '../../api/adapters';
 import { usePageMeta, useShellData } from '../../app/shellData';
 import { Banner, Busy, Card, ErrorBanner, Segment, SkeletonCard, StateMessage, StatusBadge, TabPanel, Tabs } from '../../components/ui';
-import { apiUrl, call, client } from '../../api/client';
+import { call, client } from '../../api/client';
 import { useApi } from '../../lib/useApi';
 import { Icon } from '../../components/Icon';
 import { fmtCIBracket, fmtCIRange, fmtFixed, fmtInt, fmtScore, fmtSigned, fmtCISigned, isNotSignificant } from '../../lib/format';
@@ -16,6 +16,18 @@ type Tab = 'leaderboard' | 'suites' | 'errors';
 
 export function resultsScoreScope(hasRun: boolean, privateView: boolean): string {
   return hasRun ? `${privateView ? 'private' : 'public'} run seeds` : 'pooled public + private seeds';
+}
+
+/**
+ * Toolbar controls that apply to the selected data view. The private-records view lists
+ * hashed-seed records straight from /api/results, which ignores the thinking-mode and tag
+ * filters and has no leaderboard to export, so those controls are hidden there.
+ */
+/** Accessible name and tooltip for the CSV button; it exports only the leaderboard table. */
+export const LEADERBOARD_EXPORT_LABEL = 'Export CSV (leaderboard table)';
+
+export function resultsToolbarControls(privateRecords: boolean): { thinking: boolean; tags: boolean; exportLeaderboard: boolean } {
+  return { thinking: !privateRecords, tags: !privateRecords, exportLeaderboard: !privateRecords };
 }
 
 export function Results() {
@@ -90,11 +102,12 @@ export function Results() {
     downloadText(`${study}-${runId ?? 'latest'}-${mode ?? 'all'}-leaderboard.csv`, toCsv([head, ...body]));
   };
 
+  const controls = resultsToolbarControls(seedSet === 'private');
   const toolbar = (
     <div className="row-between toolbar">
       <div className="row toolbar-row">
         <RunSelect study={study} value={runId} onChange={(v) => set('run', v)} />
-        <ModeSegment modes={modes} value={mode} onChange={(m) => set('thinking', m)} />
+        {controls.thinking ? <ModeSegment modes={modes} value={mode} onChange={(m) => set('thinking', m)} /> : null}
         <Segment
           label="data view"
           options={[
@@ -104,11 +117,13 @@ export function Results() {
           value={seedSet === 'private' ? 'private' : 'public'}
           onChange={(v) => set('seed', v === 'public' ? null : v)}
         />
-        <TagFilters compact tagRows={rows.map((r) => r.tagsResolved)} value={tagFilters} onChange={(k, v) => set(`tag.${k}`, v)} />
+        {controls.tags ? <TagFilters compact tagRows={rows.map((r) => r.tagsResolved)} value={tagFilters} onChange={(k, v) => set(`tag.${k}`, v)} /> : null}
       </div>
-      <button type="button" className="btn" onClick={exportCsv} disabled={!shown.length}>
-        <Icon name="download" /> Export CSV
-      </button>
+      {controls.exportLeaderboard ? (
+        <button type="button" className="btn" onClick={exportCsv} disabled={!shown.length} aria-label={LEADERBOARD_EXPORT_LABEL} title={LEADERBOARD_EXPORT_LABEL}>
+          <Icon name="download" /> Export CSV
+        </button>
+      ) : null}
     </div>
   );
 
@@ -284,21 +299,7 @@ export function Results() {
             <Card
               title="Crucible Score by model"
               sub={`thinking ${mode ?? 'n/a'} · ${resultsScoreScope(Boolean(runId), privateView)} · 95% CI`}
-              actions={
-                scoreChart ? (
-                  <div className="chart-actions">
-                    <a className="btn btn-ghost" href={apiUrl('/api/analysis/{study}/charts/{chart_id}.{ext}', { study, chart_id: scoreChart.id, ext: 'png' })} download>
-                      PNG
-                    </a>
-                    <a className="btn btn-ghost" href={apiUrl('/api/analysis/{study}/charts/{chart_id}.{ext}', { study, chart_id: scoreChart.id, ext: 'svg' })} download>
-                      SVG
-                    </a>
-                    <a className="btn btn-ghost" href={apiUrl('/api/analysis/{study}/charts/{chart_id}.{ext}', { study, chart_id: scoreChart.id, ext: 'png' }, { size: 1080 })} download>
-                      1080²
-                    </a>
-                  </div>
-                ) : undefined
-              }
+              actions={scoreChart ? <ChartLinks study={study} id={scoreChart.id} /> : undefined}
             >
               <ScoreChart rows={shown} order={order} legend={rows} width={wide ? 486 : 426} compact={wide} source={`Source: /api/analysis/${study}${runId ?? a.run_id ? ` · run ${runId ?? String(a.run_id)}` : ''}${scoreChart ? '' : ' · no engine-rendered score chart is available for export'}`} />
             </Card>

@@ -156,4 +156,20 @@ describe('analysis adapters on stats.py modes_stats and comparison_summaries', (
     expect(rowVerdict(analysisComparisons(real, 'on')[0].rows[0], 'A', 'B').text).toBe('no significant difference');
     expect(rowVerdict(analysisComparisons(real, 'off')[0].rows[0], 'A', 'B').text).toBe('B better');
   });
+  it('keeps an absent mode-specific speed null instead of falling back to the pooled mean', () => {
+    const payload = {
+      models: { A: { model_id: 'a', mean_tok_per_s: 55 }, B: { model_id: 'b', mean_tok_per_s: 25 } },
+      modes_stats: {
+        off: {
+          A: { crucible: { score: 85, ci: [83, 87], n: 50 }, efficiency: { gen_tok_per_s: null, runs: null } },
+          B: { crucible: { score: 90, ci: [88, 92], n: 50 }, efficiency: { gen_tok_per_s: 28, runs: 8 } },
+        },
+      },
+    } as unknown as Analysis;
+    const off = analysisRows(payload, 'off');
+    expect(off.find((r) => r.label === 'A')?.tokS).toBeNull();
+    expect(off.find((r) => r.label === 'B')?.tokS).toBe(28);
+    // Without a mode-specific efficiency block the pooled fallback still applies.
+    expect(analysisRows(payload, null).find((r) => r.label === 'A')?.tokS).toBe(55);
+  });
 });

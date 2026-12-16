@@ -55,7 +55,7 @@ uv run crucible ui --port 7860
 ## Console UI & Visual Usage Guide
 
 ### 1. Models Registry (`/models`)
-Inspect, filter by arbitrary YAML tags (`family`, `arch`, `quant`, `bits`), and run live preflight checks (`loaded_ctx`, endpoint reachability, and thinking-toggle verification) without writing Python code.
+Inspect, filter by arbitrary YAML tags (`family`, `arch`, `quant`, `bits`), and run live preflight checks (`loaded_ctx`, endpoint reachability, and a thinking-toggle request check) without writing Python code. The toggle check confirms only that the server accepts both the thinking-on and thinking-off requests; it does not verify that reasoning output actually differs between modes.
 
 ![Models Catalog](docs/screenshots/05-models-catalog.png)
 
@@ -137,10 +137,11 @@ sampling:
 license: <verified SPDX identifier>
 ```
 
-Verify connectivity, server-reported context capacity, and thinking-mode separation:
+Check connectivity, server-reported context capacity, and that the server accepts both thinking-mode requests:
 ```bash
 uv run crucible models check my-local-model-q4
 ```
+The `thinking_toggle` check passes when both requests complete without error; its detail reports the detected reasoning source for each mode. It does not prove thinking separation. Before claiming that modes are separated, inspect the reasoning output (for example, `reasoning_tokens` per mode in the run's results).
 
 ### Run a New Study (`studies/<study_name>/study.yaml`)
 Copy `studies/_template/` to `studies/<your_study>/`, edit `study.yaml` (or use the Console Study Builder), and run:

@@ -266,19 +266,33 @@ export function scoreDomain(values: number[]): [number, number] {
   return [Math.max(0, Math.floor(lo - margin)), Math.min(100, Math.ceil(hi + margin))];
 }
 
+/**
+ * Forest-plot axis snapped to 4-point steps. When every interval collapses onto one
+ * multiple of 4 (for example all CIs [0, 0]) the snapped extent has zero width, which
+ * would divide by zero; pad one step on each side so positions stay finite.
+ */
+export function forestAxis(lo: number, hi: number): { min: number; max: number; ticks: number[] } {
+  let min = Math.floor(lo / 4) * 4;
+  let max = Math.ceil(hi / 4) * 4;
+  if (!(max > min)) {
+    min -= 4;
+    max += 4;
+  }
+  const ticks: number[] = [];
+  for (let t = min; t <= max; t += 4) ticks.push(t);
+  return { min, max, ticks };
+}
+
 function CompareForest({ comps }: { comps: ReturnType<typeof analysisComparisons> }) {
   const rows = comps.map((c) => ({ c, r: c.rows.find((x) => x.metric === 'crucible_score') })).filter((x) => x.r && x.r.ci && x.r.diff !== null);
   if (!rows.length) return <p className="t-secondary">No paired differences in the payload.</p>;
   const lo = Math.min(...rows.map((x) => x.r!.ci![0]));
   const hi = Math.max(...rows.map((x) => x.r!.ci![1]));
-  const min = Math.floor(lo / 4) * 4;
-  const max = Math.ceil(hi / 4) * 4;
+  const { min, max, ticks } = forestAxis(lo, hi);
   const L = 70;
   const P = 154;
   const plotH = rows.length * 28;
   const x = (v: number) => L + ((v - min) / (max - min)) * P;
-  const ticks: number[] = [];
-  for (let t = min; t <= max; t += 4) ticks.push(t);
   return (
     <svg className="chart-svg score-chart" viewBox={`0 0 344 ${plotH + 24}`} width={344} height={plotH + 24} role="img" aria-label={`Paired differences: ${rows.map((x) => `${x.c.id} ${x.r!.diff}`).join(', ')}`}>
       {ticks.map((t) => (

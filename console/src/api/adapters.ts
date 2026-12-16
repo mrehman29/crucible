@@ -265,7 +265,11 @@ export function analysisRows(a: Analysis, mode: string | null): ModelRow[] {
       suites,
       nTasks: num(crucible.n) ?? num(m.n_tasks),
       passRate: num(modeEntry?.crucible && isObj(modeEntry.crucible) ? modeEntry.crucible.pass_rate : m.pass_rate),
-      tokS: num(e.gen_tok_per_s) ?? num(e.mean_tok_per_s) ?? num(m.mean_tok_per_s),
+      // A mode-specific efficiency block is authoritative: a null mode speed stays null rather
+      // than borrowing the pooled model-level mean_tok_per_s.
+      tokS: modeEff
+        ? num(e.gen_tok_per_s) ?? num(e.mean_tok_per_s)
+        : num(e.gen_tok_per_s) ?? num(e.mean_tok_per_s) ?? num(m.mean_tok_per_s),
     };
   });
 }
