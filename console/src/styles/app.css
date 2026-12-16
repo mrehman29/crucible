@@ -2391,13 +2391,13 @@ td.ellipsis {
   flex-wrap: wrap;
   gap: var(--space-8);
 }
-.private-row {
+div.private-row {
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
   gap: var(--space-12);
 }
-.private-row .field {
+div.private-row .field {
   width: 243px;
 }
 .input-plain {

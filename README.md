@@ -69,6 +69,10 @@ Explore overall and per-suite scores sliced by thinking mode (`on` / `off`). Tim
 
 ![QuantDuel Results & Leaderboard](docs/screenshots/02-quantduel-results.png)
 
+**Private-records view.** Switching **data view** to `private records` lists held-out private-seed records with HMAC-hashed seeds; prompts and answers stay hidden. In this view the toolbar shows only the run and data-view controls: the thinking-mode toggle and tag filters are hidden because this listing ignores them, and **Export CSV** is hidden because there is no leaderboard to export.
+
+![Private Records View](docs/screenshots/09-private-records.png)
+
 ### 4. Paired Comparisons & Hypothesis Testing (`/comparisons/:study`)
 Inspect task-paired forest plots in percentage points, exact two-sided McNemar p-values, Holm-Bonferroni family-wise adjusted p-values, fairness checks, and pre-registered hypothesis verdicts.
 
@@ -81,6 +85,8 @@ Compare generation speed (`tok/s`), time-to-first-token (`TTFT`), VRAM telemetry
 
 ### 6. Deterministic Publication Charts (`/charts/:study`)
 Preview and export vector (`SVG`), high-DPI (`PNG`), and social-square (`1080×1080 PNG`) charts rendered directly from `summary.json`.
+
+> **Downloads vs. preview:** the `PNG` / `SVG` / `1080²` links (here and on the Results page) serve the chart files rendered once for the persisted analysis. They do not follow the run or thinking-mode selection shown in the on-page preview, so a download can differ from what the preview currently shows.
 
 ![Analysis Charts](docs/screenshots/04-analysis-charts.png)
 
