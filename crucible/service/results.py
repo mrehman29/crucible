@@ -8,7 +8,11 @@ from typing import Any
 
 from crucible.runner import recover_and_index_jsonl, validate_run_id
 from crucible.schema import Result
-from crucible.security import PathContainmentError, resolve_contained_path
+from crucible.security import (
+    PathContainmentError,
+    resolve_contained_path,
+    strip_private_seed_meta,
+)
 from crucible.service import ServiceContext, ServiceError
 from crucible.service.studies import _resolve_study_dir
 
@@ -80,8 +84,7 @@ def query_results(
             if mismatch:
                 continue
         dumped = rec.model_dump()
-        if isinstance(dumped.get("meta"), dict):
-            dumped["meta"].pop("seed_key", None)
+        strip_private_seed_meta(dumped.get("meta"))
         filtered.append(dumped)
 
     total = len(filtered)

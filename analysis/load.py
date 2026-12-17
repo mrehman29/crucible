@@ -15,7 +15,11 @@ from crucible.config import (
 )
 from crucible.runner import validate_run_id
 from crucible.schema import ModelSpec, Result, StudySpec
-from crucible.security import PathContainmentError, resolve_contained_path
+from crucible.security import (
+    PathContainmentError,
+    resolve_contained_path,
+    strip_private_seed_meta,
+)
 
 
 class AnalysisError(ValueError):
@@ -51,10 +55,7 @@ def _safe_record(result: Result) -> dict[str, Any]:
     """Dump a Result while excluding raw/private seed material."""
     record = result.model_dump(mode="json")
     record.pop("seed", None)
-    meta = record.get("meta")
-    if isinstance(meta, dict):
-        meta.pop("seed_key", None)
-        meta.pop("private_seed", None)
+    strip_private_seed_meta(record.get("meta"))
     # Whether the raw record carried timing at all. The frozen schema defaults both fields to
     # 0.0, so a measured zero-length decode window and a legacy record without timing look
     # alike after validation; only the fields present in the raw JSON tell them apart.

@@ -79,6 +79,57 @@ def _fact_rows(
 REPORT_DIGEST_LABEL = "Report file:"
 EVIDENCE_LABEL = "Evidence files:"
 
+# Last line of every generated report: a digest of the checked evidence behind it.
+GENERATION_MARKER_PREFIX = "<!-- crucible-generation-sha256: "
+GENERATION_MARKER = re.compile(r"<!-- crucible-generation-sha256: ([0-9a-f]{64}) -->\n\Z")
+
+
+def _generation_marker(
+    *,
+    study: str,
+    template: str,
+    scope: str,
+    summary: dict[str, Any],
+    facts: list[dict[str, Any]],
+    caveat_source: str | None,
+    template_sources: dict[str, str],
+    charts: dict[str, bytes],
+) -> str:
+    """Return the report's last line: a SHA-256 of the evidence this generation checked.
+
+    Rounded display can render two different checked generations as the same Markdown
+    (``1.001`` and ``1.002`` both shown as ``1.00``), and a caveat's binding lives only in
+    the fact check. The marker is part of the report bytes, so the fact-check section's
+    report digest covers it: a section left from another generation names other bytes and
+    the bundle refuses it. Deterministic (no time, no nonce) and never includes the report
+    digest itself, so there is no cycle. Fact rows hold pointer values from summary.json and
+    caveat source text, which never contain private seeds.
+    """
+    evidence = {
+        "study": study,
+        "template": template,
+        "scope": scope,
+        "template_sources": dict(sorted(template_sources.items())),
+        "inputs_fingerprint": summary.get("inputs_fingerprint"),
+        "analysis_version": summary.get("analysis_version"),
+        "requested_scope": summary.get("requested_scope"),
+        "facts": [
+            {key: row.get(key) for key in ("claim", "source", "value", "expected", "status")}
+            for row in facts
+        ],
+        "caveat_source_sha256": (
+            None
+            if caveat_source is None
+            else hashlib.sha256(caveat_source.encode("utf-8")).hexdigest()
+        ),
+        "charts": {name: hashlib.sha256(data).hexdigest() for name, data in sorted(charts.items())},
+    }
+    canonical = json.dumps(
+        evidence, sort_keys=True, separators=(",", ":"), ensure_ascii=False, default=str
+    ).encode("utf-8")
+    return f"{GENERATION_MARKER_PREFIX}{hashlib.sha256(canonical).hexdigest()} -->\n"
+
+
 # Optional study-authored caveats, kept next to study.yaml but outside its frozen schema.
 STUDY_CAVEATS_FILENAME = "limitations.md"
 _STUDY_CAVEATS_MAX_BYTES = 64 * 1024
@@ -158,6 +209,9 @@ def read_study_caveats(study_dir: Path) -> str | None:
         raise ServiceError("Study caveats file is not valid UTF-8", status_code=422) from exc
 
 
+_FACT_TOKEN_START = re.compile(r"\{\{\s*fact:")
+
+
 def _render_caveats(
     source: str,
     summary: dict[str, Any],
@@ -176,7 +230,10 @@ def _render_caveats(
     pos = 0
 
     def literal(chunk: str) -> None:
-        if "{{" in chunk and "fact:" in chunk:
+        # A malformed token starts with "{{", optional whitespace, then "fact:". The two
+        # substrings occurring separately (for example "{{" in a code sample and "fact:" in
+        # prose) are ordinary Markdown.
+        if _FACT_TOKEN_START.search(chunk):
             raise ServiceError("Malformed {{fact:...}} token in study caveats", status_code=422)
         authored.extend(_NUMBER.findall(chunk))
         if chunk:
@@ -342,6 +399,21 @@ def _generate_report(
             )
     from analysis import CURRENT_METHOD_VERSIONS
 
+    # Commands that reproduce this analysis's scope: the requested scope when recorded,
+    # else the run the data came from is only a hint (a one-run pooled analysis has one too).
+    recorded_scope = summary.get("requested_scope")
+    if isinstance(recorded_scope, dict) and recorded_scope.get("kind") == "run":
+        scope_args = f" --run-id {recorded_scope.get('run_id')}"
+    elif run_id is not None:
+        scope_args = f" --run-id {effective_run}"
+    else:
+        scope_args = ""
+
+    def report_command(name: str) -> str:
+        return f"crucible report --study {study_dir.name} --template {name}{scope_args}"
+
+    analyze_command = f"crucible analyze --study {study_dir.name}{scope_args} --force"
+
     # Describe the current inference method only for an analysis that records it.
     method_current = summary.get("analysis_version") in CURRENT_METHOD_VERSIONS
     _, study_yaml = load_raw_yaml(study_dir / "study.yaml")
@@ -420,7 +492,8 @@ def _generate_report(
             tail = (
                 " The generic limitations above still apply to this report."
                 if after_limitations
-                else " See the limitations report for the generic limitations."
+                else " For the generic limitations, generate the limitations template for "
+                f"the same analysis: `{report_command('limitations')}`."
             )
             return text(note + tail)
         rendered, numbers = _render_caveats(body, summary, fact, text, prose_sentinel)
@@ -465,10 +538,15 @@ def _generate_report(
         linked_charts[name] = data
         return f"{REPORT_CHART_DIR}/{name}"
 
+    template_sources: dict[str, str] = {}
+
     def render(name: str, *, standalone: bool = True) -> str:
         # ``standalone`` is False when a template is included in another (the summary), so
         # a section the host report already carries (study caveats) is not repeated.
-        return env.get_template(f"{name}.md.j2").render(
+        loaded = env.get_template(f"{name}.md.j2")
+        source = env.loader.get_source(env, f"{name}.md.j2")[0] if env.loader else ""
+        template_sources[f"{name}.md.j2"] = hashlib.sha256(source.encode("utf-8")).hexdigest()
+        return loaded.render(
             standalone=standalone,
             study=study_yaml,
             summary=summary,
@@ -479,6 +557,7 @@ def _generate_report(
             study_caveats=study_caveats,
             chart_link=chart_link,
             method_current=method_current,
+            analyze_command=analyze_command,
         )
 
     def include_file(identifier: str) -> str:
@@ -535,6 +614,17 @@ def _generate_report(
         raise ServiceError("Report blocked: fact_check mismatch", status_code=409)
     if any(row["status"] == "wording" for row in facts) and not ack_wording:
         raise ServiceError("Report blocked: unacknowledged wording issue", status_code=409)
+    # Appended after every check above, so it is never read as a prose claim.
+    content = (content if content.endswith("\n") else content + "\n") + _generation_marker(
+        study=study_dir.name,
+        template=template,
+        scope=effective_run,
+        summary=summary,
+        facts=facts,
+        caveat_source=caveats_read[0] if caveats_read else None,
+        template_sources=template_sources,
+        charts=linked_charts,
+    )
     try:
         out_path = resolve_contained_path(
             ctx.resolved_reports_dir(), f"{study_dir.name}/{effective_run}/{selected['filename']}"

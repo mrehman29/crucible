@@ -1239,6 +1239,26 @@ def test_ratio_without_undefined_draws_keeps_its_interval(tmp_path: Path, metric
     assert hypothesis["verdict"] == "rejected"
 
 
+@pytest.mark.parametrize(
+    ("latency", "ttft", "eligible"),
+    [
+        (0.150000, 0.100000, True),  # exactly 50 ms; the float difference is 0.049999...
+        (0.350000, 0.300000, True),  # exactly 50 ms
+        (0.149999, 0.100000, False),  # 49,999 microseconds
+        (0.150001, 0.100000, True),
+    ],
+)
+def test_decode_window_boundary_counts_recorded_microseconds(
+    latency: float, ttft: float, eligible: bool
+) -> None:
+    from analysis.stats import _is_valid_speed_row
+
+    assert 0.150000 - 0.100000 < 0.05  # the float error that the microsecond rule avoids
+    row = {"error": None, "tok_per_s": 100.0, "latency_s": latency, "ttft_s": ttft}
+    row["timing_recorded"] = True
+    assert _is_valid_speed_row(row) is eligible
+
+
 def test_measured_zero_length_decode_window_is_excluded_but_legacy_rows_stay() -> None:
     from analysis.load import _safe_record
     from analysis.stats import _is_valid_speed_row

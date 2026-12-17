@@ -70,7 +70,11 @@ def _is_valid_speed_row(row: dict[str, Any]) -> bool:
         return True
     # Measured timing, zero included: the decode window must be at least 50 ms. A zero or
     # near-zero window gives an inflated throughput (the client divides by max(window, 1e-6)).
-    return (lat - ttft) >= MIN_DECODE_WINDOW_S
+    # Timings are recorded to six decimal places, so compare whole microseconds: a recorded
+    # 0.150000 - 0.100000 window is exactly 50 ms, although the float difference is
+    # 0.04999999999999999.
+    window_us = round(lat * 1_000_000) - round(ttft * 1_000_000)
+    return window_us >= round(MIN_DECODE_WINDOW_S * 1_000_000)
 
 
 def bootstrap_ci(

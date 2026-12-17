@@ -490,7 +490,11 @@ def test_study_caveats_appear_in_summary_limitations_and_blog_with_checked_facts
         assert caveat_rows["applied"]["value"].endswith(summary["inputs_fingerprint"])
         assert "0.86" in caveat_rows["authored"]["value"]
         assert "---" not in content.split("## Study-specific caveats", 1)[1]
-    caveats = rendered["limitations"].split("## Study-specific caveats", 1)[1].strip()
+    caveats = (
+        reports.GENERATION_MARKER.sub("", rendered["limitations"])
+        .split("## Study-specific caveats", 1)[1]
+        .strip()
+    )
     assert caveats in rendered["summary"]
     assert caveats in rendered["blog"]
     # The summary includes the hypotheses section too, but carries the caveats only once.
@@ -581,6 +585,33 @@ def test_study_caveats_reject_unsafe_or_malformed_sources(
         reports.generate_report(ctx, "_ci_smoke", template="limitations", run_id="run1")
     assert excinfo.value.status_code == 422
     assert not (tmp_path / "report/_ci_smoke/run1/limitations.md").exists()
+
+
+@pytest.mark.parametrize("body", ["- Run {{fact:/run_id\n", "- Run {{ fact: /run_id }}.\n"])
+def test_study_caveats_reject_tokens_that_start_like_a_fact(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, body: str
+) -> None:
+    _fixture_root(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    ctx = ServiceContext(root_dir=tmp_path)
+    summary = get_analysis(ctx, "_ci_smoke", run_id="run1")
+    _write_caveats(tmp_path, body, fingerprint=summary["inputs_fingerprint"])
+    with pytest.raises(ServiceError, match="Malformed") as excinfo:
+        reports.generate_report(ctx, "_ci_smoke", template="limitations", run_id="run1")
+    assert excinfo.value.status_code == 422
+
+
+def test_study_caveats_allow_braces_and_fact_words_that_are_not_a_token(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _fixture_root(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    ctx = ServiceContext(root_dir=tmp_path)
+    summary = get_analysis(ctx, "_ci_smoke", run_id="run1")
+    body = "- Prompts use `{{ name }}` placeholders. A known fact: run {{fact:/run_id}}.\n"
+    _write_caveats(tmp_path, body, fingerprint=summary["inputs_fingerprint"])
+    output = reports.generate_report(ctx, "_ci_smoke", template="limitations", run_id="run1")
+    assert "`{{ name }}` placeholders. A known fact: run run1." in output["content"]
 
 
 def test_study_caveats_reject_symlinks(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -807,7 +838,7 @@ def test_unbound_or_other_snapshot_caveats_are_omitted_but_report_exports(
         _write_caveats(tmp_path, body, fingerprint=fingerprint)
         hyp = reports.generate_report(ctx, "_ci_smoke", template="hypotheses", run_id="run1")
         assert expected in hyp["content"]
-        assert "See the limitations report for the generic limitations." in hyp["content"]
+        assert "generate the limitations template for the same analysis" in hyp["content"]
         # The neutral introduction never tells readers to apply omitted caveats.
         assert "qualify the verdicts" not in hyp["content"]
         assert "or states why they are omitted" in hyp["content"]
@@ -1364,8 +1395,28 @@ def test_concurrent_report_writers_keep_both_fact_sections(
                 assert release_first.wait(timeout=60)
         return real_read_text(self, *args, **kwargs)
 
+    # Every sidecar commit must happen while its writer still holds the publication lock
+    # (released only after the write): probe the lock file through a new open file, which
+    # conflicts with the writer's flock exactly while that lock is held.
+    lock_file = tmp_path / "results/_ci_smoke/analysis/.publish.lock"
+    unlocked_commits: list[str] = []
+    real_atomic_write_text = _io.atomic_write_text
+
+    def observed_atomic_write_text(path: Path, text: str, *args: Any, **kwargs: Any) -> None:
+        if Path(path) == sidecar:
+            with lock_file.open("a+") as probe:
+                try:
+                    real_flock(probe.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                except BlockingIOError:
+                    pass  # held by the committing writer, as required
+                else:
+                    unlocked_commits.append(threading.current_thread().name)
+                    real_flock(probe.fileno(), fcntl.LOCK_UN)
+        real_atomic_write_text(path, text, *args, **kwargs)
+
     monkeypatch.setattr(fcntl, "flock", observed_flock)
     monkeypatch.setattr(Path, "read_text", observed_read_text)
+    monkeypatch.setattr(_io, "atomic_write_text", observed_atomic_write_text)
     errors: list[BaseException] = []
 
     def generate(template: str) -> None:
@@ -1399,6 +1450,9 @@ def test_concurrent_report_writers_keep_both_fact_sections(
             thread.join(timeout=60)
     monkeypatch.setattr(Path, "read_text", real_read_text)
     assert not errors and not any(thread.is_alive() for thread in threads)
+    assert unlocked_commits == [], (
+        f"sidecar committed after the lock was released: {unlocked_commits}"
+    )
     fact = sidecar.read_text(encoding="utf-8")
     for template in ("limitations", "leaderboard", "summary"):
         report = tmp_path / f"report/_ci_smoke/run1/{template}.md"
@@ -1562,8 +1616,40 @@ def test_reports_do_not_claim_the_current_method_for_unknown_analysis_versions(
     assert "crucible analyze --study _ci_smoke --run-id run1 --force" in str(excinfo.value)
     for template in ("summary", "limitations"):
         legacy = reports.generate_report(ctx, "_ci_smoke", template=template)
-        assert "task-cluster" not in legacy["content"], template
-        assert "not recorded" in legacy["content"], template
+        content = legacy["content"]
+        assert "task-cluster" not in content, template
+        if version is None:
+            assert "does not record its analysis version" in content, template
+            assert "may have used a pair-level" in content or "may have treated" in content
+        else:
+            # A recorded but unrecognized version (older or future): no claim about its age.
+            assert f"`{version}`, which this Crucible does not recognize" in content, template
+            assert "may have" not in content and "predates" not in content, template
+        # Pooled request with no recorded scope: the pooled rerun command.
+        assert "`crucible analyze --study _ci_smoke --force`" in content, template
+
+    # A recorded run scope with an unrecognized version: the rerun command keeps the run.
+    summary["requested_scope"] = {"kind": "run", "run_id": "run1"}
+    summary["analysis_version"] = version or "wp6-analysis-v999"
+    summary_path.write_text(json.dumps(summary), encoding="utf-8")
+    scoped = reports.generate_report(ctx, "_ci_smoke", template="summary", run_id="run1")
+    assert "`crucible analyze --study _ci_smoke --run-id run1 --force`" in scoped["content"]
+
+
+def test_hypotheses_point_to_generating_limitations_for_the_same_scope(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _fixture_root(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    ctx = ServiceContext(root_dir=tmp_path)
+    get_analysis(ctx, "_ci_smoke", run_id="run1")
+    _write_caveats(tmp_path, "- Bound elsewhere.\n", fingerprint="b" * 64)
+    output = reports.generate_report(ctx, "_ci_smoke", template="hypotheses", run_id="run1")
+    assert (
+        "generate the limitations template for the same analysis: "
+        "`crucible report --study _ci_smoke --template limitations --run-id run1`"
+    ) in output["content"]
+    assert "See the limitations report" not in output["content"]
 
 
 PUBLICATIONS = REPO_ROOT / "docs/publications/quantduel"
@@ -1580,13 +1666,13 @@ def test_runtime_report_root_tracks_only_templates() -> None:
     import subprocess
 
     try:
-        listed = subprocess.run(
-            ["git", "ls-files", "report"],
+        output = subprocess.run(
+            ["git", "ls-files", "-z", "--", "report"],
             cwd=REPO_ROOT,
             capture_output=True,
-            text=True,
             check=True,
-        ).stdout.split()
+        ).stdout
+        listed = [path for path in output.decode("utf-8").split("\0") if path]
     except (OSError, subprocess.CalledProcessError):
         pytest.skip("not a git checkout")
     assert listed, "expected tracked report templates"
@@ -1603,11 +1689,19 @@ def test_published_quantduel_generation_is_self_consistent() -> None:
     assert folder.name == f"analysis-{match.group(1)[:12]}"
     fact_check = (folder / "fact_check.md").read_text(encoding="utf-8")
     recorded = dict(re.findall(r"Report file: `([^`]+)` sha256 `([0-9a-f]{64})`", fact_check))
+    chart_digests = dict(
+        re.findall(r"^- `(charts/[^`]+)` sha256 `([0-9a-f]{64})`$", fact_check, re.M)
+    )
+    assert chart_digests
     for name in ("summary.md", "hypotheses.md", "limitations.md", "leaderboard.md"):
         data = (folder / name).read_bytes()
         assert hashlib.sha256(data).hexdigest() == recorded[name], name
         for link in re.findall(r"\]\((charts/[^)\s]+)\)", data.decode("utf-8")):
             assert (folder / link).is_file(), (name, link)
+            # The full digest the generation recorded for this companion chart.
+            assert (
+                hashlib.sha256((folder / link).read_bytes()).hexdigest() == chart_digests[link]
+            ), (name, link)
     caveats_bound, _ = reports.split_caveats_binding(
         (REPO_ROOT / "studies/quantduel" / reports.STUDY_CAVEATS_FILENAME).read_text(
             encoding="utf-8"
@@ -1617,6 +1711,7 @@ def test_published_quantduel_generation_is_self_consistent() -> None:
     readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
     rel = folder.relative_to(REPO_ROOT).as_posix()
     assert f"{rel}/summary.md" in readme and f"{rel}/figures/suite_scores.png" in readme
+    assert (folder / "figures/suite_scores.png").is_file()
     assert "report/quantduel/" not in readme
 
 
@@ -1635,3 +1730,36 @@ def test_report_generation_never_writes_a_published_copy(
     reports.generate_report(ctx, "_ci_smoke", template="summary")
     assert (published / "summary.md").read_text(encoding="utf-8") == "reviewed\n"
     assert sorted(p.name for p in published.iterdir()) == ["summary.md"]
+
+
+def test_generation_marker_covers_statuses_caveat_source_and_chart_inventory() -> None:
+    base: dict[str, Any] = {
+        "study": "s",
+        "template": "limitations",
+        "scope": "run1",
+        "summary": {
+            "inputs_fingerprint": "a" * 64,
+            "analysis_version": "v",
+            "requested_scope": {"kind": "run", "run_id": "run1"},
+        },
+        "facts": [
+            {"claim": "Study-specific caveats", "source": "x", "value": "v", "status": "applied"}
+        ],
+        "caveat_source": "- caveat\n",
+        "template_sources": {"limitations.md.j2": "b" * 64},
+        "charts": {"speed-0123456789abcdef.png": b"png"},
+    }
+    marker = reports._generation_marker(**base)
+    assert reports.GENERATION_MARKER.fullmatch(marker)
+    assert reports._generation_marker(**base) == marker  # deterministic
+    variants: list[dict[str, Any]] = [
+        {"facts": [{**base["facts"][0], "status": "omitted"}]},
+        {"caveat_source": "- caveat \n"},
+        {"charts": {"speed-0123456789abcdef.png": b"other png"}},
+        {"charts": {}},
+        {"summary": {**base["summary"], "inputs_fingerprint": "c" * 64}},
+        {"summary": {**base["summary"], "requested_scope": {"kind": "pooled"}}},
+        {"template_sources": {"limitations.md.j2": "d" * 64}},
+    ]
+    for change in variants:
+        assert reports._generation_marker(**{**base, **change}) != marker, change

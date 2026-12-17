@@ -10,11 +10,14 @@ from crucible.runner import atomic_write_json
 from .load import load_dataset
 from .stats import analyze_dataset
 
-ANALYSIS_VERSION = "wp6-analysis-v13"
+# v14: the 50 ms speed decode window is compared in whole recorded microseconds (v13
+# compared float differences, which can drop an exact 50 ms window).
+ANALYSIS_VERSION = "wp6-analysis-v14"
 # Analysis versions whose suite-row p-values use the task-cluster sign-flip test and whose
 # directional verdicts require the mean-score and exact-pass directions to agree. Reports
-# describe that method only for summaries that record one of these versions.
-CURRENT_METHOD_VERSIONS = frozenset({ANALYSIS_VERSION})
+# describe that method only for summaries that record one of these versions (v14 changed
+# only the speed-row boundary, not the inference method).
+CURRENT_METHOD_VERSIONS = frozenset({"wp6-analysis-v13", ANALYSIS_VERSION})
 
 
 def _inputs_fingerprint(

@@ -12,7 +12,7 @@ Add a model with one YAML file, define a pre-registered study in one folder, and
 
 > **Question:** How does a 35B Mixture-of-Experts model (`~3B` active parameters — official `Q4_K_M` vs Unsloth `UD-Q5_K_XL`) compare against a dense 27B model (`Q4_K_M`) across coding, tool use, 64k long context, formal reasoning, schema/instruction following, efficiency, and epistemic honesty?
 
-![QuantDuel Suite Scores](docs/publications/quantduel/analysis-5c83d682380e/figures/suite_scores.png)
+![QuantDuel Suite Scores](docs/publications/quantduel/analysis-c37e84cb81fe/figures/suite_scores.png)
 
 ### TL;DR Findings
 - **Dense 27B (`M3`) leads overall (`94.71`, 95% CI `93.94–95.46`).** Pre-registered hypothesis **H1** (`M1 >= M3` overall) is **rejected** (pooled `M1 - M3` difference `-1.18` points; 95% CI `[-1.88, -0.48]`, `n = 6,848`). With thinking ON, the difference is `+0.38` points (CI `[-0.68, +1.45]`, `n = 3,424`); with thinking OFF it is `-2.73` (CI `[-3.47, -2.04]`, `n = 3,424`). These overall comparisons use CI-only verdicts; no p-value is reported.
@@ -28,7 +28,7 @@ Add a model with one YAML file, define a pre-registered study in one folder, and
 | **M1** | `qwen4-35b-a3b-official-q4km` | MoE 35B / 3B | **93.53** | `92.67–94.35` | 6,848 | 82.78% | 25 | **71.92** | 5.67s | **614.0** |
 | **M2** | `qwen4-35b-a3b-unsloth-ud-q5kxl` | MoE 35B / 3B | **91.42** | `89.21–93.64` | 6,848 | 82.36% | **3** | 67.86 | **4.85s** | 937.8 |
 
-Generated analysis, hypotheses, limitations and claim checks: [`docs/publications/quantduel/analysis-5c83d682380e/summary.md`](docs/publications/quantduel/analysis-5c83d682380e/summary.md) · [`docs/publications/quantduel/analysis-5c83d682380e/hypotheses.md`](docs/publications/quantduel/analysis-5c83d682380e/hypotheses.md) · [`docs/publications/quantduel/analysis-5c83d682380e/limitations.md`](docs/publications/quantduel/analysis-5c83d682380e/limitations.md) · [`docs/publications/quantduel/analysis-5c83d682380e/fact_check_publish.md`](docs/publications/quantduel/analysis-5c83d682380e/fact_check_publish.md).
+Generated analysis, hypotheses, limitations and claim checks: [`docs/publications/quantduel/analysis-c37e84cb81fe/summary.md`](docs/publications/quantduel/analysis-c37e84cb81fe/summary.md) · [`docs/publications/quantduel/analysis-c37e84cb81fe/hypotheses.md`](docs/publications/quantduel/analysis-c37e84cb81fe/hypotheses.md) · [`docs/publications/quantduel/analysis-c37e84cb81fe/limitations.md`](docs/publications/quantduel/analysis-c37e84cb81fe/limitations.md) · [`docs/publications/quantduel/analysis-c37e84cb81fe/fact_check_publish.md`](docs/publications/quantduel/analysis-c37e84cb81fe/fact_check_publish.md).
 
 ---
 
@@ -200,7 +200,7 @@ Full developer & CLI reference: [`crucible/README.md`](crucible/README.md).
 
 | Study | Question | Date | Models | Records | Report |
 |---|---|---|---|---:|---|
-| **[`quantduel`](studies/quantduel/README.md)** | Qwen4-35B-A3B (`Official Q4_K_M` vs `Unsloth UD-Q5_K_XL`) vs Qwen3.8-27B (`Official Q4_K_M`) | 2026-12 | `M1`, `M2`, `M3` | 20,592 | [`docs/publications/quantduel/analysis-5c83d682380e/summary.md`](docs/publications/quantduel/analysis-5c83d682380e/summary.md) |
+| **[`quantduel`](studies/quantduel/README.md)** | Qwen4-35B-A3B (`Official Q4_K_M` vs `Unsloth UD-Q5_K_XL`) vs Qwen3.8-27B (`Official Q4_K_M`) | 2026-12 | `M1`, `M2`, `M3` | 20,592 | [`docs/publications/quantduel/analysis-c37e84cb81fe/summary.md`](docs/publications/quantduel/analysis-c37e84cb81fe/summary.md) |
 | **[`_ci_smoke`](studies/_ci_smoke/README.md)** | Deterministic mock-backend end-to-end regression smoke study | Continuous (CI) | `_mock-a`, `_mock-b` | 12 | Verified in GitHub Actions CI |
 
 ---

@@ -3,7 +3,7 @@
 ## QuantDuel: Qwen4-35B-A3B (official Q4 vs Unsloth Q5_K_XL) vs Qwen3.8-27B
 
 **Question:** QuantDuel: Qwen4-35B-A3B (official Q4 vs Unsloth Q5_K_XL) vs Qwen3.8-27B
-**Inputs fingerprint:** `5c83d682380eec427a3d2a0a17d1ae2a7d8504ad46fa8b0c6bdcaccace1cf1e1`
+**Inputs fingerprint:** `c37e84cb81febbd9dc69313eefb93368ddaab20df78eb66e0887ec8109818a9b`
 **Results:** 20592
 
 ## Findings
@@ -21,7 +21,7 @@
 
 ## Comparisons
 
-Analysis version: `wp6-analysis-v13`. Overall-score rows are CI-only and have null p-values. Suite-row p-values come from an exact two-sided task-cluster sign-flip test of net binary discordance, where a result passes only when its score equals 1; they are Holm-adjusted within each family. Repeated seeds of a task, and in pooled rows both thinking modes, are not independent trials: each suite-task cluster is one randomization unit, contributing its net count of discordant pairs (A passes and B fails, minus the reverse), so a row's n (matched result pairs) can exceed the number of independent tasks behind its p-value. The test assumes independent tasks and, within each task, that the whole set of A and B outcomes is exchangeable between the two models under the null. With one pair per task it equals the exact McNemar test. The reported difference and 95% CI are a separate statistic: the paired mean-score difference with a task-clustered bootstrap CI. A suite row reports a directional verdict only when its CI excludes 0, its Holm-adjusted p-value is below the five-percent significance level, and the mean-score difference and the exact-pass net discordance favor the same model; when they favor different models the direction is withheld and the verdict cell gives the reason. When mode-grouped comparisons are present, suite-row differences and Holm-adjusted p-values use the same mode-specific families as the Console.
+Analysis version: `wp6-analysis-v14`. Overall-score rows are CI-only and have null p-values. Suite-row p-values come from an exact two-sided task-cluster sign-flip test of net binary discordance, where a result passes only when its score equals 1; they are Holm-adjusted within each family. Repeated seeds of a task, and in pooled rows both thinking modes, are not independent trials: each suite-task cluster is one randomization unit, contributing its net count of discordant pairs (A passes and B fails, minus the reverse), so a row's n (matched result pairs) can exceed the number of independent tasks behind its p-value. The test assumes independent tasks and, within each task, that the whole set of A and B outcomes is exchangeable between the two models under the null. With one pair per task it equals the exact McNemar test. The reported difference and 95% CI are a separate statistic: the paired mean-score difference with a task-clustered bootstrap CI. A suite row reports a directional verdict only when its CI excludes 0, its Holm-adjusted p-value is below the five-percent significance level, and the mean-score difference and the exact-pass net discordance favor the same model; when they favor different models the direction is withheld and the verdict cell gives the reason. When mode-grouped comparisons are present, suite-row differences and Holm-adjusted p-values use the same mode-specific families as the Console.
 
 
 
@@ -236,3 +236,4 @@ manual hypothesis
 - **Unverified licenses:** exact derivative model licenses were not verified; consult each model card and upstream terms before reuse.
 - **Observed failures:** one public M3 logic-grid record returned an empty completion (0 tokens after 15.47 seconds) and received a format-miss score of 0. One M2 tool trace asked for an ID without making a tool call, incorrectly assuming `find_user` needs one; that tool requires a `name`.
 - **TTFT scope:** pooled all-suite mean TTFT mixes reasoning modes and suites; it is not a per-mode estimate.
+<!-- crucible-generation-sha256: 6f2606fa0336dac2e45636ae426a86101619702e4490df1ea173009685a2094c -->

@@ -125,10 +125,16 @@ export function Charts() {
   const vramCap = Number((a.efficiency as Record<string, Record<string, unknown>> | undefined)?.[effRows[0]?.label ?? '']?.vram_total_gb) || null;
   const ctx = rows.map((r) => shell.models?.find((x) => x.id === r.modelId)?.serving).find((s) => s && typeof (s as Record<string, unknown>).ctx_len === 'number') as Record<string, unknown> | undefined;
   const offload = effRows.filter((e) => (e.offloadLayers ?? 0) > 0);
+  // Difference of each mode's own suite mean (thinking on minus off). The two means can
+  // cover different tasks when a mode is incomplete, so this is not a matched-pair effect.
+  const modeMeanDiff = (label: string, suite: string): number | null => {
+    const on = onRows.find((x) => x.label === label)?.suites[suite]?.score;
+    const off = offRows.find((x) => x.label === label)?.suites[suite]?.score;
+    return typeof on === 'number' && typeof off === 'number' ? on - off : null;
+  };
   const thinkingDeltas = suites.flatMap((suite) => rows.flatMap((r) => {
-    const on = onRows.find((x) => x.label === r.label)?.suites[suite]?.score;
-    const off = offRows.find((x) => x.label === r.label)?.suites[suite]?.score;
-    return typeof on === 'number' && typeof off === 'number' ? [on - off] : [];
+    const d = modeMeanDiff(r.label, suite);
+    return d === null ? [] : [d];
   }));
   const deltaAxis = signedAxis(thinkingDeltas);
 
@@ -182,7 +188,7 @@ export function Charts() {
       ? card(
           /thinking/,
           `Thinking on ${MINUS} off`,
-          `points per suite · bars ${order.join(', ')}`,
+          `mean score difference per suite · bars ${order.join(', ')}`,
           <GroupedBars
             rows={rows}
             suites={suites}
@@ -196,13 +202,12 @@ export function Charts() {
             ticks={deltaAxis.ticks}
             legendById={false}
             value={(r, s) => {
-              const on = onRows.find((x) => x.label === r.label)?.suites[s]?.score;
-              const off = offRows.find((x) => x.label === r.label)?.suites[s]?.score;
-              return typeof on === 'number' && typeof off === 'number' ? Math.round((on - off) * 10) / 10 : null;
+              const d = modeMeanDiff(r.label, s);
+              return d === null ? null : Math.round(d * 10) / 10;
             }}
-            label={`Thinking on minus off per suite for ${order.join(', ')}`}
+            label={`Unpaired difference of mean suite scores, thinking on minus off, for ${order.join(', ')}`}
           />,
-          foot('Positive = thinking helps · from both modes of the same run'),
+          foot('Positive = higher mean with thinking on · unpaired: each mode\u2019s mean over its own tasks'),
         )
       : null,
   );

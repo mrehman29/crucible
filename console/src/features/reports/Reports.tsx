@@ -269,6 +269,34 @@ const INCLUDE: [string, string][] = [
   ['errors', 'Error breakdown'],
 ];
 
+/**
+ * Cells of one Markdown table row. As in GFM, `\|` is a pipe inside a cell, never a column
+ * delimiter, and shows as `|`; the report generator writes every pipe in a cell value that
+ * way (backslashes are left as they are). Only the preview changes: the downloaded Markdown
+ * keeps its escaping.
+ */
+export function tableCells(row: string): string[] {
+  const cells: string[] = [];
+  let cell = '';
+  const body = row.trim().replace(/^\|/, '');
+  for (let k = 0; k < body.length; k++) {
+    if (body[k] === '\\' && body[k + 1] === '|') {
+      cell += '|';
+      k++;
+    } else if (body[k] === '|') {
+      cells.push(cell.trim());
+      cell = '';
+    } else {
+      cell += body[k];
+    }
+  }
+  if (cell.trim() !== '' || !body.endsWith('|')) cells.push(cell.trim());
+  return cells;
+}
+
+// The generator's last line: a digest of the checked evidence, invisible in rendered Markdown.
+const GENERATION_MARKER = /^<!-- crucible-generation-sha256: [0-9a-f]{64} -->$/;
+
 /** Small safe markdown renderer (headings, lists, tables, code, bold, inline code). No raw HTML. */
 export function Markdown({ text }: { text: string }) {
   const lines = text.split('\n');
@@ -286,6 +314,10 @@ export function Markdown({ text }: { text: string }) {
     );
   while (i < lines.length) {
     const l = lines[i];
+    if (GENERATION_MARKER.test(l)) {
+      i++;
+      continue;
+    }
     if (/^```/.test(l)) {
       const buf: string[] = [];
       i++;
@@ -305,7 +337,7 @@ export function Markdown({ text }: { text: string }) {
     if (/^\|/.test(l)) {
       const rows: string[][] = [];
       while (i < lines.length && /^\|/.test(lines[i])) {
-        const cells = lines[i].replace(/^\||\|$/g, '').split('|').map((c) => c.trim());
+        const cells = tableCells(lines[i]);
         if (!cells.every((c) => /^:?-+:?$/.test(c))) rows.push(cells);
         i++;
       }

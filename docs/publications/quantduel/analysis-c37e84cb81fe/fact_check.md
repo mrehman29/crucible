@@ -2,7 +2,7 @@
 
 ## hypotheses
 
-Report file: `hypotheses.md` sha256 `d50bdcb7160f67c31b7ef807a16fc58dbc3d4abbf7367aa04b3f1e8801507350`
+Report file: `hypotheses.md` sha256 `4cd634be41a2db2cedf5a708b32cb880a7f155d10f5825c1a0f9f91400937760`
 Evidence files: 0
 
 | Claim | Source | Value | Status |
@@ -29,13 +29,13 @@ Evidence files: 0
 | H2 on CI | `/hypotheses/1/evidence/1/ci` | [2.1688576020804655, 2.2381234516055812] | match |
 | H2 off n | `/hypotheses/1/evidence/2/n` | 3281 | match |
 | H2 off CI | `/hypotheses/1/evidence/2/ci` | [2.895906085490447, 3.0098372616940696] | match |
-| Study-specific caveats | `studies/quantduel/limitations.md` | applied: bound to inputs fingerprint 5c83d682380eec427a3d2a0a17d1ae2a7d8504ad46fa8b0c6bdcaccace1cf1e1 | applied |
+| Study-specific caveats | `studies/quantduel/limitations.md` | applied: bound to inputs fingerprint c37e84cb81febbd9dc69313eefb93368ddaab20df78eb66e0887ec8109818a9b | applied |
 | Study-authored caveat numbers (not in summary.json) | `studies/quantduel/limitations.md` | 0.05, 50, 0.86, 8, 0.000917, 0.0736, 0.0, 0, 65,536, 15.47 | authored |
 | Comparative wording | `` |  | wording |
 
 ## leaderboard
 
-Report file: `leaderboard.md` sha256 `98d978932635922bedb42c39f759a0b5f24c2412c395eb3d78b1d44d09fbd239`
+Report file: `leaderboard.md` sha256 `5500838588439127a86c51dd0fcc6f47a0bed143a6ec0041643f850e06ba86c4`
 Evidence files: 0
 
 | Claim | Source | Value | Status |
@@ -64,7 +64,7 @@ Evidence files: 0
 
 ## limitations
 
-Report file: `limitations.md` sha256 `030f9d1cb26f7301a48199271814d4a81530e912bc265709ecb7c6ac1915c800`
+Report file: `limitations.md` sha256 `2b6fcf6f97d8aa253a124d31b68a57213aec36711a32321618bef5cf444dc263`
 Evidence files: 0
 
 | Claim | Source | Value | Status |
@@ -80,12 +80,12 @@ Evidence files: 0
 | Study caveat /modes_stats/all/M1/suites/s1_coding/n | `/modes_stats/all/M1/suites/s1_coding/n` | 16 | match |
 | Study caveat /modes_stats/all/M1/suites/s2_tools/tasks | `/modes_stats/all/M1/suites/s2_tools/tasks` | 2 | match |
 | Study caveat /modes_stats/all/M1/suites/s2_tools/n | `/modes_stats/all/M1/suites/s2_tools/n` | 16 | match |
-| Study-specific caveats | `studies/quantduel/limitations.md` | applied: bound to inputs fingerprint 5c83d682380eec427a3d2a0a17d1ae2a7d8504ad46fa8b0c6bdcaccace1cf1e1 | applied |
+| Study-specific caveats | `studies/quantduel/limitations.md` | applied: bound to inputs fingerprint c37e84cb81febbd9dc69313eefb93368ddaab20df78eb66e0887ec8109818a9b | applied |
 | Study-authored caveat numbers (not in summary.json) | `studies/quantduel/limitations.md` | 0.05, 50, 0.86, 8, 0.000917, 0.0736, 0.0, 0, 65,536, 15.47 | authored |
 
 ## summary
 
-Report file: `summary.md` sha256 `32c86fd3cec0cbcfb7ad1f49b59898360ffb8596081f04b81b4be6ae00b76150`
+Report file: `summary.md` sha256 `5d11c9dfccc7c22223e5d6045a81714684eb06fb793505c5ae86cb26dfdc0470`
 Evidence files: 7
 - `charts/comparisons-60a8acd1b5e42cbe.png` sha256 `60a8acd1b5e42cbe47c7d83150335e9aa21556d70f179697d71d51e9d3d7981b`
 - `charts/format_failures-c97c94f2d8753953.png` sha256 `c97c94f2d8753953b19ac4639f6bb40fe5dd402ecd752142c7c0f31e2ed7f6ac`
@@ -97,7 +97,7 @@ Evidence files: 7
 
 | Claim | Source | Value | Status |
 |---|---|---:|---|
-| Inputs fingerprint | `/inputs_fingerprint` | 5c83d682380eec427a3d2a0a17d1ae2a7d8504ad46fa8b0c6bdcaccace1cf1e1 | match |
+| Inputs fingerprint | `/inputs_fingerprint` | c37e84cb81febbd9dc69313eefb93368ddaab20df78eb66e0887ec8109818a9b | match |
 | Total results | `/total_results` | 20592 | match |
 | M1 score | `/leaderboard/0/score` | 93.53131742063493 | match |
 | M1 CI low | `/leaderboard/0/ci/0` | 92.67218609126984 | match |
@@ -120,7 +120,7 @@ Evidence files: 7
 | M3 pass rate | `/leaderboard/2/pass_rate` | 0.9065420560747663 | match |
 | M3 errors | `/leaderboard/2/error_total` | 63 | match |
 | M3 tok/s | `/leaderboard/2/efficiency/gen_tok_per_s` | 28.305220172567598 | match |
-| Analysis version | `/analysis_version` | wp6-analysis-v13 | match |
+| Analysis version | `/analysis_version` | wp6-analysis-v14 | match |
 | C1 crucible_score difference | `/comparison_summaries/all/0/rows/0/diff` | -1.1766728240740605 | match |
 | C1 crucible_score CI | `/comparison_summaries/all/0/rows/0/ci` | [-1.8847193121693238, -0.47921044312168704] | match |
 | C1 crucible_score n | `/comparison_summaries/all/0/rows/0/n` | 6848 | match |
@@ -396,6 +396,6 @@ Evidence files: 7
 | Study caveat /modes_stats/all/M1/suites/s1_coding/n | `/modes_stats/all/M1/suites/s1_coding/n` | 16 | match |
 | Study caveat /modes_stats/all/M1/suites/s2_tools/tasks | `/modes_stats/all/M1/suites/s2_tools/tasks` | 2 | match |
 | Study caveat /modes_stats/all/M1/suites/s2_tools/n | `/modes_stats/all/M1/suites/s2_tools/n` | 16 | match |
-| Study-specific caveats | `studies/quantduel/limitations.md` | applied: bound to inputs fingerprint 5c83d682380eec427a3d2a0a17d1ae2a7d8504ad46fa8b0c6bdcaccace1cf1e1 | applied |
+| Study-specific caveats | `studies/quantduel/limitations.md` | applied: bound to inputs fingerprint c37e84cb81febbd9dc69313eefb93368ddaab20df78eb66e0887ec8109818a9b | applied |
 | Study-authored caveat numbers (not in summary.json) | `studies/quantduel/limitations.md` | 0.05, 50, 0.86, 8, 0.000917, 0.0736, 0.0, 0, 65,536, 15.47 | authored |
 | Comparative wording | `` |  | wording |

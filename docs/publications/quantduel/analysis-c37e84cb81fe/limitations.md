@@ -1,8 +1,13 @@
-# Hypotheses
+## Limitations
+
+- This report summarizes 20592 result records from the supplied tasks, seeds, models, and environment; it does not establish performance on other workloads or environments.
+- Confidence intervals quantify uncertainty under the analysis resampling design. They do not remove limitations from task coverage, sample size, or model and serving configuration.
+- Repeated seeds and thinking modes of one task are not independent observations: confidence intervals resample whole tasks, and suite-row p-values treat each task as one randomization unit weighted by its net count of discordant pass/fail pairs, assuming the two models' outcomes are exchangeable within a task under the null. Repeating the whole design uniformly does not change these p-values; tasks with more repeated results carry more weight. Suite-row p-values use binary pass/fail outcomes (score equal to 1); partial scores enter the mean-score differences and intervals only. A suite row names a direction only when the mean-score difference and the exact-pass net discordance agree.
+- Comparisons describe observed results under the recorded conditions and should not be read as causal effects of model size, quantization, or reasoning mode.
+- Missing telemetry is reported as unavailable and is not treated as zero. Error outcomes are reported separately from incorrect answers.
+
 
 ## Study-specific caveats
-
-This section gives the study-specific caveats bound to this analysis snapshot, or states why they are omitted.
 
 - **H2 post-hoc speed filter:** the decode-window filter (`latency_s - ttft_s < 0.05s`, i.e. 50ms) was selected after viewing the results, so H2 depends on a results-seen analysis choice. Without the filter the pooled M1/M3 speed ratio was about 0.86× and H2 was rejected; with it the pooled paired estimate (both thinking modes and both seed sets of this analysis snapshot) is 2.54× and H2 is supported. The rule excludes all thinking-off S6 speed rows (8 per model).
 - **H1 inference:** overall-score differences are CI-only and have null p-values. Suite rows use an exact task-cluster sign-flip test of net binary discordance (each task, with all its seeds and, in pooled rows, both thinking modes, is one randomization unit; the test assumes the two models' outcomes are exchangeable within a task under the null) with Holm adjustment in three separate families, each spanning all comparisons: the thinking-on suite rows, the thinking-off suite rows, and the pooled suite rows. A suite row names a direction only when the mean-score difference and the exact-pass net discordance favor the same model (analysis v13); in this analysis that rule changes no verdict.
@@ -13,58 +18,4 @@ This section gives the study-specific caveats bound to this analysis snapshot, o
 - **Unverified licenses:** exact derivative model licenses were not verified; consult each model card and upstream terms before reuse.
 - **Observed failures:** one public M3 logic-grid record returned an empty completion (0 tokens after 15.47 seconds) and received a format-miss score of 0. One M2 tool trace asked for an ID without making a tool call, incorrectly assuming `find_user` needs one; that tool requires a `name`.
 - **TTFT scope:** pooled all-suite mean TTFT mixes reasoning modes and suites; it is not a per-mode estimate.
-
-
-## H1: M1 >= M3 on Crucible Score
-
-**Verdict:** rejected  
-threshold comparison
-
-- pooled evidence: n=6848, CI=[-1.8847193121693238, -0.47921044312168704]
-- on evidence: n=3424, CI=[-0.6767136772486708, 1.4454516534391786]
-- off evidence: n=3424, CI=[-3.465840462962973, -2.0405108862433963]
-
-
-
-## H2: M1 generates >= 2x faster than M3
-
-**Verdict:** supported  
-threshold comparison
-
-- pooled evidence: n=6687, CI=[2.5020969312314385, 2.5686038319821507]
-- on evidence: n=3406, CI=[2.1688576020804655, 2.2381234516055812]
-- off evidence: n=3281, CI=[2.895906085490447, 3.0098372616940696]
-
-
-
-## H3: M2 beats M1 clearly on long context and tool calling, but by little or nothing on short reasoning
-
-**Verdict:** text_only  
-manual hypothesis
-
-
-
-
-## H4: Thinking mode improves reasoning and coding but costs latency and sometimes breaks structured output
-
-**Verdict:** text_only  
-manual hypothesis
-
-
-
-
-## H5: Qwen4 (M1/M2) has fewer JSON and schema failures than Qwen3.8 (M3)
-
-**Verdict:** text_only  
-manual hypothesis
-
-
-
-
-## H6: The dense M3 holds up better on long multi-step tasks, even if it loses overall
-
-**Verdict:** text_only  
-manual hypothesis
-
-
-
+<!-- crucible-generation-sha256: 233a47ababbf13a2e15bededb2b87c30a4a79e0d54e0a76d5b72799606be42e3 -->

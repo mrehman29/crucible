@@ -119,6 +119,11 @@ def _regenerate(report: Path, new_text: str, *, rebind: bool = True) -> None:
     """Write ``new_text`` as the report; with ``rebind``, update its fact-check digest too,
     as a complete generation would (without it, the generation was interrupted)."""
     os.chmod(report, 0o644)
+    # A generation always ends with its marker: keep an existing marker line last.
+    marker = re.search(r"<!-- crucible-generation-sha256: [0-9a-f]{64} -->\n", new_text)
+    if marker is not None:
+        new_text = new_text.replace(marker.group(0), "", 1)
+        new_text = (new_text if new_text.endswith("\n") else new_text + "\n") + marker.group(0)
     report.write_text(new_text, encoding="utf-8")
     if rebind:
         fact = report.parent / "fact_check.md"
@@ -267,6 +272,64 @@ def test_every_template_fact_section_names_its_report_digest(
             tmp_path, f"report/_ci_smoke/run1/{template}.md", tmp_path / f"{template}.tgz"
         )
         assert out.is_file()
+
+
+def _limitations_with_rounded_fact(root: Path, value: float) -> tuple[bytes, str]:
+    """Generate limitations whose only checked caveat fact is shown rounded to 2 places."""
+    summary_path = root / "results/_ci_smoke/analysis/summary.json"
+    summary = json.loads(summary_path.read_text(encoding="utf-8"))
+    summary["audit_value"] = value
+    summary_path.write_text(json.dumps(summary), encoding="utf-8")
+    caveats = root / "studies/_ci_smoke" / reports.STUDY_CAVEATS_FILENAME
+    caveats.write_text(
+        f"---\ninputs_fingerprint: {summary['inputs_fingerprint']}\n---\n"
+        "- Checked value {{fact:/audit_value|.2f}}.\n",
+        encoding="utf-8",
+    )
+    ctx = ServiceContext(root_dir=root)
+    reports.generate_report(ctx, "_ci_smoke", template="limitations", run_id="run1")
+    folder = root / "report/_ci_smoke/run1"
+    return (folder / "limitations.md").read_bytes(), (folder / "fact_check.md").read_text(
+        encoding="utf-8"
+    )
+
+
+def test_same_rendered_text_from_other_checked_facts_is_another_generation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    _summary_report(tmp_path)
+    first_report, first_fact = _limitations_with_rounded_fact(tmp_path, 1.001)
+    # The same checked evidence again: byte-identical report, same marker.
+    again_report, again_fact = _limitations_with_rounded_fact(tmp_path, 1.001)
+    assert again_report == first_report and again_fact == first_fact
+    second_report, second_fact = _limitations_with_rounded_fact(tmp_path, 1.002)
+    marker = reports.GENERATION_MARKER
+    # Both show "Checked value 1.00": only the generation marker tells them apart.
+    assert b"Checked value 1.00." in first_report and b"Checked value 1.00." in second_report
+    assert marker.sub("", first_report.decode()) == marker.sub("", second_report.decode())
+    assert first_report != second_report and first_fact != second_fact
+    # The old sidecar left beside the new report (an interrupted or concurrent writer):
+    # its report digest names the first generation's bytes, so it is refused.
+    report = tmp_path / "report/_ci_smoke/run1/limitations.md"
+    (report.parent / "fact_check.md").write_text(first_fact, encoding="utf-8")
+    with pytest.raises(bundle_tool.BundleError, match="different generation"):
+        _bundle(tmp_path, str(report), tmp_path / "stale.tgz")
+    assert not (tmp_path / "stale.tgz").exists()
+    (report.parent / "fact_check.md").write_text(second_fact, encoding="utf-8")
+    assert _bundle(tmp_path, str(report), tmp_path / "share.tgz").is_file()
+
+
+def test_report_without_a_generation_marker_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    report, _ = _summary_report(tmp_path)
+    # An older Crucible's report: same text, no marker, fact check rebound to its bytes.
+    _regenerate(report, reports.GENERATION_MARKER.sub("", report.read_text(encoding="utf-8")))
+    with pytest.raises(bundle_tool.BundleError, match="no generation marker"):
+        _bundle(tmp_path, str(report), tmp_path / "old.tgz")
+    assert not (tmp_path / "old.tgz").exists()
 
 
 def test_interrupted_regeneration_leaves_no_bundle(

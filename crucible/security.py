@@ -9,6 +9,20 @@ import os
 from pathlib import Path
 from urllib.parse import urlparse
 
+# Known private seed identity keys that must never leave the engine in ``Result.meta``: the
+# full HMAC ``seed_key`` and a raw ``private_seed``. The runner writes neither into results
+# (private identity lives in the run's seed index), but supplied or older records might, so
+# every public dump (results API, analysis records) drops exactly these keys. This is a
+# named-field redaction, not a scrub of arbitrary secrets in other metadata.
+PRIVATE_SEED_META_KEYS: tuple[str, ...] = ("seed_key", "private_seed")
+
+
+def strip_private_seed_meta(meta: object) -> None:
+    """Remove the known private seed identity keys from a dumped ``meta`` dict in place."""
+    if isinstance(meta, dict):
+        for key in PRIVATE_SEED_META_KEYS:
+            meta.pop(key, None)
+
 
 class PathContainmentError(PermissionError):
     """Raised when a relative path escapes its configured root directory."""

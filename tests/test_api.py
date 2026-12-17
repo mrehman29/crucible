@@ -785,3 +785,73 @@ def test_malformed_serving_is_a_validation_result_over_the_api(
         "/api/models?dry_run=true", json={"yaml": yaml.safe_dump({**bad, "serving": serving})}
     )
     assert r_yaml.status_code == 200 and r_yaml.json()["valid"] is False
+
+
+def test_results_api_strips_known_private_seed_meta_and_keeps_public_meta(
+    tmp_path: Path,
+) -> None:
+    """Defensive redaction of supplied records: the named private seed identity keys are
+    dropped from every results response; other metadata is returned unchanged (this is a
+    named-key redaction, not a scrub of arbitrary secrets)."""
+    import json as _json
+
+    from crucible.security import PRIVATE_SEED_META_KEYS
+    from crucible.service.results import query_results
+
+    client, ctx, _ = _make_client(tmp_path)
+    raw = ctx.resolved_results_dir() / "_ci_smoke/raw/canary/results.jsonl"
+    raw.parent.mkdir(parents=True)
+    base = {
+        "study": "_ci_smoke",
+        "run_id": "canary",
+        "suite": "_smoke_math",
+        "task_id": "smoke-math-0000",
+        "model_id": "_mock-a",
+        "model_label": "A",
+        "thinking": False,
+        "score": 1.0,
+        "passed": True,
+    }
+    private = {
+        **base,
+        "seed_set": "private",
+        "seed": "#abcd…ef",
+        "content_masked": True,
+        "output_ref": "outputs/canary/p.json",
+        "meta": {
+            "seed_key": "FULL_PRIVATE_ID_CANARY",
+            "private_seed": "PRIVATE_SEED_CANARY",
+            "bucket": "4096",
+            "note": "public-note",
+        },
+    }
+    public = {
+        **base,
+        "seed_set": "public",
+        "seed": 1,
+        "output_ref": "outputs/canary/q.json",
+        "meta": {"private_seed": "PUBLIC_RECORD_CANARY", "bucket": "8192"},
+    }
+    raw.write_text(
+        "\n".join(_json.dumps(r, ensure_ascii=False) for r in (private, public)) + "\n",
+        encoding="utf-8",
+    )
+    canaries = ("FULL_PRIVATE_ID_CANARY", "PRIVATE_SEED_CANARY", "PUBLIC_RECORD_CANARY")
+    direct = query_results(ctx, study="_ci_smoke", run_id="canary")
+    by_set = {item["seed_set"]: item for item in direct["items"]}
+    assert set(by_set) == {"private", "public"}
+    assert by_set["private"]["meta"] == {"bucket": "4096", "note": "public-note"}
+    assert by_set["public"]["meta"] == {"bucket": "8192"}
+    assert by_set["private"]["seed"] == "#abcd…ef"  # the masked display is public
+    for item in direct["items"]:
+        assert not set(PRIVATE_SEED_META_KEYS) & set(item["meta"])
+    for query in (
+        "/api/results?study=_ci_smoke&run_id=canary",
+        "/api/results?study=_ci_smoke&seed_set=private",
+        "/api/results?study=_ci_smoke&bucket=4096",
+    ):
+        response = client.get(query)
+        assert response.status_code == 200, query
+        assert response.json()["items"], query
+        assert not any(canary in response.text for canary in canaries), query
+        assert "public-note" in response.text or "bucket=4096" not in query
