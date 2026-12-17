@@ -297,3 +297,62 @@ def test_existing_snapshot_symlink_is_refused_without_touching_its_target(tmp_pa
         snapshot_tool.write_immutable(out, "snap.json", "{}\n")
     assert stat.S_IMODE(elsewhere.stat().st_mode) == 0o644
     assert (out / "snap.json").is_symlink()
+
+
+_FIFO_CHILD = """
+import importlib.util, sys
+from pathlib import Path
+spec = importlib.util.spec_from_file_location("public_snapshot", sys.argv[1])
+module = importlib.util.module_from_spec(spec)
+sys.modules["public_snapshot"] = module
+spec.loader.exec_module(module)
+directory = Path(sys.argv[2])
+try:
+    if sys.argv[3] == "helper":
+        module._accept_identical_existing(directory / "snap.json", b"{}\\n")
+    else:
+        module.write_immutable(directory, "snap.json", "{}\\n")
+except module.SnapshotError as exc:
+    print("REFUSED", exc)
+    sys.exit(3)
+print("ACCEPTED")
+"""
+
+
+@pytest.mark.skipif(not hasattr(__import__("os"), "mkfifo"), reason="needs FIFOs")
+@pytest.mark.parametrize("entry", ["helper", "write_immutable"])
+def test_existing_snapshot_fifo_is_refused_without_blocking(tmp_path: Path, entry: str) -> None:
+    import os
+    import subprocess
+
+    out = tmp_path / "out"
+    out.mkdir()
+    fifo = out / "snap.json"
+    os.mkfifo(fifo)
+    other = tmp_path / "other.json"
+    other.write_text('{"keep": true}\n', encoding="utf-8")
+    try:
+        # A separate process with a timeout: a blocking open would hang this test run.
+        child = subprocess.run(
+            [
+                sys.executable,
+                "-I",
+                "-c",
+                _FIFO_CHILD,
+                str(REPO_ROOT / "scripts/public_snapshot.py"),
+                str(out),
+                entry,
+            ],
+            capture_output=True,
+            text=True,
+            timeout=20,
+            cwd=REPO_ROOT,
+        )
+    except subprocess.TimeoutExpired:
+        pytest.fail("opening an existing FIFO snapshot target blocked instead of refusing it")
+    assert child.returncode == 3, child.stdout + child.stderr
+    assert "not a regular file" in child.stdout
+    # The FIFO and unrelated files are left as they were; no temporary file is left behind.
+    assert stat.S_ISFIFO(os.lstat(fifo).st_mode)
+    assert other.read_text(encoding="utf-8") == '{"keep": true}\n'
+    assert sorted(p.name for p in out.iterdir()) == ["snap.json"]

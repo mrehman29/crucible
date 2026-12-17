@@ -163,7 +163,10 @@ def _accept_identical_existing(target: Path, data: bytes) -> None:
     """Accept an existing snapshot only if it is a regular file (not a symlink) with
     exactly ``data``; make it read-only through the same open descriptor."""
     try:
-        fd = os.open(target, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+        # O_NONBLOCK: opening a FIFO read-only would otherwise wait for a writer before the
+        # fstat check below could refuse it (no effect on regular-file reads).
+        flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+        fd = os.open(target, flags)
     except OSError as exc:  # ELOOP: a symlink at the final component
         raise SnapshotError(f"{target} exists but is not a regular file; refusing it") from exc
     try:

@@ -932,3 +932,67 @@ def test_srcset_with_tab_descriptor_to_an_inventoried_chart_bundles(
     extra = f'\n<img srcset="{chart}\t2x, data:image/png;base64,AA,BB 1x">\n'
     _regenerate(report, report.read_text(encoding="utf-8") + extra)
     assert _bundle(tmp_path, str(report), tmp_path / "ok.tgz").is_file()
+
+
+def _bundle_cli(root: Path, *argv: str) -> tuple[int, str]:
+    """Run the bundler in a child process with a timeout (a blocking open would hang)."""
+    import subprocess
+
+    try:
+        child = subprocess.run(
+            [
+                sys.executable,
+                str(REPO_ROOT / "scripts/report_bundle.py"),
+                "--root",
+                str(root),
+                *argv,
+            ],
+            capture_output=True,
+            text=True,
+            timeout=60,
+            cwd=root,
+        )
+    except subprocess.TimeoutExpired:
+        pytest.fail("the bundler blocked on a special file instead of refusing it")
+    return child.returncode, child.stdout + child.stderr
+
+
+@pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="needs FIFOs")
+def test_fifos_in_report_or_review_folders_are_refused_without_blocking(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import stat as stat_module
+
+    monkeypatch.chdir(tmp_path)
+    report, _ = _summary_report(tmp_path)
+    folder, digest, manifest_digest = bundle_tool.capture_review(
+        tmp_path, str(report), tmp_path / "rv"
+    )
+    # A captured chart replaced by a FIFO: refused before any read.
+    chart = next((folder / "charts").iterdir())
+    chart.unlink()
+    os.mkfifo(chart)
+    code, output = _bundle_cli(
+        tmp_path,
+        "--review",
+        str(folder),
+        "--expected-report-sha256",
+        digest,
+        "--expected-manifest-sha256",
+        manifest_digest,
+        "--out",
+        str(tmp_path / "x.tgz"),
+    )
+    assert code == 1 and "not a regular file" in output, output
+    assert stat_module.S_ISFIFO(os.lstat(chart).st_mode)
+    assert not (tmp_path / "x.tgz").exists()
+    # The report folder's fact_check.md replaced by a FIFO: capture refuses, writes nothing.
+    fact = report.parent / "fact_check.md"
+    fact.unlink()
+    os.mkfifo(fact)
+    code, output = _bundle_cli(
+        tmp_path, "--report", str(report), "--capture-review", str(tmp_path / "rv2")
+    )
+    assert code == 1 and "fact_check.md" in output, output
+    assert stat_module.S_ISFIFO(os.lstat(fact).st_mode)
+    assert not (tmp_path / "rv2").exists()
