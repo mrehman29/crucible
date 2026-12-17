@@ -459,8 +459,12 @@ def test_sections_without_one_checked_fingerprint_are_refused(
     assert not (tmp_path / "bad.tgz").exists()
 
 
+@pytest.mark.parametrize(
+    "template", ["summary", "blog", "leaderboard", "limitations", "hypotheses"]
+)
+@pytest.mark.parametrize("pooled", [False, True])
 def test_summary_without_a_fingerprint_is_refused_with_a_rerun_command(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, template: str, pooled: bool
 ) -> None:
     monkeypatch.chdir(tmp_path)
     report, _ = _summary_report(tmp_path)
@@ -468,13 +472,25 @@ def test_summary_without_a_fingerprint_is_refused_with_a_rerun_command(
     summary_path = tmp_path / "results/_ci_smoke/analysis/summary.json"
     summary = json.loads(summary_path.read_text(encoding="utf-8"))
     summary.pop("inputs_fingerprint")
+    if pooled:
+        summary["run_id"] = None
+        summary["requested_scope"] = {"kind": "pooled"}
     summary_path.write_text(json.dumps(summary), encoding="utf-8")
     ctx = ServiceContext(root_dir=tmp_path)
+    files_before = {
+        str(path): path.read_bytes() for path in (tmp_path / "report").rglob("*") if path.is_file()
+    }
     with pytest.raises(ServiceError, match="records no inputs fingerprint") as excinfo:
-        reports.generate_report(ctx, "_ci_smoke", template="summary", run_id="run1")
+        reports.generate_report(
+            ctx, "_ci_smoke", template=template, run_id=None if pooled else "run1"
+        )
     assert excinfo.value.status_code == 409
-    assert "crucible analyze --study _ci_smoke --run-id run1 --force" in str(excinfo.value)
+    scope = "" if pooled else " --run-id run1"
+    assert f"crucible analyze --study _ci_smoke{scope} --force" in str(excinfo.value)
     assert report.read_bytes() == before
+    assert files_before == {
+        str(path): path.read_bytes() for path in (tmp_path / "report").rglob("*") if path.is_file()
+    }
 
 
 def test_interrupted_regeneration_leaves_no_bundle(

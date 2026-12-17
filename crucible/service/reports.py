@@ -413,6 +413,13 @@ def _generate_report(
         return f"crucible report --study {study_dir.name} --template {name}{scope_args}"
 
     analyze_command = f"crucible analyze --study {study_dir.name}{scope_args} --force"
+    # Validate producer provenance before StrictUndefined templates or caveats read it.
+    if not isinstance(summary.get("inputs_fingerprint"), str):
+        raise ServiceError(
+            "This analysis records no inputs fingerprint, so a report cannot name the "
+            f"analysis it describes; re-run `{analyze_command}` and regenerate the report",
+            status_code=409,
+        )
 
     # Describe the current inference method only for an analysis that records it.
     method_current = summary.get("analysis_version") in CURRENT_METHOD_VERSIONS
@@ -571,12 +578,6 @@ def _generate_report(
     # inputs fingerprint, and the run id when the summary records one, so the bundle
     # manifest (built from these checked rows) always names the exact analysis snapshot.
     # They are fact rows, so the generation marker covers them.
-    if not isinstance(summary.get("inputs_fingerprint"), str):
-        raise ServiceError(
-            "This analysis records no inputs fingerprint, so a report cannot name the "
-            f"analysis it describes; re-run `{analyze_command}` and regenerate the report",
-            status_code=409,
-        )
     checked = {claim["source"] for claim in claims}
     if "/inputs_fingerprint" not in checked:
         claims.append(
