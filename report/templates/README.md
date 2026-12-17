@@ -48,6 +48,18 @@ format checks apply whenever the caveats are bound to the report's analysis.
 ## Chart links
 
 `summary` links each chart listed in `summary.json` through the `chart_link(id)` helper.
-After the fact check passes, the renderer draws those charts from the same persisted
-summary into `charts/<id>.png` next to the generated report, so every link resolves in a
-freshly generated report folder.
+The renderer draws each linked chart from the same persisted summary and, once the fact
+check passes, writes it next to the report as `charts/<id>-<sha256 prefix>.png`. The name
+is the file's content hash and the file is created once, read-only, and never replaced, so
+a report always points at the exact chart it was checked against: regenerating after the
+analysis changes adds new files instead of rewriting the ones an earlier report links to.
+Every link resolves in a freshly generated report folder.
+
+The Console's **Export .md** downloads only the Markdown file, not its companion charts.
+To share a report with working chart links, generate it locally and keep the folder
+together, for example:
+
+```bash
+uv run crucible report --study studies/<study> --template summary
+tar -czf <study>-report.tgz -C report/<study> latest   # or the run id folder
+```

@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
+import os
 import re
+import tempfile
 from importlib import resources
 from pathlib import Path
 from typing import Any
@@ -198,6 +201,32 @@ def _render_caveats(
     return "".join(parts), authored
 
 
+def _write_once(path: Path, data: bytes) -> None:
+    """Create ``path`` with ``data`` exactly once (read-only); never replace a file.
+
+    Chart files are content-addressed, so an existing file with the same name must hold
+    the same bytes; anything else is refused rather than overwritten.
+    """
+    fd, tmp_name = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
+    tmp = Path(tmp_name)
+    try:
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(data)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.chmod(tmp, 0o444)
+        try:
+            os.link(tmp, path)  # atomic and never replaces an existing entry
+        except FileExistsError:
+            if path.is_symlink() or not path.is_file() or path.read_bytes() != data:
+                raise ServiceError(
+                    f"Report chart {path.name} already exists with different content",
+                    status_code=409,
+                ) from None
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
 def _table_cell(value: Any) -> str:
     """Display form of a fact-check value inside one Markdown table cell.
 
@@ -356,19 +385,35 @@ def _generate_report(
         )
         return rendered
 
-    linked_charts: list[str] = []
+    # Companion PNGs, keyed by their content-addressed file name.
+    linked_charts: dict[str, bytes] = {}
     listed_charts = {str(item) for item in summary.get("charts", [])}
 
     def chart_link(chart_id: Any) -> str:
-        # Companion PNGs are rendered from this same persisted summary into the report's
-        # own folder (after the fact check passes), so the link resolves wherever the
-        # report is generated, not only in a tracked publication tree.
+        # Each linked chart is rendered here from this same persisted summary and named by
+        # its content hash, so the link pins the exact evidence this report was checked
+        # against: a later report never rewrites the file an earlier report points to.
         chart = str(chart_id)
         if chart not in listed_charts or not _CHART_ID.fullmatch(chart):
             raise ServiceError(f"Unknown chart {chart!r} in analysis summary", status_code=409)
-        if chart not in linked_charts:
-            linked_charts.append(chart)
-        return f"{REPORT_CHART_DIR}/{chart}.png"
+        from analysis.charts import render_chart
+
+        try:
+            data = render_chart(
+                study=study_dir.name,
+                chart_id=chart,
+                ext="png",
+                results_dir=ctx.resolved_results_dir(),
+                summary=summary,
+            )
+        except (FileNotFoundError, ValueError, KeyError) as exc:
+            raise ServiceError(
+                f"Chart {chart!r} could not be rendered from the analysis summary",
+                status_code=409,
+            ) from exc
+        name = f"{chart}-{hashlib.sha256(data).hexdigest()[:16]}.png"
+        linked_charts[name] = data
+        return f"{REPORT_CHART_DIR}/{name}"
 
     def render(name: str) -> str:
         return env.get_template(f"{name}.md.j2").render(
@@ -445,41 +490,23 @@ def _generate_report(
     from analysis._io import atomic_write_text
 
     if linked_charts:
-        from analysis._io import atomic_write_bytes
-        from analysis.charts import render_chart
-
-        rendered_charts: dict[str, bytes] = {}
-        for chart in linked_charts:
-            try:
-                rendered_charts[chart] = render_chart(
-                    study=study_dir.name,
-                    chart_id=chart,
-                    ext="png",
-                    results_dir=ctx.resolved_results_dir(),
-                    summary=summary,
-                )
-            except (FileNotFoundError, ValueError, KeyError) as exc:
-                raise ServiceError(
-                    f"Chart {chart!r} could not be rendered from the analysis summary",
-                    status_code=409,
-                ) from exc
         # Confine the folder and every destination to this report's own folder (out_path
         # was already validated against the reports root) before any write: a `charts` or
-        # `<id>.png` symlink leading anywhere else, a sibling report included, is refused.
+        # chart-file symlink leading anywhere else, a sibling report included, is refused.
         report_dir = out_path.parent
         try:
             chart_dir = resolve_contained_path(report_dir, REPORT_CHART_DIR)
             chart_paths = {
-                chart: resolve_contained_path(report_dir, f"{REPORT_CHART_DIR}/{chart}.png")
-                for chart in rendered_charts
+                name: resolve_contained_path(report_dir, f"{REPORT_CHART_DIR}/{name}")
+                for name in linked_charts
             }
             if not all(path.parent == chart_dir for path in chart_paths.values()):
                 raise PathContainmentError("Chart file resolves outside the chart folder")
         except PathContainmentError as exc:
             raise ServiceError("Invalid report chart path", status_code=403) from exc
         chart_dir.mkdir(parents=True, exist_ok=True)
-        for chart, data in rendered_charts.items():
-            atomic_write_bytes(chart_paths[chart], data)
+        for name, data in linked_charts.items():
+            _write_once(chart_paths[name], data)
     atomic_write_text(out_path, content if content.endswith("\n") else content + "\n")
     fact_path = out_path.parent / "fact_check.md"
     existing = fact_path.read_text(encoding="utf-8") if fact_path.exists() else "# Fact Check\n"

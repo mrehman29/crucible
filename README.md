@@ -101,12 +101,16 @@ Compare generation speed (`tok/s`), time-to-first-token (`TTFT`), VRAM telemetry
 ### 6. Deterministic Publication Charts (`/charts/:study`)
 Preview and export vector (`SVG`), high-DPI (`PNG`), and social-square (`1080×1080 PNG`) charts rendered directly from `summary.json`.
 
+> **Square exports:** get the 1080×1080 files from **Export all (.zip)**, which contains `<id>_1080.png` for every chart. The individual `1080²` link currently downloads the standard 1600×900 PNG.
+
 > **Downloads vs. preview:** the `PNG` / `SVG` / `1080²` links (here and on the Results page) serve the chart files rendered once for the persisted analysis. They do not follow the run or thinking-mode selection shown in the on-page preview, so a download can differ from what the preview currently shows.
 
 ![Analysis Charts](docs/screenshots/04-analysis-charts.png)
 
 ### 7. Pointer Fact-Checked Reports (`/reports/:study`)
 Generate `summary`, `leaderboard`, `hypotheses`, `limitations`, and `blog` Markdown artifacts. Key numeric claims are validated via JSON Pointer against `summary.json`—any mismatch blocks export (`HTTP 409`).
+
+> **Export .md is Markdown only:** a generated `summary` links companion chart files (`charts/<id>-<hash>.png`, content-addressed and never overwritten) that are written next to the report on the server but are not part of the Console download. To share a report with working chart links, generate it with the CLI and keep the report folder together; see [`report/templates/README.md`](report/templates/README.md#chart-links).
 
 ![Fact-Checked Reports](docs/screenshots/06-fact-checked-reports.png)
 

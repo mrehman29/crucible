@@ -1,6 +1,6 @@
 import { Link, useParams } from 'react-router-dom';
 import { call, client } from '../../api/client';
-import { analysisEfficiency, analysisRows, toStudy, type EfficiencyRow } from '../../api/adapters';
+import { analysisEfficiency, analysisRows, efficiencyCsvName, efficiencyScope, toStudy, type EfficiencyRow } from '../../api/adapters';
 import { usePageMeta, useShellData } from '../../app/shellData';
 import { useApi } from '../../lib/useApi';
 import { Banner, Busy, Card, ErrorBanner, SkeletonCard, Stat, StateMessage, StatusBadge } from '../../components/ui';
@@ -21,6 +21,7 @@ export function Efficiency() {
   const spec = detail.data ? toStudy(detail.data.study as Record<string, unknown> & { name: string }) : null;
   const hasEfficiencySuite = spec ? spec.suites.some((s) => /efficiency/.test(s)) : true;
   const rows = a ? analysisEfficiency(a, mode) : [];
+  const scope = a ? efficiencyScope(a, mode) : 'all';
   const shell = useShellData();
   const modelRows = a ? analysisRows(a, mode) : [];
   const order = modelRows.map((r) => r.label);
@@ -56,10 +57,10 @@ export function Efficiency() {
         disabled={!rows.length}
         onClick={() =>
           downloadText(
-            `${study}-${runId ?? 'latest'}-efficiency.csv`,
+            efficiencyCsvName(study, runId, scope),
             toCsv([
-              ['label', 'gen_tok_per_s', 'ttft_s', 'peak_vram_gb', 'offload_layers', 'tokens_per_correct', 'runs', 'engine_label'],
-              ...rows.map((r) => [r.label, r.genTokS, r.ttftS, r.peakVramGb, r.offloadLayers, r.tokensPerCorrect, r.runs, r.engineLabel]),
+              ['label', 'thinking', 'gen_tok_per_s', 'ttft_s', 'peak_vram_gb', 'offload_layers', 'tokens_per_correct', 'runs', 'engine_label'],
+              ...rows.map((r) => [r.label, scope, r.genTokS, r.ttftS, r.peakVramGb, r.offloadLayers, r.tokensPerCorrect, r.runs, r.engineLabel]),
             ]),
           )
         }

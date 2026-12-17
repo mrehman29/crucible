@@ -1,3 +1,7 @@
+import { pairedDifferencesCaption, SUITE_COMPARISON_DOWNLOAD } from '../../src/features/charts/Charts';
+import { comparisonForestSub } from '../../src/features/comparisons/Comparisons';
+import { chartLinkLabel } from '../../src/features/common/ChartLinks';
+import { REPORT_EXPORT_NOTE } from '../../src/features/reports/Reports';
 import { describe, expect, it } from 'vitest';
 import { analysisSeedSets, type Analysis } from '../../src/api/adapters';
 import { comparisonHref, LEADERBOARD_EXPORT_LABEL, resultsScoreScope, resultsToolbarControls } from '../../src/features/results/Results';
@@ -48,5 +52,34 @@ describe('Results score scope labels', () => {
     expect(pooled.has('run')).toBe(false);
     expect(pooled.get('thinking')).toBe('on');
     expect(comparisonHref('s', 'C3', {})).toBe('/comparisons/s?c=C3');
+  });
+});
+
+describe('paired-difference captions', () => {
+  it('describes CI-only rows without implying Holm evidence', () => {
+    const c = pairedDifferencesCaption([{ pHolm: null }]);
+    expect(c.sub).toContain('CI-only verdict');
+    expect(c.foot).toContain('Filled = CI excludes 0 (CI-only).');
+    expect(c.foot).toContain('persisted suite-comparison chart');
+  });
+  it('keeps the Holm rule for older overall rows', () => {
+    const c = pairedDifferencesCaption([{ pHolm: 0.2 }]);
+    expect(c.sub).toContain('Holm-adjusted verdict (older analysis)');
+    expect(c.foot).toContain('Filled = CI excludes 0 and Holm p < 0.05');
+    expect(c.foot).toContain('Holm p ≥ 0.05');
+    expect(c.foot).not.toContain('(CI-only).');
+    expect(pairedDifferencesCaption([{ pHolm: 0.01 }, { pHolm: null }]).sub).toContain('CI-only and Holm-adjusted rows');
+  });
+  it('labels the comparisons subtitle by the overall row it actually shows', () => {
+    expect(comparisonForestSub({ pHolm: null })).toContain('Crucible Score row: CI only.');
+    expect(comparisonForestSub({ pHolm: 0.3 })).toContain('(older analysis): same Holm rule');
+    expect(comparisonForestSub(undefined)).not.toContain('Crucible Score');
+  });
+  it('names the persisted download as the suite-comparison chart', () => {
+    expect(chartLinkLabel('PNG', SUITE_COMPARISON_DOWNLOAD)).toContain('suite-comparison chart');
+    expect(chartLinkLabel('PNG')).toContain('persisted analysis chart');
+  });
+  it('states that the Markdown export carries no chart files', () => {
+    expect(REPORT_EXPORT_NOTE).toMatch(/Markdown only/);
   });
 });

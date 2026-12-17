@@ -1,5 +1,5 @@
 ---
-inputs_fingerprint: c80e7fdaeda350c4e28d379bac08eac7cacccfffc2e25b9cd45a49bacae98bfa
+inputs_fingerprint: 7dfd698a726142fb870d63ee8fce712cf91eee4a498609a2aee662004a3b388b
 ---
 - **H2 post-hoc speed filter:** the decode-window filter (`latency_s - ttft_s < 0.05s`, i.e. 50ms) was selected after viewing the results, so H2 depends on a results-seen analysis choice. Without the filter the pooled M1/M3 speed ratio was about 0.86× and H2 was rejected; with it the paired estimate is {{fact:/hypotheses/H2/observed|.2f}}× and H2 is {{fact:/hypotheses/H2/verdict}}. The rule excludes all thinking-off S6 speed rows (8 per model).
 - **H1 inference:** overall-score differences are CI-only and have null p-values. Suite rows use exact McNemar tests with Holm adjustment within each mode's suite-row family.

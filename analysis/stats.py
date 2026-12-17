@@ -36,12 +36,18 @@ def bootstrap_ci(
     task_ids: list[str] | None = None,
     seed: int = BOOTSTRAP_SEED,
 ) -> list[float]:
-    """Return a deterministic percentile bootstrap CI clustered by task."""
+    """Return a deterministic percentile bootstrap CI clustered by task.
+
+    Each replicate resamples whole task clusters and reports the mean over the resampled
+    pairs (sum of their values divided by their number), the same pair-weighted mean the
+    callers report as the point estimate, so tasks with more repeats weigh the same in both.
+
+    Fewer than two independent task clusters (one value, or repeats of a single task) give
+    no interval: every replicate would repeat the same cluster. The result is then
+    ``[None, None]``; callers keep their point estimate and counts.
+    """
     if not values:
         return [None, None]  # type: ignore[list-item]
-    if len(values) == 1:
-        value = float(values[0])
-        return [value, value]
     rng = random.Random(seed)
     if task_ids is not None and len(task_ids) != len(values):
         raise ValueError("task_ids must have the same length as values")
@@ -53,11 +59,15 @@ def bootstrap_ci(
         for task_id, value in zip(task_ids, values, strict=True):
             grouped[str(task_id)].append(value)
         strata = [grouped[key] for key in sorted(grouped)]
+    if len(strata) < 2:
+        return [None, None]  # type: ignore[list-item]
     n = len(strata)
     estimates = []
     for _ in range(BOOTSTRAP_RESAMPLES):
         sampled = [strata[rng.randrange(n)] for _ in range(n)]
-        estimates.append(sum(sum(group) / len(group) for group in sampled) / n)
+        estimates.append(
+            sum(sum(group) for group in sampled) / sum(len(group) for group in sampled)
+        )
     estimates.sort()
     return [estimates[int(0.025 * len(estimates))], estimates[int(0.975 * len(estimates)) - 1]]
 
@@ -93,7 +103,8 @@ def _group_stats(rows: list[dict[str, Any]]) -> dict[str, Any]:
         "mean": sum(scores) / len(scores) if scores else None,
         "score": 100.0 * sum(scores) / len(scores) if scores else None,
         "ci": [
-            100.0 * x for x in bootstrap_ci(scores, task_ids=[str(row["task_id"]) for row in rows])
+            None if x is None else 100.0 * x
+            for x in bootstrap_ci(scores, task_ids=[str(row["task_id"]) for row in rows])
         ]
         if scores
         else [None, None],
@@ -242,6 +253,21 @@ def _score_weights(dataset: Dataset) -> dict[str, float]:
     }
 
 
+def _positive_score_suites(dataset: Dataset) -> set[str]:
+    """Suites that contribute to the weighted Crucible Score (weight above zero)."""
+    return {suite for suite, weight in _score_weights(dataset).items() if weight > 0}
+
+
+def _suite_bootstrap_varies(tasks_per_suite: list[int]) -> bool:
+    """A suite-stratified bootstrap varies only if some suite has two or more task clusters."""
+    return any(count >= 2 for count in tasks_per_suite)
+
+
+def _task_clusters(pairs: list[tuple[dict[str, Any], dict[str, Any]]]) -> int:
+    """Number of distinct suite-task clusters behind a set of matched pairs."""
+    return len({(str(pair[0]["suite"]), str(pair[0]["task_id"])) for pair in pairs})
+
+
 def _weighted_score(rows: list[dict[str, Any]], dataset: Dataset) -> float | None:
     weights = _score_weights(dataset)
     values: list[tuple[float, float]] = []
@@ -282,6 +308,9 @@ def _weighted_score_ci(rows: list[dict[str, Any]], dataset: Dataset) -> list[flo
             by_suite_task[suite][str(row["task_id"])].append(float(row["score"]))
     if not by_suite_task:
         return [None, None]
+    if not _suite_bootstrap_varies([len(tasks) for tasks in by_suite_task.values()]):
+        # Each suite resamples only within itself: one task per suite gives no interval.
+        return [None, None]
     task_summaries: dict[str, list[tuple[float, int]]] = {
         suite: [(sum(scores), len(scores)) for _, scores in sorted(tasks.items())]
         for suite, tasks in sorted(by_suite_task.items())
@@ -321,6 +350,11 @@ def _cluster_score_differences(
     weighted B: the observed ratio and each replicate are computed from the same resampled
     suite-task clusters for both models, and need a positive weighted B (the observed value
     is None otherwise, and replicates with a non-positive denominator are discarded).
+
+    Only suites with a positive weight contribute, to the estimate and to the returned
+    pair count alike. Resampling is stratified by suite, so unless some contributing suite has
+    two or more task clusters every replicate repeats the same tasks: the observed value is
+    kept but the CI is unavailable.
     """
 
     def contrast(a_value: float | None, b_value: float | None) -> float | None:
@@ -341,8 +375,9 @@ def _cluster_score_differences(
 
     lm = {keys(row): row for row in left}
     rm = {keys(row): row for row in right}
-    common = sorted(set(lm) & set(rm), key=str)
-    pairs = [(lm[key], rm[key]) for key in common]
+    positive = _positive_score_suites(dataset)
+    common = sorted((set(lm) & set(rm)), key=str)
+    pairs = [(lm[key], rm[key]) for key in common if str(key[0]) in positive]
     observed_left = _weighted_score([pair[0] for pair in pairs], dataset)
     observed_right = _weighted_score([pair[1] for pair in pairs], dataset)
     observed = contrast(observed_left, observed_right)
@@ -353,6 +388,14 @@ def _cluster_score_differences(
         by_suite_task[str(pair[0]["suite"])][str(pair[0]["task_id"])].append(pair)
     if not by_suite_task:
         return observed, [], []
+    if not _suite_bootstrap_varies([len(tasks) for tasks in by_suite_task.values()]):
+        # Resampling is stratified by suite, so with no suite holding two task clusters
+        # every replicate repeats the same tasks: keep the estimate, report no CI.
+        return (
+            observed,
+            cast(list[float], [None, None]),
+            [str(pair[0]["task_id"]) for pair in pairs],
+        )
     task_summaries: dict[str, list[tuple[float, int, float, int]]] = {}
     for suite, tasks in by_suite_task.items():
         task_summaries[suite] = [
@@ -413,6 +456,9 @@ def _cluster_ratio(
     for pair in pairs:
         clusters[(str(pair[0]["suite"]), str(pair[0]["task_id"]))].append(pair)
     cluster_keys = sorted(clusters)
+    if len(cluster_keys) < 2:
+        # One task cluster: every replicate repeats it, so no interval is estimated.
+        return observed, [None, None], len(pairs)
     rng = random.Random(BOOTSTRAP_SEED)
     estimates: list[float] = []
     for _ in range(BOOTSTRAP_RESAMPLES):
@@ -498,10 +544,20 @@ def _efficiency(rows: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
-def _fairness(dataset: Dataset, label_a: str, label_b: str) -> dict[str, Any]:
-    """Check the configured environment identity before speed comparisons."""
-    rows_a = [row for row in dataset.records if row["model_label"] == label_a]
-    rows_b = [row for row in dataset.records if row["model_label"] == label_b]
+def _fairness(
+    dataset: Dataset,
+    label_a: str,
+    label_b: str,
+    records: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """Check the configured environment identity before speed comparisons.
+
+    ``records`` limits the check to the rows that supply the compared values (for example
+    one thinking mode); by default every record of the two models is checked.
+    """
+    source = dataset.records if records is None else records
+    rows_a = [row for row in source if row["model_label"] == label_a]
+    rows_b = [row for row in source if row["model_label"] == label_b]
     if not dataset.study.fairness.same_engine_required:
         return {"comparable": True, "reason": "same_engine_required is disabled"}
     fields = ("engine", "engine_version", "backend_version")
@@ -518,6 +574,10 @@ def _fairness(dataset: Dataset, label_a: str, label_b: str) -> dict[str, Any]:
     if len({tuple(identity.values()) for identity in identities}) != 1:
         return {"comparable": False, "reason": "engine, engine_version, or backend_version differs"}
     return {"comparable": True, "reason": "environment identity matches"}
+
+
+# Hypothesis metrics with an explicit value mapping; a study suite id is also accepted.
+SUPPORTED_HYPOTHESIS_METRICS = frozenset({"crucible_score", "gen_tok_per_s"})
 
 
 def _hypotheses(dataset: Dataset) -> list[dict[str, Any]]:
@@ -565,10 +625,23 @@ def _hypotheses(dataset: Dataset) -> list[dict[str, Any]]:
         ]
 
         metric = check.metric
-        score_suites = set(_score_weights(dataset))
+        if metric not in SUPPORTED_HYPOTHESIS_METRICS and metric not in dataset.study.suites:
+            # Fail closed: other metrics (for example ttft_s or peak_vram_gb) pass study
+            # validation but have no value mapping here, and must never fall back to scores.
+            raise AnalysisError(
+                f"hypothesis {hypothesis.id}: metric {metric!r} is not supported by the "
+                "analysis engine (supported: crucible_score, gen_tok_per_s, or one of the "
+                "study's suite ids)"
+            )
+        score_suites = _positive_score_suites(dataset)
+        # A suite id as the metric restricts every input to that suite before pairing.
+        suite_metric = metric if metric in dataset.study.suites else None
         if metric == "crucible_score":
             pooled_left = [row for row in pooled_left if row["suite"] in score_suites]
             pooled_right = [row for row in pooled_right if row["suite"] in score_suites]
+        elif suite_metric is not None:
+            pooled_left = [row for row in pooled_left if row["suite"] == suite_metric]
+            pooled_right = [row for row in pooled_right if row["suite"] == suite_metric]
 
         def paired_values(
             left_rows: list[dict[str, Any]],
@@ -683,6 +756,9 @@ def _hypotheses(dataset: Dataset) -> list[dict[str, Any]]:
             if metric == "crucible_score":
                 left = [row for row in left if row["suite"] in score_suites]
                 right = [row for row in right if row["suite"] in score_suites]
+            elif suite_metric is not None:
+                left = [row for row in left if row["suite"] == suite_metric]
+                right = [row for row in right if row["suite"] == suite_metric]
             mode_ci: list[float | None]
             if metric == "crucible_score":
                 mode_observed, raw_mode_ci, mode_task_ids = _cluster_score_differences(
@@ -711,6 +787,8 @@ def _hypotheses(dataset: Dataset) -> list[dict[str, Any]]:
                     mode_diff = sum(mode_values) / len(mode_values) if mode_values else None
                     task_ids = [str(left_row["task_id"]) for left_row, _ in mode_pairs]
                     mode_ci = cast(list[float | None], bootstrap_ci(mode_values, task_ids=task_ids))
+                    if _task_clusters(mode_pairs) < 2:
+                        mode_ci = [None, None]
             mode_rows.append(
                 {
                     "label": "on" if mode else "off",
@@ -741,6 +819,8 @@ def _hypotheses(dataset: Dataset) -> list[dict[str, Any]]:
             observed, ci, ratio_n = ratio_helper(valid_pairs)
         else:
             ci = cast(list[float | None], bootstrap_ci(diffs, task_ids=task_ids))
+            if _task_clusters(valid_pairs) < 2:
+                ci = [None, None]
             observed = (
                 values[0] - values[1] if values[0] is not None and values[1] is not None else None
             )
@@ -762,14 +842,22 @@ def _hypotheses(dataset: Dataset) -> list[dict[str, Any]]:
             )
             observed = None
         else:
-            crosses = ci[0] is None or ci[1] is None or ci[0] <= threshold <= ci[1]
+            ci_lo, ci_hi = ci[0], ci[1]
+            no_ci = ci_lo is None or ci_hi is None
+            crosses = ci_lo is None or ci_hi is None or ci_lo <= threshold <= ci_hi
             ci_side = (
                 _passes(ci[0], op, threshold)
                 if ci[0] is not None and ci[1] is not None and not crosses
                 else None
             )
             verdict = "inconclusive" if crosses else ("supported" if ci_side else "rejected")
-            reason = "confidence interval crosses threshold" if crosses else "threshold comparison"
+            reason = (
+                "no confidence interval (fewer than two task clusters)"
+                if no_ci
+                else "confidence interval crosses threshold"
+                if crosses
+                else "threshold comparison"
+            )
         output.append(
             {
                 "id": hypothesis.id,
@@ -910,7 +998,9 @@ def analyze_dataset(dataset: Dataset, *, inputs_fingerprint: str | None = None) 
     eligible_comparisons = [item for item in comparisons if item["n"] > 0]
     for comp_record, p_holm in zip(eligible_comparisons, _holm(raw_ps), strict=True):
         comp_record["p_holm"] = p_holm
-        if comp_record["n"] < 2:
+        if comp_record["n"] < 2 or comp_record["ci"][0] is None or comp_record["ci"][1] is None:
+            # One task cluster (or one pair) gives no CI: no directional verdict, whatever
+            # the McNemar p-value says.
             comp_record["verdict"] = "insufficient_data"
         elif (
             comp_record["ci"][0] is not None
@@ -1144,7 +1234,7 @@ def analyze_dataset(dataset: Dataset, *, inputs_fingerprint: str | None = None) 
                 "p": overall_p,
                 "p_holm": None,
                 "n": len(obs_task_ids),
-                "verdict": "insufficient_data" if obs_diff is None else "inconclusive",
+                "verdict": "insufficient_data",
             }
             if (
                 obs_diff is not None
@@ -1176,7 +1266,10 @@ def analyze_dataset(dataset: Dataset, *, inputs_fingerprint: str | None = None) 
                     "p": s_p if s_diffs else None,
                     "p_holm": None,
                     "n": len(s_diffs),
-                    "verdict": "no_significant_difference" if s_diffs else "insufficient_data",
+                    # No CI (one task cluster): no directional verdict despite McNemar.
+                    "verdict": "no_significant_difference"
+                    if s_diffs and pts_ci[0] is not None
+                    else "insufficient_data",
                 }
                 if s_diffs:
                     raw_rows.append((s_row, s_p))
@@ -1188,7 +1281,7 @@ def analyze_dataset(dataset: Dataset, *, inputs_fingerprint: str | None = None) 
                     "b": comparison.b,
                     "question": comparison.question,
                     "rows": c_rows,
-                    "fairness": _fairness(dataset, comparison.a, comparison.b),
+                    "fairness": _fairness(dataset, comparison.a, comparison.b, filtered),
                 }
             )
         for (target_row, _), adj_p in zip(

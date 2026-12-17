@@ -3,7 +3,7 @@
 ## QuantDuel: Qwen4-35B-A3B (official Q4 vs Unsloth Q5_K_XL) vs Qwen3.8-27B
 
 **Question:** QuantDuel: Qwen4-35B-A3B (official Q4 vs Unsloth Q5_K_XL) vs Qwen3.8-27B
-**Inputs fingerprint:** `c80e7fdaeda350c4e28d379bac08eac7cacccfffc2e25b9cd45a49bacae98bfa`
+**Inputs fingerprint:** `7dfd698a726142fb870d63ee8fce712cf91eee4a498609a2aee662004a3b388b`
 **Results:** 20592
 
 ## Findings
@@ -205,13 +205,13 @@ manual hypothesis
 
 
 ## Charts
-- [suite_scores](charts/suite_scores.png)
-- [comparisons](charts/comparisons.png)
-- [speed](charts/speed.png)
-- [thinking_effect](charts/thinking_effect.png)
-- [long_context](charts/long_context.png)
-- [format_failures](charts/format_failures.png)
-- [tag_groups](charts/tag_groups.png)
+- [suite_scores](charts/suite_scores-afd1b1f9afb832a2.png)
+- [comparisons](charts/comparisons-60a8acd1b5e42cbe.png)
+- [speed](charts/speed-72ca228ccbcef66f.png)
+- [thinking_effect](charts/thinking_effect-5e1bac3bdefe369d.png)
+- [long_context](charts/long_context-3d1b8680782b59f5.png)
+- [format_failures](charts/format_failures-c97c94f2d8753953.png)
+- [tag_groups](charts/tag_groups-0a8ada985e1f62ad.png)
 
 
 ## Limitations

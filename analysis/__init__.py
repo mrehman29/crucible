@@ -8,10 +8,17 @@ from typing import Any
 from .load import load_dataset
 from .stats import analyze_dataset
 
-ANALYSIS_VERSION = "wp6-analysis-v8"
+ANALYSIS_VERSION = "wp6-analysis-v9"
 
 
 def _inputs_fingerprint(dataset: Any, *, studies_dir: Path, models_dir: Path) -> str:
+    """Digest of the analysis inputs, independent of where the checkout lives.
+
+    Each input is identified by a path relative to its own root (results, studies or
+    models directory) plus its bytes, together with the analysis scope (run id or pooled)
+    and ``ANALYSIS_VERSION``. Identical inputs therefore hash the same in any checkout,
+    while different raw files, specs, scope or engine version change the digest.
+    """
     digest = hashlib.sha256()
 
     def add(path: str, data: bytes) -> None:
@@ -21,14 +28,24 @@ def _inputs_fingerprint(dataset: Any, *, studies_dir: Path, models_dir: Path) ->
         digest.update(len(data).to_bytes(8, "big"))
         digest.update(data)
 
-    for source in dataset.source_files:
+    def relative(path: Path, root: Path) -> str:
+        resolved = path.resolve()
+        try:
+            return resolved.relative_to(root.resolve()).as_posix()
+        except ValueError:
+            # Outside the expected root: fall back to the file name, never an absolute path.
+            return resolved.name
+
+    results_root = Path(dataset.analysis_dir).parent.parent
+    add("SCOPE", ("pooled" if dataset.run_id is None else f"run:{dataset.run_id}").encode())
+    for source in sorted(dataset.source_files, key=lambda item: relative(Path(item), results_root)):
         source_path = Path(source)
-        add(str(source_path), source_path.read_bytes())
+        add(f"results/{relative(source_path, results_root)}", source_path.read_bytes())
     study_path = studies_dir / dataset.study_name / "study.yaml"
-    add(str(study_path), study_path.read_bytes())
+    add(f"studies/{dataset.study_name}/study.yaml", study_path.read_bytes())
     for model_id in sorted(set(dataset.study.models.values())):
         model_path = models_dir / f"{model_id}.yaml"
-        add(str(model_path), model_path.read_bytes())
+        add(f"models/{model_id}.yaml", model_path.read_bytes())
     add("ANALYSIS_VERSION", ANALYSIS_VERSION.encode("ascii"))
     return digest.hexdigest()
 

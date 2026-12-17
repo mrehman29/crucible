@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { call, client, type Schemas } from '../../api/client';
-import { toHost, type HostView } from '../../api/adapters';
+import { mergeProbedEnv, toHost, type HostView } from '../../api/adapters';
 import { usePageMeta, useShellData } from '../../app/shellData';
 import { useApi, useMutation } from '../../lib/useApi';
 import { Banner, Busy, Card, ErrorBanner, SkeletonCard, StateMessage, StatusBadge, useToast } from '../../components/ui';
@@ -21,6 +21,7 @@ export function Hosts() {
   const recheck = useMutation(async () => {
     const r = await call(client.POST('/api/env/check'));
     q.setData(r);
+    shell.recordProbe(r);
     shell.refresh();
     const hosts = (r.hosts ?? []).map(toHost);
     const bad = hosts.filter(isDown).length;
@@ -30,7 +31,8 @@ export function Hosts() {
   if (q.error && !q.data) return <ErrorBanner error={q.error} onRetry={q.reload} what="Hosts" />;
   if (!q.data) return q.slow ? <Busy busy label="hosts"><SkeletonCard rows={4} /></Busy> : <div aria-busy="true" />;
 
-  const env = q.data;
+  // A later unprobed reload keeps the hosts the last explicit check already verified.
+  const env = mergeProbedEnv(q.data, shell.probe) ?? q.data;
   const hosts = (env.hosts ?? []).map(toHost);
   const errors = (
     <>

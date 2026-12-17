@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import re
 import shutil
 from pathlib import Path
@@ -21,6 +22,21 @@ from .conftest import result, write_jsonl
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 RUNNER = CliRunner()
+
+
+def _chart_file(root: Path, summary: dict[str, Any], index: int = 0) -> str:
+    """Content-addressed companion file name the summary report links for one chart."""
+    from analysis.charts import render_chart
+
+    chart = summary["charts"][index]
+    data = render_chart(
+        study=summary["study"],
+        chart_id=chart,
+        ext="png",
+        results_dir=root / "results",
+        summary=summary,
+    )
+    return f"{chart}-{hashlib.sha256(data).hexdigest()[:16]}.png"
 
 
 def _fixture_root(tmp_path: Path) -> None:
@@ -673,10 +689,15 @@ def test_leaderboard_counts_graded_results_and_summary_links_charts(
     links = re.findall(r"^- \[([a-z0-9_]+)\]\(([^)]+)\)$", content, flags=re.M)
     assert [name for name, _ in links] == summary["charts"]
     for chart, target in links:
-        assert target == f"charts/{chart}.png"
+        match = re.fullmatch(rf"charts/{chart}-([0-9a-f]{{16}})\.png", target)
+        assert match is not None, target
         resolved = (report_dir / target).resolve()
         assert resolved.is_relative_to(report_dir.resolve())
-        assert resolved.read_bytes().startswith(b"\x89PNG\r\n\x1a\n")
+        data = resolved.read_bytes()
+        assert data.startswith(b"\x89PNG\r\n\x1a\n")
+        # Content-addressed and read-only.
+        assert hashlib.sha256(data).hexdigest()[:16] == match.group(1)
+        assert not resolved.stat().st_mode & 0o222
         assert f"`../charts/{chart}.png`" not in content
 
 
@@ -791,7 +812,7 @@ def test_companion_charts_refuse_symlinks_leading_outside_reports_root(
         (run_dir / "charts").mkdir()
         victim = outside / "victim.png"
         victim.write_bytes(b"keep")
-        (run_dir / "charts" / f"{summary['charts'][0]}.png").symlink_to(victim)
+        (run_dir / "charts" / _chart_file(tmp_path, summary)).symlink_to(victim)
     with pytest.raises(ServiceError) as excinfo:
         reports.generate_report(ctx, "_ci_smoke", template="summary", run_id="run1")
     assert excinfo.value.status_code == 403
@@ -815,7 +836,7 @@ def test_companion_charts_refuse_symlinks_into_a_sibling_report(
     (sibling / "charts").mkdir(parents=True)
     victim = sibling / "summary.md"
     victim.write_text("sibling report\n", encoding="utf-8")
-    sibling_chart = sibling / "charts" / f"{summary['charts'][0]}.png"
+    sibling_chart = sibling / "charts" / _chart_file(tmp_path, summary)
     sibling_chart.write_bytes(b"sibling chart")
     run_dir = tmp_path / "report/_ci_smoke/run1"
     run_dir.mkdir(parents=True)
@@ -823,7 +844,7 @@ def test_companion_charts_refuse_symlinks_into_a_sibling_report(
         (run_dir / "charts").symlink_to(sibling / "charts", target_is_directory=True)
     else:
         (run_dir / "charts").mkdir()
-        (run_dir / "charts" / f"{summary['charts'][0]}.png").symlink_to(victim)
+        (run_dir / "charts" / _chart_file(tmp_path, summary)).symlink_to(victim)
     with pytest.raises(ServiceError) as excinfo:
         reports.generate_report(ctx, "_ci_smoke", template="summary", run_id="run1")
     assert excinfo.value.status_code == 403
@@ -832,3 +853,118 @@ def test_companion_charts_refuse_symlinks_into_a_sibling_report(
     assert sorted(p.name for p in (sibling / "charts").iterdir()) == [sibling_chart.name]
     assert not (run_dir / "summary.md").exists()
     assert not (run_dir / "fact_check.md").exists()
+
+
+def _fingerprint_at(root: Path, run_id: str | None = "run1") -> str:
+    dataset = analysis.load_dataset(
+        "_ci_smoke",
+        run_id=run_id,
+        results_dir=root / "results",
+        studies_dir=root / "studies",
+        models_dir=root / "models",
+    )
+    return analysis._inputs_fingerprint(
+        dataset, studies_dir=root / "studies", models_dir=root / "models"
+    )
+
+
+def test_inputs_fingerprint_is_independent_of_checkout_location(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    first = tmp_path / "checkout-a"
+    _fixture_root(first)
+    moved = tmp_path / "elsewhere" / "checkout-b"
+    shutil.copytree(first, moved)
+    original = _fingerprint_at(first)
+    assert _fingerprint_at(moved) == original
+    # Relative and absolute roots give the same digest too.
+    monkeypatch.chdir(moved)
+    relative = analysis.load_dataset(
+        "_ci_smoke",
+        run_id="run1",
+        results_dir=Path("results"),
+        studies_dir=Path("studies"),
+        models_dir=Path("models"),
+    )
+    assert (
+        analysis._inputs_fingerprint(
+            relative, studies_dir=Path("studies"), models_dir=Path("models")
+        )
+        == original
+    )
+    # The persisted summary of the moved checkout carries the same fingerprint, so caveats
+    # bound to it still apply there.
+    ctx = ServiceContext(root_dir=moved)
+    assert get_analysis(ctx, "_ci_smoke", run_id="run1")["inputs_fingerprint"] == original
+
+
+def test_inputs_fingerprint_still_changes_with_data_or_scope(tmp_path: Path) -> None:
+    _fixture_root(tmp_path)
+    original = _fingerprint_at(tmp_path)
+    # A second run: the pooled scope and the other run are different snapshots.
+    write_jsonl(
+        tmp_path / "results/_ci_smoke/raw/run2/results.jsonl",
+        [
+            result(label=label, score=0.5).model_copy(
+                update={"study": "_ci_smoke", "run_id": "run2"}
+            )
+            for label in ("A", "B")
+        ],
+    )
+    assert _fingerprint_at(tmp_path) == original
+    pooled = _fingerprint_at(tmp_path, run_id=None)
+    run2 = _fingerprint_at(tmp_path, run_id="run2")
+    assert len({original, pooled, run2}) == 3
+    # Changing one raw byte changes the digest.
+    raw = tmp_path / "results/_ci_smoke/raw/run1/results.jsonl"
+    raw.write_text(raw.read_text(encoding="utf-8").replace('"score":1.0', '"score":0.0'), "utf-8")
+    assert _fingerprint_at(tmp_path) != original
+
+
+def test_companion_charts_are_immutable_and_old_reports_keep_their_evidence(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _fixture_root(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    ctx = ServiceContext(root_dir=tmp_path)
+    get_analysis(ctx, "_ci_smoke", run_id="run1")
+    first = reports.generate_report(ctx, "_ci_smoke", template="summary", run_id="run1")
+    report_dir = Path(first["path"]).parent
+    old_links = re.findall(r"\]\((charts/[^)]+)\)", first["content"])
+    old_bytes = {link: (report_dir / link).read_bytes() for link in old_links}
+    old_report = report_dir / "summary.md"
+    saved_old = old_report.read_text(encoding="utf-8")
+    # Same summary again: same names, nothing rewritten.
+    again = reports.generate_report(ctx, "_ci_smoke", template="summary", run_id="run1")
+    assert re.findall(r"\]\((charts/[^)]+)\)", again["content"]) == old_links
+    # New evidence for the same run: different chart files, old ones untouched.
+    raw = tmp_path / "results/_ci_smoke/raw/run1/results.jsonl"
+    raw.write_text(raw.read_text(encoding="utf-8").replace('"score":0.5', '"score":0.25'), "utf-8")
+    get_analysis(ctx, "_ci_smoke", run_id="run1")
+    newer = reports.generate_report(ctx, "_ci_smoke", template="summary", run_id="run1")
+    new_links = re.findall(r"\]\((charts/[^)]+)\)", newer["content"])
+    assert set(new_links) - set(old_links)
+    for link, data in old_bytes.items():
+        assert (report_dir / link).read_bytes() == data
+    # A saved copy of the earlier report still resolves to its own evidence.
+    for link in re.findall(r"\]\((charts/[^)]+)\)", saved_old):
+        assert (report_dir / link).read_bytes() == old_bytes[link]
+
+
+def test_tampered_companion_chart_blocks_report_without_writes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _fixture_root(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    ctx = ServiceContext(root_dir=tmp_path)
+    summary = get_analysis(ctx, "_ci_smoke", run_id="run1")
+    run_dir = tmp_path / "report/_ci_smoke/run1"
+    (run_dir / "charts").mkdir(parents=True)
+    tampered = run_dir / "charts" / _chart_file(tmp_path, summary)
+    tampered.write_bytes(b"not the checked chart")
+    with pytest.raises(ServiceError) as excinfo:
+        reports.generate_report(ctx, "_ci_smoke", template="summary", run_id="run1")
+    assert excinfo.value.status_code == 409
+    assert tampered.read_bytes() == b"not the checked chart"
+    assert not (run_dir / "summary.md").exists()
+    assert not list((run_dir / "charts").glob(".*.tmp"))

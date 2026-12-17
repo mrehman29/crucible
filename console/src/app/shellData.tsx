@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { call, client, type Schemas } from '../api/client';
-import { toHost, type HostView, type ModelSummary, type StudyItem } from '../api/adapters';
+import { mergeProbedEnv, toHost, type HostView, type ModelSummary, type StudyItem } from '../api/adapters';
 
 export interface ShellData {
   models: ModelSummary[] | null;
@@ -10,6 +10,9 @@ export interface ShellData {
   hosts: HostView[];
   health: Schemas['HealthResponse'] | null;
   refresh: () => void;
+  /** Last explicit host check; it survives later unprobed refreshes. */
+  probe: Schemas['EnvStatusResponse'] | null;
+  recordProbe: (result: Schemas['EnvStatusResponse']) => void;
 }
 
 const Ctx = createContext<ShellData>({
@@ -20,6 +23,8 @@ const Ctx = createContext<ShellData>({
   hosts: [],
   health: null,
   refresh: () => undefined,
+  probe: null,
+  recordProbe: () => undefined,
 });
 
 /** Sidebar counts, footer host status and jump-search index, all from list endpoints. */
@@ -30,6 +35,8 @@ export function ShellDataProvider({ children, health }: { children: ReactNode; h
   const [env, setEnv] = useState<Schemas['EnvStatusResponse'] | null>(null);
   const [tick, setTick] = useState(0);
   const refresh = useCallback(() => setTick((t) => t + 1), []);
+  const [probe, setProbe] = useState<Schemas['EnvStatusResponse'] | null>(null);
+  const recordProbe = useCallback((result: Schemas['EnvStatusResponse']) => setProbe(result), []);
 
   useEffect(() => {
     let alive = true;
@@ -55,8 +62,11 @@ export function ShellDataProvider({ children, health }: { children: ReactNode; h
   }, [tick]);
 
   const value = useMemo<ShellData>(
-    () => ({ models, studies, runs, env, hosts: (env?.hosts ?? []).map(toHost), health, refresh }),
-    [models, studies, runs, env, health, refresh],
+    () => {
+      const merged = mergeProbedEnv(env, probe) ?? probe;
+      return { models, studies, runs, env: merged, hosts: (merged?.hosts ?? []).map(toHost), health, refresh, probe, recordProbe };
+    },
+    [models, studies, runs, env, probe, health, refresh, recordProbe],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

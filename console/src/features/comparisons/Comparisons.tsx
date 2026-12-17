@@ -8,6 +8,10 @@ import { ModeSegment, useAnalysisQuery } from '../common/analysis';
 
 /** Suite verdicts require Holm significance; overall score verdicts use CI only. */
 export function rowVerdict(r: ComparisonRow, a: string, b: string): { status: string; text: string } {
+  if (r.metric === 'crucible_score' && r.verdict === 'insufficient_data' && !r.ci && r.diff !== null) {
+    // The engine leaves the CI out when fewer than two task clusters contribute.
+    return { status: 'unknown', text: 'insufficient data: no CI (fewer than two tasks)' };
+  }
   if (r.metric === 'crucible_score' && r.p === null && r.ci && r.diff !== null) {
     return r.ci[0] <= 0 && r.ci[1] >= 0
       ? { status: 'inconclusive', text: 'CI includes 0 (CI only)' }
@@ -19,6 +23,15 @@ export function rowVerdict(r: ComparisonRow, a: string, b: string): { status: st
   if (ns) return { status: 'inconclusive', text: 'no significant difference' };
   if (r.pHolm === null) return { status: 'unknown', text: 'no Holm-adjusted p in payload' };
   return { status: 'pass', text: `${r.diff > 0 ? a : b} better` };
+}
+
+/** Forest subtitle: suite rows use Holm; the Crucible Score row is CI-only unless an older analysis gave it a Holm p. */
+export function comparisonForestSub(overall: { pHolm: number | null } | undefined): string {
+  const suite = "Suite rows: filled = CI excludes 0 and Holm p < 0.05 across this mode's suite-row family.";
+  if (!overall) return suite;
+  return overall.pHolm !== null
+    ? `${suite} Crucible Score row (older analysis): same Holm rule.`
+    : `${suite} Crucible Score row: CI only.`;
 }
 
 /** `−2.1` / `2.5`: signed only below zero (typographic minus). */
@@ -129,7 +142,7 @@ function ComparisonView({ c, study, rows: models, nameOf }: { c: ComparisonView;
         </Card>
       ) : (
         <div className="grid compare-grid">
-          <Card title={`Paired difference A ${MINUS} B (points)`} sub="Suite rows: filled = CI excludes 0 and Holm p < 0.05 across this mode's suite-row family. Crucible Score row: CI only.">
+          <Card title={`Paired difference A ${MINUS} B (points)`} sub={comparisonForestSub(rows.find((r) => r.metric === 'crucible_score'))}>
             <ForestPlot rows={rows} a={c.a} b={c.b} />
             <div className="t-small t-secondary forest-foot">
               <span>

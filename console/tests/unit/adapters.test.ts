@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { analysisCharts, analysisComparisons, analysisEfficiency, analysisErrors, analysisHypotheses, analysisModes, analysisRows, isStub, progressMatrix, toHost, toStudy, type Analysis } from '../../src/api/adapters';
+import { analysisCharts, analysisComparisons, analysisEfficiency, efficiencyCsvName, efficiencyScope, mergeProbedEnv, analysisErrors, analysisHypotheses, analysisModes, analysisRows, isStub, progressMatrix, toHost, toStudy, type Analysis } from '../../src/api/adapters';
 import { ApiError, describeBody, isValidationResult } from '../../src/api/client';
 import { rowVerdict } from '../../src/features/comparisons/Comparisons';
 import { exportBlocked } from '../../src/features/reports/Reports';
@@ -195,5 +195,53 @@ describe('analysis adapters on stats.py modes_stats and comparison_summaries', (
     expect(off.find((r) => r.label === 'A')?.passRate).toBe(0.7);
     // A mode-specific block never borrows the pooled pass rate.
     expect(off.find((r) => r.label === 'B')?.passRate).toBeNull();
+  });
+});
+
+describe('efficiency CSV scope', () => {
+  const withModes = { modes_stats: { all: {}, off: { A: { efficiency: { gen_tok_per_s: 10 } } } }, efficiency: {} } as unknown as Analysis;
+  it('names the thinking mode the numbers came from, or all when pooled', () => {
+    expect(efficiencyScope(withModes, 'off')).toBe('off');
+    // A mode without per-mode stats falls back to the pooled numbers, labelled all.
+    expect(efficiencyScope(withModes, 'on')).toBe('all');
+    expect(efficiencyScope(withModes, null)).toBe('all');
+    expect(efficiencyScope({ efficiency: {} } as unknown as Analysis, 'off')).toBe('all');
+  });
+  it('puts run and scope in the file name so off and on exports differ', () => {
+    expect(efficiencyCsvName('demo', 'r1', 'off')).toBe('demo-r1-thinking-off-efficiency.csv');
+    expect(efficiencyCsvName('demo', 'r1', 'on')).not.toBe(efficiencyCsvName('demo', 'r1', 'off'));
+    expect(efficiencyCsvName('demo', null, 'all')).toBe('demo-latest-thinking-all-efficiency.csv');
+  });
+});
+
+describe('host probe retention', () => {
+  const host = (name: string, status: string) => ({ name, endpoint: `http://${name}:8080`, backend: 'engine', remote: false, status });
+  const env = (...hosts: ReturnType<typeof host>[]) => ({ hosts }) as never;
+  it('keeps a successful explicit check through an unprobed refresh', () => {
+    const fresh = env(host('gpu', 'unknown'), host('other', 'unknown'));
+    const probe = env(host('gpu', 'up'));
+    const merged = mergeProbedEnv(fresh, probe)!;
+    const hosts = (merged.hosts ?? []).map(toHost);
+    // The checked host clears its warning; a host the check never covered stays unchecked.
+    expect(hosts.map((h) => [h.name, h.state])).toEqual([
+      ['gpu', 'up'],
+      ['other', 'unknown'],
+    ]);
+    expect(hosts.filter((h) => h.state === 'unknown')).toHaveLength(1);
+  });
+  it('prefers checked fresh data and never invents hosts', () => {
+    const merged = mergeProbedEnv(env(host('gpu', 'down')), env(host('gpu', 'up'), host('gone', 'up')))!;
+    expect((merged.hosts ?? []).map((h) => [h.name, h.status])).toEqual([['gpu', 'down']]);
+    expect(mergeProbedEnv(env(host('gpu', 'unknown')), null)).toEqual(env(host('gpu', 'unknown')));
+    // A probe that itself found nothing does not mark the host checked.
+    expect(mergeProbedEnv(env(host('gpu', 'unknown')), env(host('gpu', 'unknown')))!.hosts![0].status).toBe('unknown');
+  });
+});
+
+describe('single-task overall rows', () => {
+  it('shows insufficient data instead of a winner when no CI exists', () => {
+    const v = rowVerdict({ metric: 'crucible_score', diff: 50, ci: null, p: null, pHolm: null, verdict: 'insufficient_data', reason: null }, 'A', 'B');
+    expect(v.status).toBe('unknown');
+    expect(v.text).toContain('fewer than two tasks');
   });
 });

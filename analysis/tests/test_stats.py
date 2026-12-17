@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections import defaultdict
 from pathlib import Path
 from typing import Any
 
@@ -42,7 +43,8 @@ def test_bootstrap_is_10000_resamples_and_deterministic() -> None:
     second = bootstrap_ci([0.0, 1.0, 0.5])
     assert first == second
     assert 0.0 <= first[0] <= first[1] <= 1.0
-    assert bootstrap_ci([0.25]) == [0.25, 0.25]
+    # One value is one task cluster: no interval.
+    assert bootstrap_ci([0.25]) == [None, None]
     assert bootstrap_ci([]) == [None, None]
     assert bootstrap_ci([0.0, 1.0, 1.0], task_ids=["a", "a", "b"]) == bootstrap_ci(
         [0.0, 1.0, 1.0], task_ids=["a", "a", "b"]
@@ -147,7 +149,12 @@ def test_hypothesis_uses_ci_fairness_and_common_thinking_modes(tmp_path: Path) -
 
 @pytest.mark.parametrize(
     ("scores", "expect", "verdict"),
-    [([(1.0, 0.0)], ">=50", "supported"), ([(0.0, 1.0)], ">=50", "rejected")],
+    [
+        ([(1.0, 0.0), (1.0, 0.0)], ">=50", "supported"),
+        ([(0.0, 1.0), (0.0, 1.0)], ">=50", "rejected"),
+        # One task cluster: the observed value stays, but no CI and no directional verdict.
+        ([(1.0, 0.0)], ">=50", "inconclusive"),
+    ],
 )
 def test_hypothesis_metric_verdicts_use_metric_scale(
     tmp_path: Path, scores: list[tuple[float, float]], expect: str, verdict: str
@@ -530,12 +537,31 @@ def test_mode_score_hypothesis_matches_clustered_comparison_and_mode_outputs(
 def test_overall_points_comparison_has_no_mcnemar_p_and_empty_is_insufficient(
     tmp_path: Path,
 ) -> None:
-    records = [result(label="A", score=0.5), result(label="B", score=0.0)]
-    summary = analyze_dataset(make_dataset(tmp_path, records=records))
+    # One task (repeated seeds of the same task would still be one cluster): the observed
+    # difference and pair count stay, but there is no CI and no overall winner.
+    records = [result(label="A", score=0.5), result(label="B", score=0.0)] * 2
+    one_task = make_dataset(tmp_path, records=records)
+    for index, record in enumerate(one_task.records):
+        record["pairing_seed"] = f"repeat-{index // 2}"
+    summary = analyze_dataset(one_task)
     row = summary["comparison_summaries"]["off"][0]["rows"][0]
     assert row["diff"] == pytest.approx(50.0)
+    assert row["n"] == 2
+    assert row["ci"] == [None, None]
     assert row["p"] is None
-    assert row["verdict"] == "a_higher"
+    assert row["verdict"] == "insufficient_data"
+
+    # Two task clusters with the same contrast: now a CI exists and a winner is reported.
+    across_tasks = [
+        result(label=label, score=score, seed=seed)
+        for seed in (1, 2)
+        for label, score in (("A", 0.5), ("B", 0.0))
+    ]
+    multi = analyze_dataset(make_dataset(tmp_path, records=across_tasks))
+    multi_row = multi["comparison_summaries"]["off"][0]["rows"][0]
+    assert multi_row["diff"] == pytest.approx(50.0)
+    assert multi_row["ci"] == [pytest.approx(50.0), pytest.approx(50.0)]
+    assert multi_row["verdict"] == "a_higher"
 
     empty = analyze_dataset(make_dataset(tmp_path, records=[]))
     empty_row = empty["comparison_summaries"]["all"][0]["rows"][0]
@@ -766,3 +792,343 @@ def test_crucible_score_ratio_with_zero_weighted_denominator_is_inconclusive(
         if item["label"] in {"on", "off"}:
             assert item["diff"] is None
             assert item["ci"] == [None, None]
+
+
+def test_crucible_score_ratio_bootstraps_a_nondegenerate_weighted_interval(
+    tmp_path: Path,
+) -> None:
+    a_q1, b_q1 = (1.0, 0.5, 1.0), (0.25, 0.5, 0.75)
+    records = []
+    for thinking in (False, True):
+        for index, seed in enumerate((1, 2, 3)):
+            records.extend(
+                [
+                    result(label="A", score=a_q1[index], suite="q1", seed=seed, thinking=thinking),
+                    result(label="B", score=b_q1[index], suite="q1", seed=seed, thinking=thinking),
+                    result(label="A", score=0.0, suite="q2", seed=seed, thinking=thinking),
+                    result(label="B", score=1.0, suite="q2", seed=seed, thinking=thinking),
+                ]
+            )
+    hypothesis = analyze_dataset(
+        make_dataset(tmp_path, records=records, study=_weighted_ratio_study("ratio>=1.1"))
+    )["hypotheses"][0]
+    # Weighted A = (3 * 83.33 + 1 * 0) / 4 = 62.5; weighted B = (3 * 50 + 1 * 100) / 4 = 62.5.
+    assert hypothesis["observed"] == pytest.approx(1.0)
+    evidence = {item["label"]: item for item in hypothesis["evidence"]}
+    for label in ("pooled", "on", "off"):
+        lo, hi = evidence[label]["ci"]
+        assert lo is not None and hi is not None
+        assert lo < 1.0 < hi, (label, lo, hi)
+        assert hi - lo > 0.1
+    for mode in ("on", "off"):
+        assert evidence[mode]["diff"] == pytest.approx(1.0)
+    assert hypothesis["verdict"] == "inconclusive"
+
+
+def test_bootstrap_ci_uses_the_pair_weighted_mean_with_unequal_repeats() -> None:
+    # 20 tasks with nine +1 pairs each and 20 tasks with one -1 pair each: the pair mean is
+    # (180 - 20) / 200 = 0.8, while a mean of task means would be 0.
+    values: list[float] = []
+    task_ids: list[str] = []
+    for task in range(20):
+        values += [1.0] * 9
+        task_ids += [f"many-{task}"] * 9
+        values.append(-1.0)
+        task_ids.append(f"one-{task}")
+    lo, hi = bootstrap_ci(values, task_ids=task_ids)
+    assert lo <= 0.8 <= hi
+    assert lo > 0.5
+    # Equal repeats keep the previous estimator exactly (mean of means == pair mean).
+    equal = bootstrap_ci([1.0, 1.0, 0.0, 0.0, 1.0, 0.0], task_ids=["a", "a", "b", "b", "c", "c"])
+    assert equal[0] <= 0.5 <= equal[1]
+
+
+def test_suite_comparison_ci_estimates_its_reported_pair_mean(tmp_path: Path) -> None:
+    records = []
+    for task in range(20):
+        records += [result(label="A", score=1.0, seed=100 + task)] * 9
+        records += [result(label="B", score=0.0, seed=100 + task)] * 9
+        records += [result(label="A", score=0.0, seed=200 + task)]
+        records += [result(label="B", score=1.0, seed=200 + task)]
+    dataset = make_dataset(tmp_path, records=records)
+    repeats: dict[tuple[str, str], int] = defaultdict(int)
+    for record in dataset.records:
+        key = (str(record["model_label"]), str(record["task_id"]))
+        record["pairing_seed"] = f"repeat-{repeats[key]}"
+        repeats[key] += 1
+    summary = analyze_dataset(dataset)
+    legacy = next(item for item in summary["comparisons"] if item["suite"] == "quality")
+    assert legacy["diff"] == pytest.approx(0.8)
+    assert legacy["ci"][0] <= 0.8 <= legacy["ci"][1]
+    assert legacy["ci"][0] > 0
+    mode_row = next(
+        row
+        for row in summary["comparison_summaries"]["off"][0]["rows"]
+        if row["metric"] == "quality"
+    )
+    assert mode_row["diff"] == pytest.approx(80.0)
+    assert mode_row["ci"][0] <= 80.0 <= mode_row["ci"][1]
+    assert mode_row["ci"][0] > 0
+
+
+def test_zero_weight_suites_are_excluded_from_overall_contrasts(tmp_path: Path) -> None:
+    study = StudySpec.model_validate(
+        {
+            "name": "fixture",
+            "title": "Fixture Study",
+            "models": {"A": "model_a", "B": "model_b"},
+            "thinking_modes": ["on", "off"],
+            "suites": ["q1", "q2"],
+            "seeds": {"public": [1], "private_env": None},
+            "score_weights": {"q1": 1, "q2": 0},
+            "comparisons": [{"id": "C1", "a": "A", "b": "B", "question": "compare"}],
+            "hypotheses": [
+                {
+                    "id": "H1",
+                    "text": "weighted",
+                    "check": {"metric": "crucible_score", "compare": ["A", "B"], "expect": ">="},
+                }
+            ],
+        }
+    )
+    records = [
+        result(label="A", score=1.0, suite="q1", seed=1),
+        result(label="B", score=0.0, suite="q1", seed=1),
+        result(label="A", score=1.0, suite="q1", seed=2),
+        result(label="B", score=0.5, suite="q1", seed=2),
+        result(label="A", score=0.0, suite="q2", seed=3),
+        result(label="B", score=1.0, suite="q2", seed=3),
+    ]
+    summary = analyze_dataset(make_dataset(tmp_path, records=records, study=study))
+    rows = {row["metric"]: row for row in summary["comparison_summaries"]["off"][0]["rows"]}
+    assert rows["crucible_score"]["n"] == 2
+    assert rows["crucible_score"]["diff"] == pytest.approx(75.0)
+    # The zero-weight suite keeps its own row.
+    assert rows["q2"]["n"] == 1
+    hypothesis = summary["hypotheses"][0]
+    evidence = {item["label"]: item for item in hypothesis["evidence"]}
+    assert evidence["pooled"]["n"] == 2
+    assert evidence["off"]["n"] == 2
+    assert hypothesis["observed"] == pytest.approx(75.0)
+
+
+def test_named_suite_hypothesis_pairs_only_that_suite(tmp_path: Path) -> None:
+    study = StudySpec.model_validate(
+        {
+            "name": "fixture",
+            "title": "Fixture Study",
+            "models": {"A": "model_a", "B": "model_b"},
+            "thinking_modes": ["on", "off"],
+            "suites": ["s1_coding", "reasoning"],
+            "seeds": {"public": [1], "private_env": None},
+            "score_weights": "default",
+            "comparisons": [{"id": "C1", "a": "A", "b": "B", "question": "compare"}],
+            "hypotheses": [
+                {
+                    "id": "H1",
+                    "text": "coding ratio",
+                    "check": {"metric": "s1_coding", "compare": ["A", "B"], "expect": "ratio>=1.5"},
+                }
+            ],
+        }
+    )
+    records = [
+        result(label="A", score=0.8, suite="s1_coding", seed=1),
+        result(label="B", score=0.4, suite="s1_coding", seed=1),
+        result(label="A", score=0.8, suite="s1_coding", seed=2),
+        result(label="B", score=0.4, suite="s1_coding", seed=2),
+        # A zero-denominator pair in another suite must not leak into the coding ratio.
+        result(label="A", score=1.0, suite="reasoning", seed=3),
+        result(label="B", score=0.0, suite="reasoning", seed=3),
+    ]
+    hypothesis = analyze_dataset(make_dataset(tmp_path, records=records, study=study))[
+        "hypotheses"
+    ][0]
+    assert hypothesis["observed"] == pytest.approx(2.0)
+    evidence = {item["label"]: item for item in hypothesis["evidence"]}
+    assert evidence["pooled"]["n"] == 2
+    assert evidence["off"]["diff"] == pytest.approx(2.0)
+    assert evidence["off"]["n"] == 2
+    assert hypothesis["values"] == {"a": pytest.approx(80.0), "b": pytest.approx(40.0)}
+
+
+def test_named_suite_ratio_keeps_zero_denominator_pairs_within_that_suite(
+    tmp_path: Path,
+) -> None:
+    study = StudySpec.model_validate(
+        {
+            "name": "fixture",
+            "title": "Fixture Study",
+            "models": {"A": "model_a", "B": "model_b"},
+            "thinking_modes": ["on", "off"],
+            "suites": ["s1_coding", "reasoning"],
+            "seeds": {"public": [1], "private_env": None},
+            "score_weights": "default",
+            "comparisons": [{"id": "C1", "a": "A", "b": "B", "question": "compare"}],
+            "hypotheses": [
+                {
+                    "id": "H1",
+                    "text": "coding ratio",
+                    "check": {"metric": "s1_coding", "compare": ["A", "B"], "expect": "ratio>=1"},
+                }
+            ],
+        }
+    )
+    records = [
+        result(label="A", score=0.8, suite="s1_coding", seed=1),
+        result(label="B", score=0.8, suite="s1_coding", seed=1),
+        result(label="A", score=0.4, suite="s1_coding", seed=2),
+        result(label="B", score=0.0, suite="s1_coding", seed=2),
+    ]
+    hypothesis = analyze_dataset(make_dataset(tmp_path, records=records, study=study))[
+        "hypotheses"
+    ][0]
+    # Ratio of sums within the suite: (80 + 40) / (80 + 0) = 1.5.
+    assert hypothesis["observed"] == pytest.approx(1.5)
+
+
+def test_mode_comparison_fairness_uses_that_modes_records(tmp_path: Path) -> None:
+    v1 = {"engine": "e", "engine_version": "1", "backend_version": "b"}
+    v2 = {"engine": "e", "engine_version": "2", "backend_version": "b"}
+    records = []
+    for thinking, env in ((False, v1), (True, v2)):
+        for seed in (1, 2):
+            records += [
+                result(label="A", score=1.0, seed=seed, thinking=thinking, env=env),
+                result(label="B", score=0.5, seed=seed, thinking=thinking, env=env),
+            ]
+    summary = analyze_dataset(make_dataset(tmp_path, records=records))
+    by_scope = {
+        scope: summary["comparison_summaries"][scope][0]["fairness"]
+        for scope in ("all", "on", "off")
+    }
+    assert by_scope["off"]["comparable"] is True
+    assert by_scope["on"]["comparable"] is True
+    # Pooled across modes the engines differ, so the pooled check still withholds it.
+    assert by_scope["all"]["comparable"] is False
+
+    mixed = [result(label="A", score=1.0, seed=seed, env=v1) for seed in (1, 2)] + [
+        result(label="B", score=0.5, seed=seed, env=v2) for seed in (1, 2)
+    ]
+    mixed_summary = analyze_dataset(make_dataset(tmp_path, records=mixed))
+    assert mixed_summary["comparison_summaries"]["off"][0]["fairness"]["comparable"] is False
+
+
+def _repeated_one_task(tmp_path: Path, pairs: list[tuple[float, float]], **kwargs: Any) -> Any:
+    """Dataset with one task per model, repeated with distinct pairing seeds."""
+    records = []
+    for score_a, score_b in pairs:
+        records += [result(label="A", score=score_a), result(label="B", score=score_b)]
+    dataset = make_dataset(tmp_path, records=records, **kwargs)
+    for index, record in enumerate(dataset.records):
+        record["pairing_seed"] = f"repeat-{index // 2}"
+    return dataset
+
+
+def test_bootstrap_ci_needs_two_task_clusters() -> None:
+    assert bootstrap_ci([1.0, 0.0, 1.0], task_ids=["t", "t", "t"]) == [None, None]
+    lo, hi = bootstrap_ci([1.0, 0.0, 1.0, 0.0], task_ids=["t1", "t1", "t2", "t2"])
+    assert lo is not None and hi is not None
+
+
+def test_group_and_weighted_score_cis_need_two_task_clusters(tmp_path: Path) -> None:
+    one = analyze_dataset(_repeated_one_task(tmp_path, [(1.0, 0.0), (0.0, 1.0), (1.0, 1.0)]))
+    group = one["suite_stats"]["A|False|quality"]
+    assert group["n"] == 3 and group["tasks"] == 1
+    assert group["score"] == pytest.approx(200.0 / 3)
+    assert group["ci"] == [None, None]
+    assert one["modes_stats"]["all"]["A"]["suites"]["quality"]["ci"] == [None, None]
+    weighted = one["modes_stats"]["off"]["A"]["crucible"]
+    assert weighted["score"] == pytest.approx(200.0 / 3)
+    assert weighted["n"] == 3
+    assert weighted["ci"] == [None, None]
+    leader = next(row for row in one["leaderboard"] if row["label"] == "A")
+    assert leader["score"] == pytest.approx(200.0 / 3)
+    assert leader["ci"] == [None, None]
+
+    many = analyze_dataset(
+        make_dataset(
+            tmp_path,
+            records=[
+                result(label=label, score=score, seed=seed)
+                for seed, (a_score, b_score) in enumerate(((1.0, 0.0), (0.0, 1.0), (1.0, 1.0)), 1)
+                for label, score in (("A", a_score), ("B", b_score))
+            ],
+        )
+    )
+    assert many["suite_stats"]["A|False|quality"]["tasks"] == 3
+    assert None not in many["suite_stats"]["A|False|quality"]["ci"]
+    assert None not in many["modes_stats"]["off"]["A"]["crucible"]["ci"]
+    assert None not in next(r for r in many["leaderboard"] if r["label"] == "A")["ci"]
+
+
+def test_suite_rows_withhold_direction_with_one_task_cluster_despite_mcnemar(
+    tmp_path: Path,
+) -> None:
+    # Ten discordant repeats of one task: McNemar alone would call it significant.
+    one = analyze_dataset(_repeated_one_task(tmp_path, [(1.0, 0.0)] * 10))
+    legacy = next(item for item in one["comparisons"] if item["suite"] == "quality")
+    assert legacy["n"] == 10
+    assert legacy["diff"] == pytest.approx(1.0)
+    assert legacy["p"] < 0.01
+    assert legacy["ci"] == [None, None]
+    assert legacy["verdict"] == "insufficient_data"
+    mode_row = next(
+        row for row in one["comparison_summaries"]["off"][0]["rows"] if row["metric"] == "quality"
+    )
+    assert mode_row["n"] == 10
+    assert mode_row["diff"] == pytest.approx(100.0)
+    assert mode_row["p"] < 0.01
+    assert mode_row["ci"] == [None, None]
+    assert mode_row["verdict"] == "insufficient_data"
+
+    # Ten distinct tasks with the same contrast: a normal directional verdict.
+    many = analyze_dataset(
+        make_dataset(
+            tmp_path,
+            records=[
+                result(label=label, score=score, seed=seed)
+                for seed in range(1, 11)
+                for label, score in (("A", 1.0), ("B", 0.0))
+            ],
+        )
+    )
+    assert next(i for i in many["comparisons"] if i["suite"] == "quality")["verdict"] == "a_higher"
+    many_row = next(
+        r for r in many["comparison_summaries"]["off"][0]["rows"] if r["metric"] == "quality"
+    )
+    assert many_row["verdict"] == "a_higher"
+
+
+def test_weighted_score_ci_with_one_task_in_each_suite_is_unavailable(tmp_path: Path) -> None:
+    study = make_study(suites=["q1", "q2", "s6_efficiency"])
+    records = [
+        result(label="A", score=1.0, suite="q1"),
+        result(label="A", score=0.0, suite="q2"),
+        result(label="B", score=0.5, suite="q1"),
+        result(label="B", score=0.5, suite="q2"),
+    ]
+    summary = analyze_dataset(make_dataset(tmp_path, records=records, study=study))
+    # Two clusters, but the bootstrap resamples within each suite, so nothing varies.
+    assert summary["modes_stats"]["off"]["A"]["crucible"]["ci"] == [None, None]
+    overall = summary["comparison_summaries"]["off"][0]["rows"][0]
+    assert overall["ci"] == [None, None]
+    assert overall["verdict"] == "insufficient_data"
+
+
+@pytest.mark.parametrize("metric", ["ttft_s", "peak_vram_gb"])
+def test_hypotheses_on_metrics_without_a_value_mapping_fail_closed(
+    tmp_path: Path, metric: str
+) -> None:
+    study = make_study(
+        hypotheses=[
+            {
+                "id": "H9",
+                "text": "unsupported metric",
+                "check": {"metric": metric, "compare": ["A", "B"], "expect": "<="},
+            }
+        ]
+    )
+    records = [result(label=label, score=1.0, seed=seed) for seed in (1, 2) for label in ("A", "B")]
+    with pytest.raises(AnalysisError, match=f"metric '{metric}' is not supported"):
+        analyze_dataset(make_dataset(tmp_path, records=records, study=study))

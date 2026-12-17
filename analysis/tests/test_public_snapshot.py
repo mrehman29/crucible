@@ -104,7 +104,10 @@ def test_public_snapshot_binds_provenance_and_rows_from_one_payload(
         assert row["score"] == source["score"]
         assert row["graded_results"] == source["n"]
         assert row["pass_rate"] == source["pass_rate"]
-    assert "999" not in document
+    # The injected leaderboard.md row must not appear as a snapshot table row (digests may
+    # legitimately contain any digit run, so only whole rows are compared).
+    assert not any(line.startswith("| X |") for line in document.splitlines())
+    assert "X" not in {row["label"] for row in payload["leaderboard"]}
     # Re-running with the same payload is idempotent; the file is not rewritten.
     assert snapshot_tool.create_snapshot(tmp_path, "_ci_smoke", "pub1") == path
     assert (

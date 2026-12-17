@@ -51,6 +51,27 @@ export interface HostView {
   engineRuns: { run: string; engine: string }[];
 }
 
+/**
+ * Keep the result of an explicit host check (POST /api/env/check) across later unprobed
+ * refreshes (GET /api/env reports every host as unchecked). A host the fresh payload has
+ * not checked takes its state from the last probe when the same host (name and endpoint)
+ * was probed; hosts the probe never covered stay unchecked, and checked fresh data wins.
+ */
+export function mergeProbedEnv(
+  fresh: Schemas['EnvStatusResponse'] | null,
+  probe: Schemas['EnvStatusResponse'] | null,
+): Schemas['EnvStatusResponse'] | null {
+  if (!fresh || !probe) return fresh;
+  const probed = new Map((probe.hosts ?? []).map((h) => [`${h.name}\u0000${h.endpoint}`, h]));
+  return {
+    ...fresh,
+    hosts: (fresh.hosts ?? []).map((h) => {
+      const last = probed.get(`${h.name}\u0000${h.endpoint}`);
+      return last && toHost(h).state === 'unknown' && toHost(last).state !== 'unknown' ? last : h;
+    }),
+  };
+}
+
 export function toHost(h: Schemas['HostStatus']): HostView {
   const x = h as unknown as Obj;
   const cfg = Array.isArray(x.configured_models) ? x.configured_models.filter((m): m is string => typeof m === 'string') : [];
@@ -449,6 +470,17 @@ export interface EfficiencyRow {
   engineLabel: string | null;
   fitsVram: boolean | null;
   withheld: string | null;
+}
+
+/** Thinking scope `analysisEfficiency` actually reads: the mode when it has per-mode stats, else `all` (pooled). */
+export function efficiencyScope(a: Analysis, mode: string | null = null): string {
+  const modesStats = isObj((a as Obj).modes_stats) ? ((a as Obj).modes_stats as Obj) : null;
+  return mode && modesStats && isObj(modesStats[mode]) ? mode : 'all';
+}
+
+/** File name of the efficiency CSV: study, run (or latest) and the thinking scope of its numbers. */
+export function efficiencyCsvName(study: string, runId: string | null | undefined, scope: string): string {
+  return `${study}-${runId ?? 'latest'}-thinking-${scope}-efficiency.csv`;
 }
 
 export function analysisEfficiency(a: Analysis, mode: string | null = null): EfficiencyRow[] {

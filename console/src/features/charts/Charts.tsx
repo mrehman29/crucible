@@ -13,6 +13,30 @@ import { ChartLinks } from '../common/ChartLinks';
 const fmtPlain = (v: number) => (v < 0 ? `${MINUS}${Math.abs(v).toFixed(1)}` : v.toFixed(1));
 const fmtSignedTick = (t: number) => (t === 0 ? '0' : t > 0 ? `+${t}` : `${MINUS}${-t}`);
 export const SUITE_SCORE_CAPTION = 'Mean task score per suite; partial credit is retained';
+
+/**
+ * Captions for the overall paired-difference preview. Current analyses give the Crucible
+ * Score row a CI-only verdict (no p); older analyses carried a Holm-adjusted p on that row,
+ * and the plot then keeps the Holm rule (filled only when the CI excludes 0 and Holm p < 0.05).
+ * The persisted download of this card is the suite-comparison chart, not this preview.
+ */
+export function pairedDifferencesCaption(overallRows: { pHolm: number | null }[]): { sub: string; foot: string } {
+  const holm = overallRows.some((r) => r.pHolm !== null);
+  const ciOnly = overallRows.some((r) => r.pHolm === null);
+  const rule =
+    holm && ciOnly
+      ? 'Filled = CI excludes 0 (CI-only rows) or CI excludes 0 and Holm p < 0.05 (rows with Holm p); * = CI excludes 0 but Holm p ≥ 0.05.'
+      : holm
+        ? 'Filled = CI excludes 0 and Holm p < 0.05; outlined with * = CI excludes 0 but Holm p ≥ 0.05.'
+        : 'Filled = CI excludes 0 (CI-only).';
+  return {
+    sub: `Crucible Score, A ${MINUS} B · 95% CI · ${holm && !ciOnly ? 'Holm-adjusted verdict (older analysis)' : holm ? 'CI-only and Holm-adjusted rows' : 'CI-only verdict'}`,
+    foot: `${rule} Downloads: persisted suite-comparison chart.`,
+  };
+}
+
+/** Accessible subject of this card's downloads: the persisted chart plots suite differences. */
+export const SUITE_COMPARISON_DOWNLOAD = 'suite-comparison chart (suite differences, not this overall preview)';
 export const chartModes = (modes: string[]) => (['on', 'off'] as const).filter((m) => modes.length === 0 || modes.includes(m));
 
 /**
@@ -81,11 +105,11 @@ export function Charts() {
   const onRows = analysisRows(a, 'on');
   const offRows = analysisRows(a, 'off');
   const n = rows[0] ? Object.values(rows[0].suites).reduce((p, q) => p + (q?.n ?? 0), 0) : 0;
-  const card = (id: RegExp, title: string, sub: string, body: ReactNode, foot?: ReactNode) => {
+  const card = (id: RegExp, title: string, sub: string, body: ReactNode, foot?: ReactNode, subject?: string) => {
     const c = has(id);
     if (!c) return null;
     return (
-      <Card key={c.id} className="chart-card" title={title} sub={sub} actions={c.available ? <ChartLinks study={study} id={c.id} /> : undefined}>
+      <Card key={c.id} className="chart-card" title={title} sub={sub} actions={c.available ? <ChartLinks study={study} id={c.id} subject={subject} /> : undefined}>
         {body}
         {foot}
       </Card>
@@ -110,6 +134,9 @@ export function Charts() {
 
   const cols: ReactNode[][] = [[], [], []];
   const push = (i: number, node: ReactNode) => node && cols[i].push(node);
+  const forestCaption = pairedDifferencesCaption(
+    comps.map((c) => c.rows.find((r) => r.metric === 'crucible_score')).filter((r): r is NonNullable<typeof r> => Boolean(r && r.ci && r.diff !== null)),
+  );
   push(0, card(/score/, 'Crucible Score by model', `thinking ${m} · 95% CI`, <ScoreChart rows={sorted} order={order} width={344} left={30} right={110} compact />, foot(`n = ${fmtInt(n)} tasks per model · axis starts at ${min}`)));
   push(
     1,
@@ -134,7 +161,7 @@ export function Charts() {
   push(
     0,
     comps.length
-      ? card(/paired|compar/, 'Paired differences by comparison', `Crucible Score, A ${MINUS} B · 95% CI · CI-only verdict; Holm adjustment applies to suite rows in Comparisons`, <CompareForest comps={comps} />, (
+      ? card(/paired|compar/, 'Paired differences by comparison', forestCaption.sub, <CompareForest comps={comps} />, (
           <>
             {comps
               .map((c) => c.rows.find((r) => r.metric === 'crucible_score'))
@@ -144,9 +171,9 @@ export function Charts() {
                   * CI excludes 0 but p Holm = {r!.pHolm!.toFixed(3)} → not significant
                 </p>
               ))}
-            {foot('Filled = CI excludes 0 (CI-only); suite-row Holm results are in Comparisons.')}
+            {foot(forestCaption.foot)}
           </>
-        ))
+        ), SUITE_COMPARISON_DOWNLOAD)
       : null,
   );
   push(

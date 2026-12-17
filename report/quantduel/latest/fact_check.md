@@ -5,7 +5,7 @@
 | Claim | Source | Value | Status |
 |---|---|---:|---|
 | Total results | `/total_results` | 20592 | match |
-| Inputs fingerprint | `/inputs_fingerprint` | c80e7fdaeda350c4e28d379bac08eac7cacccfffc2e25b9cd45a49bacae98bfa | match |
+| Inputs fingerprint | `/inputs_fingerprint` | 7dfd698a726142fb870d63ee8fce712cf91eee4a498609a2aee662004a3b388b | match |
 | M1 score | `/leaderboard/0/score` | 93.53131742063493 | match |
 | M1 CI low | `/leaderboard/0/ci/0` | 92.67218609126984 | match |
 | M1 CI high | `/leaderboard/0/ci/1` | 94.34606055555558 | match |
@@ -48,7 +48,7 @@
 | Study caveat /modes_stats/all/M1/suites/s1_coding/n | `/modes_stats/all/M1/suites/s1_coding/n` | 16 | match |
 | Study caveat /modes_stats/all/M1/suites/s2_tools/tasks | `/modes_stats/all/M1/suites/s2_tools/tasks` | 2 | match |
 | Study caveat /modes_stats/all/M1/suites/s2_tools/n | `/modes_stats/all/M1/suites/s2_tools/n` | 16 | match |
-| Study-specific caveats | `studies/quantduel/limitations.md` | applied: bound to inputs fingerprint c80e7fdaeda350c4e28d379bac08eac7cacccfffc2e25b9cd45a49bacae98bfa | applied |
+| Study-specific caveats | `studies/quantduel/limitations.md` | applied: bound to inputs fingerprint 7dfd698a726142fb870d63ee8fce712cf91eee4a498609a2aee662004a3b388b | applied |
 | Study-authored caveat numbers (not in summary.json) | `studies/quantduel/limitations.md` | 0.05, 50, 0.86, 8, 65,536, 0, 15.47 | authored |
 | Comparative wording | `` |  | wording |
 
@@ -107,14 +107,14 @@
 | Study caveat /modes_stats/all/M1/suites/s1_coding/n | `/modes_stats/all/M1/suites/s1_coding/n` | 16 | match |
 | Study caveat /modes_stats/all/M1/suites/s2_tools/tasks | `/modes_stats/all/M1/suites/s2_tools/tasks` | 2 | match |
 | Study caveat /modes_stats/all/M1/suites/s2_tools/n | `/modes_stats/all/M1/suites/s2_tools/n` | 16 | match |
-| Study-specific caveats | `studies/quantduel/limitations.md` | applied: bound to inputs fingerprint c80e7fdaeda350c4e28d379bac08eac7cacccfffc2e25b9cd45a49bacae98bfa | applied |
+| Study-specific caveats | `studies/quantduel/limitations.md` | applied: bound to inputs fingerprint 7dfd698a726142fb870d63ee8fce712cf91eee4a498609a2aee662004a3b388b | applied |
 | Study-authored caveat numbers (not in summary.json) | `studies/quantduel/limitations.md` | 0.05, 50, 0.86, 8, 65,536, 0, 15.47 | authored |
 
 ## summary
 
 | Claim | Source | Value | Status |
 |---|---|---:|---|
-| Inputs fingerprint | `/inputs_fingerprint` | c80e7fdaeda350c4e28d379bac08eac7cacccfffc2e25b9cd45a49bacae98bfa | match |
+| Inputs fingerprint | `/inputs_fingerprint` | 7dfd698a726142fb870d63ee8fce712cf91eee4a498609a2aee662004a3b388b | match |
 | Total results | `/total_results` | 20592 | match |
 | M1 score | `/leaderboard/0/score` | 93.53131742063493 | match |
 | M1 CI low | `/leaderboard/0/ci/0` | 92.67218609126984 | match |
@@ -408,6 +408,6 @@
 | Study caveat /modes_stats/all/M1/suites/s1_coding/n | `/modes_stats/all/M1/suites/s1_coding/n` | 16 | match |
 | Study caveat /modes_stats/all/M1/suites/s2_tools/tasks | `/modes_stats/all/M1/suites/s2_tools/tasks` | 2 | match |
 | Study caveat /modes_stats/all/M1/suites/s2_tools/n | `/modes_stats/all/M1/suites/s2_tools/n` | 16 | match |
-| Study-specific caveats | `studies/quantduel/limitations.md` | applied: bound to inputs fingerprint c80e7fdaeda350c4e28d379bac08eac7cacccfffc2e25b9cd45a49bacae98bfa | applied |
+| Study-specific caveats | `studies/quantduel/limitations.md` | applied: bound to inputs fingerprint 7dfd698a726142fb870d63ee8fce712cf91eee4a498609a2aee662004a3b388b | applied |
 | Study-authored caveat numbers (not in summary.json) | `studies/quantduel/limitations.md` | 0.05, 50, 0.86, 8, 65,536, 0, 15.47 | authored |
 | Comparative wording | `` |  | wording |

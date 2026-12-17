@@ -11,6 +11,10 @@ type Report = Schemas['ReportResponse'];
 type Row = Schemas['ReportFactCheckRow'] & { suggestion?: string; source_path?: string; note?: string };
 
 /** Export is allowed only when no row is `mismatch` and every `wording` row was acknowledged. */
+/** The Markdown download carries no companion chart files; the CLI keeps the folder together. */
+export const REPORT_EXPORT_NOTE =
+  'Markdown only: linked chart files stay in the report folder on the server. Use the CLI to share the folder.';
+
 export function exportBlocked(rows: Row[], acknowledged: boolean): string | null {
   if (rows.some((r) => r.status === 'mismatch')) return 'A fact-check row is a mismatch; fix the source or the claim and regenerate.';
   if (!acknowledged && rows.some((r) => r.status === 'wording')) return 'A wording issue is unacknowledged.';
@@ -133,12 +137,17 @@ export function Reports() {
                   download={why || !report ? undefined : report.file.split('/').pop()}
                   aria-disabled={Boolean(why)}
                   onClick={(e) => why && e.preventDefault()}
-                  title={why ?? 'Download the generated markdown'}
+                  title={why ?? REPORT_EXPORT_NOTE}
                 >
                   <Icon name="download" /> Export .md
                 </a>
                 {report && why ? <span className="t-small t-secondary">{flagged.length} claim{flagged.length === 1 ? '' : 's'} need{flagged.length === 1 ? 's' : ''} review</span> : null}
               </div>
+              {report && !why ? (
+                <p className="t-small t-secondary" style={{ margin: 0 }}>
+                  {REPORT_EXPORT_NOTE}
+                </p>
+              ) : null}
             </form>
           )}
         </Card>

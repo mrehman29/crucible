@@ -10,12 +10,12 @@ export const PERSISTED_CHART_NOTE =
   'Downloads are the chart files of the persisted analysis; they do not follow the run or thinking-mode selection shown in the preview.';
 
 /** Accessible name for one download link; it starts with the visible format label. */
-export function chartLinkLabel(format: string): string {
-  return `${format} · persisted analysis chart (does not follow the current run or thinking-mode selection)`;
+export function chartLinkLabel(format: string, subject = 'analysis chart'): string {
+  return `${format} · persisted ${subject} (does not follow the current run or thinking-mode selection)`;
 }
 
 /** Engine-rendered chart files (A8): PNG, SVG and the 1080² PNG. */
-export function ChartLinks({ study, id }: { study: string; id: string }) {
+export function ChartLinks({ study, id, subject }: { study: string; id: string; subject?: string }) {
   const noteId = useId();
   const links: { format: string; ext: 'png' | 'svg'; size?: number }[] = [
     { format: 'PNG', ext: 'png' },
@@ -33,8 +33,8 @@ export function ChartLinks({ study, id }: { study: string; id: string }) {
           className="btn btn-ghost"
           href={apiUrl('/api/analysis/{study}/charts/{chart_id}.{ext}', { study, chart_id: id, ext: l.ext }, l.size ? { size: l.size } : undefined)}
           download
-          aria-label={chartLinkLabel(l.format)}
-          title={PERSISTED_CHART_NOTE}
+          aria-label={chartLinkLabel(l.format, subject)}
+          title={subject ? `Persisted ${subject}. ${PERSISTED_CHART_NOTE}` : PERSISTED_CHART_NOTE}
         >
           {l.format}
         </a>
