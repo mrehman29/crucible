@@ -21,10 +21,26 @@ publish all of them. This tool instead parses the selected report's Markdown and
 Nothing else from the folder is included. The archive is written once and never replaces
 an existing file.
 
+The publisher bundles the generation they reviewed, never whatever ``latest`` holds later.
+First capture it: ``--capture-review DIR`` reads the report once, verifies the whole
+generation, writes exactly the bundle contents to the new folder ``DIR`` (no-overwrite,
+read-only files) and prints the report's SHA-256. Review the files in ``DIR``, then bundle
+that folder with ``--review DIR --expected-report-sha256 <printed digest>``: the folder is
+re-verified in full and its bytes are archived. A report replaced at ``latest`` after the
+capture cannot reach the archive.
+
 Usage (from the repository root, after ``crucible report``)::
 
     uv run python scripts/report_bundle.py --report report/<study>/latest/summary.md \
-        --out <study>-report.tgz
+        --capture-review review/<study>-summary
+    # review the files in review/<study>-summary, then:
+    uv run python scripts/report_bundle.py --review review/<study>-summary \
+        --expected-report-sha256 <printed digest> --out <study>-report.tgz
+
+``--report R --expected-report-sha256 D --out X`` bundles straight from the report folder
+and refuses any report whose SHA-256 is not ``D``; take ``D`` only from a captured copy you
+reviewed, never by hashing ``latest`` after reviewing it (a writer could replace it between
+the review and the hash).
 """
 
 from __future__ import annotations
@@ -40,6 +56,7 @@ import stat
 import sys
 import tarfile
 import tempfile
+from html.parser import HTMLParser
 from pathlib import Path, PurePosixPath
 from urllib.parse import unquote
 
@@ -47,6 +64,7 @@ from crucible.security import PathContainmentError, resolve_contained_path
 from crucible.service import ServiceContext
 from markdown_it import MarkdownIt
 
+_SHA256 = re.compile(r"[0-9a-f]{64}")
 _SCHEME = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*:")
 _FINGERPRINT_ROW = re.compile(
     r"^\| [^|]* \| `/inputs_fingerprint` \| ([0-9a-f]{64}) \| match \|$", re.M
@@ -91,19 +109,97 @@ def _regular_file_inside(folder: Path, relative: str) -> Path:
     return target
 
 
+_HTML_SPACE = " \t\n\r\f"
+
+
+def _srcset_urls(value: str) -> list[str]:
+    """Candidate URLs of a ``srcset``/``imagesrcset`` value (WHATWG candidate parsing).
+
+    A URL runs to the next ASCII whitespace (space, tab, newline, CR, form feed); trailing
+    commas end the candidate. Otherwise descriptors are skipped up to the next comma outside
+    parentheses. A ``data:`` URL therefore stays whole (its commas are not separators), and
+    every URL-shaped token is returned, so the link rules check it (fail closed).
+    """
+    urls: list[str] = []
+    index, size = 0, len(value)
+    while True:
+        while index < size and (value[index] in _HTML_SPACE or value[index] == ","):
+            index += 1
+        if index >= size:
+            return urls
+        start = index
+        while index < size and value[index] not in _HTML_SPACE:
+            index += 1
+        url = value[start:index]
+        if url.endswith(","):
+            url = url.rstrip(",")
+        else:
+            depth = 0
+            while index < size:
+                char = value[index]
+                index += 1
+                if char == "(":
+                    depth += 1
+                elif char == ")" and depth:
+                    depth -= 1
+                elif char == "," and not depth:
+                    break
+        if url:
+            urls.append(url)
+
+
+class _HtmlReferences(HTMLParser):
+    """URL-valued attributes of raw HTML tags: ``href``, ``src``, ``srcset`` and similar.
+
+    This finds references for the bundle's link rules; it is not an HTML sanitizer (CSS
+    ``url()``, scripts and inline styles are not inspected).
+    """
+
+    _ATTRIBUTES = {"href", "src", "poster", "data", "action", "formaction", "background"}
+    _SRCSET = {"srcset", "imagesrcset"}
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.targets: list[str] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        for name, value in attrs:
+            if value is None:
+                continue
+            if name in self._SRCSET:
+                self.targets.extend(_srcset_urls(value))
+            elif name in self._ATTRIBUTES:
+                self.targets.append(value.strip(_HTML_SPACE))
+
+    handle_startendtag = handle_starttag
+
+
+def _html_targets(html: str) -> list[str]:
+    parser = _HtmlReferences()
+    parser.feed(html)
+    parser.close()
+    return parser.targets
+
+
 def _link_targets(markdown: str) -> list[str]:
-    """Destinations of every Markdown link and image node, in document order.
+    """Destinations of every Markdown link and image node and raw HTML reference.
 
     Parsed with markdown-it (installed with ``rich``), so inline and reference-style links
-    and images are resolved, and code spans and fenced or indented code are not links.
+    and images are resolved, and code spans and fenced or indented code are not links. Raw
+    HTML (block and inline tokens, which Markdown passes through unescaped, for example from
+    study caveats) is read with ``html.parser`` for its ``href``/``src``-style attributes.
     """
     targets: list[str] = []
     for token in MarkdownIt("commonmark").enable("table").parse(markdown):
+        if token.type == "html_block":
+            targets.extend(_html_targets(token.content))
         for child in token.children or []:
             if child.type == "link_open":
                 targets.append(str(child.attrGet("href") or ""))
             elif child.type == "image":
                 targets.append(str(child.attrGet("src") or ""))
+            elif child.type == "html_inline":
+                targets.extend(_html_targets(child.content))
     return targets
 
 
@@ -199,30 +295,8 @@ def _fact_section(
     raise BundleError(f"fact_check.md has no section for template {template!r}")
 
 
-def collect(root: Path, report: str) -> tuple[str, dict[str, bytes]]:
-    """Return the archive folder name and ``{archive path: bytes}`` for the selected report."""
-    reports_dir = ServiceContext(root_dir=root).resolved_reports_dir().resolve()
-    report_path = Path(report)
-    if not report_path.is_absolute():
-        report_path = root / report_path
-    try:
-        relative = report_path.resolve().relative_to(reports_dir)
-    except ValueError as exc:
-        raise BundleError(f"{report} is not inside the reports folder {reports_dir}") from exc
-    if report_path.suffix != ".md" or len(relative.parts) < 3:
-        raise BundleError("select a generated report: report/<study>/<run>/<template>.md")
-    folder = reports_dir.joinpath(*relative.parts[:-1])
-    report_file = _regular_file_inside(folder, relative.parts[-1])
-    # Read once: the links are parsed from exactly the bytes that are bundled.
-    report_bytes = report_file.read_bytes()
-    try:
-        markdown = report_bytes.decode("utf-8")
-    except UnicodeDecodeError as exc:
-        raise BundleError(f"{report} is not UTF-8 Markdown") from exc
-    template = report_file.stem
-    files: dict[str, bytes] = {report_file.name: report_bytes}
-    # Same-generation check first: nothing is collected for a mismatched report/fact pair.
-    fact, inventory = _fact_section(folder, template, report_file.name, report_bytes)
+def _check_links(markdown: str, inventory: dict[str, str]) -> None:
+    """The report's local links must equal this generation's evidence inventory."""
     # Only this generation's inventory is evidence. Any other local link (a chart retained
     # from an earlier, possibly private-seed generation, the shared fact_check.md, another
     # report, or a file named in study-authored caveats) is refused, never copied.
@@ -242,30 +316,222 @@ def collect(root: Path, report: str) -> tuple[str, dict[str, bytes]]:
             f"the evidence inventory lists {unlinked[0]!r}, which the report does not link; "
             "the inventory must equal the report's local links"
         )
-    for path, digest in sorted(inventory.items()):
-        data = _regular_file_inside(folder, path).read_bytes()
-        if hashlib.sha256(data).hexdigest() != digest:
-            raise BundleError(f"evidence file {path!r} does not match its inventory digest")
-        files[path] = data
-    # Provenance comes only from the fact check verified above to belong to these exact
-    # report bytes, never from summary.json, which may describe a newer analysis.
+
+
+def _manifest(report_parts: tuple[str, ...], template: str, files: dict[str, bytes]) -> bytes:
+    """MANIFEST.json for ``files`` (which hold the report, FACT_CHECK.md and evidence)."""
+    # Provenance comes only from the fact check verified to belong to these exact report
+    # bytes, never from summary.json, which may describe a newer analysis.
+    fact = files["FACT_CHECK.md"].decode("utf-8")
     fingerprint = _FINGERPRINT_ROW.search(fact)
     run_id = _RUN_ROW.search(fact)
-    files["FACT_CHECK.md"] = fact.encode("utf-8")
     manifest = {
-        "report": "/".join(relative.parts),
+        "report": "/".join(report_parts),
         "template": template,
         "run_id": run_id.group(1) if run_id else None,
         "inputs_fingerprint": fingerprint.group(1) if fingerprint else None,
         "files": {name: hashlib.sha256(data).hexdigest() for name, data in sorted(files.items())},
     }
-    files["MANIFEST.json"] = (json.dumps(manifest, indent=2, sort_keys=True) + "\n").encode()
-    archive_root = f"{relative.parts[0]}-{relative.parts[1]}-{template}"
-    return archive_root, files
+    return (json.dumps(manifest, indent=2, sort_keys=True) + "\n").encode()
 
 
-def create_bundle(root: Path, report: str, out: Path) -> Path:
-    archive_root, files = collect(root, report)
+def _archive_root(report_parts: tuple[str, ...], template: str) -> str:
+    return f"{report_parts[0]}-{report_parts[1]}-{template}"
+
+
+def collect(
+    root: Path, report: str, *, expected_report_sha256: str
+) -> tuple[str, dict[str, bytes]]:
+    """Return the archive folder name and ``{archive path: bytes}`` for the selected report."""
+    return _collect(root, report, expected_report_sha256)
+
+
+def _collect(
+    root: Path, report: str, expected_report_sha256: str | None
+) -> tuple[str, dict[str, bytes]]:
+    """``collect``; with ``expected_report_sha256=None`` (review capture only) the report
+    is taken as read, and the caller records the digest of exactly those bytes."""
+    reports_dir = ServiceContext(root_dir=root).resolved_reports_dir().resolve()
+    report_path = Path(report)
+    if not report_path.is_absolute():
+        report_path = root / report_path
+    try:
+        relative = report_path.resolve().relative_to(reports_dir)
+    except ValueError as exc:
+        raise BundleError(f"{report} is not inside the reports folder {reports_dir}") from exc
+    if report_path.suffix != ".md" or len(relative.parts) < 3:
+        raise BundleError("select a generated report: report/<study>/<run>/<template>.md")
+    folder = reports_dir.joinpath(*relative.parts[:-1])
+    report_file = _regular_file_inside(folder, relative.parts[-1])
+    # Read once: the links are parsed from exactly the bytes that are bundled.
+    report_bytes = report_file.read_bytes()
+    try:
+        markdown = report_bytes.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise BundleError(f"{report} is not UTF-8 Markdown") from exc
+    # The reviewed generation, not whatever now sits at this path: another writer may have
+    # completed a different (for example pooled private-seed) report there since review.
+    if (
+        expected_report_sha256 is not None
+        and hashlib.sha256(report_bytes).hexdigest() != expected_report_sha256.strip().lower()
+    ):
+        raise BundleError(
+            f"{report} is not the reviewed report (its SHA-256 differs from "
+            "--expected-report-sha256); capture a review copy, review it and bundle that copy"
+        )
+    template = report_file.stem
+    files: dict[str, bytes] = {report_file.name: report_bytes}
+    # Same-generation check first: nothing is collected for a mismatched report/fact pair.
+    fact, inventory = _fact_section(folder, template, report_file.name, report_bytes)
+    _check_links(markdown, inventory)
+    for path, digest in sorted(inventory.items()):
+        data = _regular_file_inside(folder, path).read_bytes()
+        if hashlib.sha256(data).hexdigest() != digest:
+            raise BundleError(f"evidence file {path!r} does not match its inventory digest")
+        files[path] = data
+    files["FACT_CHECK.md"] = fact.encode("utf-8")
+    files["MANIFEST.json"] = _manifest(relative.parts, template, files)
+    return _archive_root(relative.parts, template), files
+
+
+_SAFE_PART = re.compile(r"\A[A-Za-z0-9._-]+\Z")
+
+
+def capture_review(root: Path, report: str, review_dir: Path) -> tuple[Path, str]:
+    """Write the exact bytes that would be bundled to a new review folder; return it and
+    the report's SHA-256.
+
+    The report is read once and the whole generation is verified (as for a bundle) before
+    anything is written. ``review_dir`` must not exist; every file is created exclusively
+    (never replacing one) and read-only. Review that folder, then bundle it with
+    ``--review``: later writes to ``report/<study>/latest`` cannot change what was reviewed.
+    """
+    _, files = _collect(root, report, None)
+    manifest = json.loads(files["MANIFEST.json"])
+    digest = str(manifest["files"][f"{manifest['template']}.md"])
+    review_dir = review_dir.absolute()
+    review_dir.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        review_dir.mkdir()
+    except FileExistsError as exc:
+        raise BundleError(f"{review_dir} already exists; choose a new review folder") from exc
+    for name in sorted(files):
+        target = review_dir / name
+        target.parent.mkdir(exist_ok=True)
+        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+        fd = os.open(target, flags, 0o444)
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(files[name])
+            handle.flush()
+            os.fsync(handle.fileno())
+    return review_dir, digest
+
+
+def collect_review(
+    review_dir: Path, *, expected_report_sha256: str
+) -> tuple[str, dict[str, bytes]]:
+    """Return the archive folder name and files of a captured review folder, re-verified.
+
+    The folder must hold exactly the files its MANIFEST.json lists (regular, not symlinked,
+    with those digests), the report must have ``expected_report_sha256``, FACT_CHECK.md must
+    be bound to that report, its inventory must equal the report's local links, and the
+    manifest must be the one the bundler would write for those files.
+    """
+    folder = review_dir.absolute()
+    if folder.is_symlink() or not folder.is_dir():
+        raise BundleError(f"{review_dir} is not a review folder")
+    try:
+        manifest_bytes = _regular_file_inside(folder, "MANIFEST.json").read_bytes()
+        manifest = json.loads(manifest_bytes)
+        listed = manifest["files"]
+        template = manifest["template"]
+        report_parts = tuple(str(manifest["report"]).split("/"))
+    except (BundleError, ValueError, KeyError, TypeError) as exc:
+        raise BundleError(f"{review_dir} has no valid MANIFEST.json") from exc
+    if (
+        not isinstance(listed, dict)
+        or not isinstance(template, str)
+        or len(report_parts) < 3
+        or not all(_SAFE_PART.match(part) for part in report_parts)
+        or report_parts[-1] != f"{template}.md"
+    ):
+        raise BundleError(f"{review_dir} has an invalid MANIFEST.json")
+    report_name = f"{template}.md"
+    present: set[str] = set()
+    for current, dirs, names in os.walk(folder, followlinks=False):
+        for name in dirs + names:
+            entry = Path(current) / name
+            mode = os.lstat(entry).st_mode
+            relative = entry.relative_to(folder).as_posix()
+            if stat.S_ISLNK(mode):
+                raise BundleError(f"review folder entry {relative!r} is a symlink")
+            if stat.S_ISREG(mode):
+                present.add(relative)
+            elif not stat.S_ISDIR(mode):
+                raise BundleError(f"review folder entry {relative!r} is not a regular file")
+    if present != set(listed) | {"MANIFEST.json"}:
+        extra = sorted(present ^ (set(listed) | {"MANIFEST.json"}))
+        raise BundleError(f"the review folder does not match its manifest: {extra[0]!r}")
+    files: dict[str, bytes] = {}
+    for name, digest in sorted(listed.items()):
+        data = _regular_file_inside(folder, name).read_bytes()
+        if hashlib.sha256(data).hexdigest() != digest:
+            raise BundleError(f"review file {name!r} does not match its manifest digest")
+        files[name] = data
+    if report_name not in files or "FACT_CHECK.md" not in files:
+        raise BundleError("the review folder lacks the report or FACT_CHECK.md")
+    report_bytes = files[report_name]
+    if hashlib.sha256(report_bytes).hexdigest() != expected_report_sha256.strip().lower():
+        raise BundleError(
+            "the review folder's report is not the reviewed report (its SHA-256 differs "
+            "from --expected-report-sha256)"
+        )
+    prefix = f"# Fact Check\n\n## {template}\n\n"
+    fact = files["FACT_CHECK.md"].decode("utf-8")
+    binding = _DIGEST_LINE.match(fact[len(prefix) :]) if fact.startswith(prefix) else None
+    if (
+        binding is None
+        or binding.group(1) != report_name
+        or binding.group(2) != hashlib.sha256(report_bytes).hexdigest()
+    ):
+        raise BundleError("the review folder's FACT_CHECK.md is not bound to its report")
+    body = fact[len(prefix) :]
+    inventory = _inventory(body, binding.end(), template, report_name)
+    try:
+        markdown = report_bytes.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise BundleError("the review folder's report is not UTF-8 Markdown") from exc
+    _check_links(markdown, inventory)
+    if set(listed) != {report_name, "FACT_CHECK.md", *inventory}:
+        raise BundleError("the review folder holds files outside this generation's evidence")
+    for path, digest in inventory.items():
+        if hashlib.sha256(files[path]).hexdigest() != digest:
+            raise BundleError(f"evidence file {path!r} does not match its inventory digest")
+    if _manifest(report_parts, template, files) != manifest_bytes:
+        raise BundleError("the review folder's MANIFEST.json was not written by this tool")
+    files["MANIFEST.json"] = manifest_bytes
+    return _archive_root(report_parts, template), files
+
+
+def _require_digest(expected_report_sha256: str) -> None:
+    if not _SHA256.fullmatch(expected_report_sha256.strip().lower()):
+        raise BundleError("--expected-report-sha256 must be a 64-character hex SHA-256")
+
+
+def create_bundle(root: Path, report: str, out: Path, *, expected_report_sha256: str) -> Path:
+    _require_digest(expected_report_sha256)
+    archive_root, files = collect(root, report, expected_report_sha256=expected_report_sha256)
+    return _write_archive(archive_root, files, out)
+
+
+def create_bundle_from_review(review_dir: Path, out: Path, *, expected_report_sha256: str) -> Path:
+    """Bundle exactly the bytes of a captured, reviewed folder (see ``capture_review``)."""
+    _require_digest(expected_report_sha256)
+    archive_root, files = collect_review(review_dir, expected_report_sha256=expected_report_sha256)
+    return _write_archive(archive_root, files, out)
+
+
+def _write_archive(archive_root: str, files: dict[str, bytes], out: Path) -> Path:
     buffer = io.BytesIO()
     # Deterministic archive: fixed order, times and ownership, read-only file modes, and a
     # gzip header with mtime 0 and no file name (tarfile's own "w:gz" stamps the time).
@@ -299,12 +565,49 @@ def create_bundle(root: Path, report: str, out: Path) -> Path:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0] if __doc__ else None)
-    parser.add_argument("--report", required=True, help="report/<study>/<run>/<template>.md")
-    parser.add_argument("--out", required=True, type=Path, help="archive to create (.tgz)")
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--report", help="report/<study>/<run>/<template>.md")
+    source.add_argument(
+        "--review", type=Path, help="a review folder written by --capture-review (bundle it)"
+    )
+    parser.add_argument(
+        "--capture-review",
+        type=Path,
+        metavar="DIR",
+        help="with --report: write the exact bundle contents to this new folder for review "
+        "and print the report's SHA-256",
+    )
+    parser.add_argument("--out", type=Path, help="archive to create (.tgz)")
+    parser.add_argument(
+        "--expected-report-sha256",
+        help="SHA-256 printed by --capture-review for the copy you reviewed; a different "
+        "report is refused",
+    )
     parser.add_argument("--root", type=Path, default=Path.cwd(), help="repository root")
     args = parser.parse_args(argv)
+    if args.capture_review is not None:
+        if args.report is None or args.out is not None or args.expected_report_sha256:
+            parser.error("--capture-review takes only --report (and --root)")
+    elif args.out is None or not args.expected_report_sha256:
+        parser.error("bundling needs --out and --expected-report-sha256")
+    out = Path(args.out) if args.out is not None else Path()
     try:
-        path = create_bundle(args.root.resolve(), args.report, args.out)
+        if args.capture_review is not None:
+            folder, digest = capture_review(args.root.resolve(), args.report, args.capture_review)
+            print(f"review folder: {folder}")
+            print(f"report sha256: {digest}")
+            return 0
+        if args.review is not None:
+            path = create_bundle_from_review(
+                args.review, out, expected_report_sha256=args.expected_report_sha256
+            )
+        else:
+            path = create_bundle(
+                args.root.resolve(),
+                args.report,
+                out,
+                expected_report_sha256=args.expected_report_sha256,
+            )
     except BundleError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1

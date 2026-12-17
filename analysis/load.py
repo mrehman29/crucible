@@ -7,14 +7,24 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from crucible.config import ConfigError, model_spec_from_text, study_spec_from_text
+from crucible.config import (
+    ConfigError,
+    model_spec_from_text,
+    parse_raw_yaml,
+    study_spec_from_text,
+)
 from crucible.runner import validate_run_id
-from crucible.schema import Result, StudySpec
-from crucible.security import resolve_contained_path
+from crucible.schema import ModelSpec, Result, StudySpec
+from crucible.security import PathContainmentError, resolve_contained_path
 
 
 class AnalysisError(ValueError):
     """An input or analysis condition that cannot produce a trustworthy summary."""
+
+
+class StudyNotFoundError(AnalysisError):
+    """The requested study does not exist (HTTP 404). Every other ``AnalysisError``, an
+    existing study's missing model reference included, is an input error (HTTP 422)."""
 
 
 @dataclass(frozen=True)
@@ -82,7 +92,7 @@ def load_dataset(
     resolved_models = models_dir or Path("models")
     study_dir = resolve_contained_path(resolved_studies, study_name)
     if not study_dir.is_dir() or not (study_dir / "study.yaml").is_file():
-        raise AnalysisError(f"Study {study_name!r} not found")
+        raise StudyNotFoundError(f"Study {study_name!r} not found")
     if run_id is not None:
         try:
             validate_run_id(run_id)
@@ -100,12 +110,37 @@ def load_dataset(
             raise AnalysisError(f"Configuration file is not UTF-8: {path}") from exc
 
     study_file = study_dir / "study.yaml"
+    study_text = read_config(study_file, f"studies/{study_name}/study.yaml")
+    # Read each referenced model once, before the study is validated: the joint checks (for
+    # example the long-context budget against ctx_len) then run on exactly the bytes that
+    # are parsed into the metadata below and fingerprinted, never on a later read.
+    model_specs: dict[str, ModelSpec] = {}
+    try:
+        raw_study = parse_raw_yaml(study_text, study_file)
+    except ConfigError as exc:
+        raise AnalysisError(f"Invalid study configuration: {exc}") from exc
+    raw_models = raw_study.get("models") if isinstance(raw_study, dict) else None
+    if isinstance(raw_models, dict):
+        for model_id in sorted({str(value) for value in raw_models.values()}):
+            try:
+                model_path = resolve_contained_path(resolved_models, f"{model_id}.yaml")
+            except PathContainmentError:
+                continue  # reported by study validation as an unknown model
+            if not model_path.is_file():
+                continue  # likewise: an existing study with a missing model is a 422
+            try:
+                model_specs[model_id] = model_spec_from_text(
+                    read_config(model_path, f"models/{model_id}.yaml"), model_path
+                )
+            except (ConfigError, ValueError) as exc:
+                raise AnalysisError(f"Invalid model configuration: {exc}") from exc
     try:
         study = study_spec_from_text(
-            read_config(study_file, f"studies/{study_name}/study.yaml"),
+            study_text,
             study_file,
             models_dir=resolved_models,
             strict_suites=False,
+            model_specs=model_specs,
         )
     except ConfigError as exc:
         # An invalid study (for example an older one with an unsupported hypothesis metric)
@@ -171,14 +206,9 @@ def load_dataset(
         )
 
     models: dict[str, dict[str, Any]] = {}
-    model_specs: dict[str, Any] = {}
     for label, model_id in sorted(study.models.items()):
         try:
-            if model_id not in model_specs:
-                model_path = resolved_models / f"{model_id}.yaml"
-                model_specs[model_id] = model_spec_from_text(
-                    read_config(model_path, f"models/{model_id}.yaml"), model_path
-                )
+            # Validated above from the same captured bytes: no second read.
             spec = model_specs[model_id]
             models[label] = {
                 "id": spec.id,
@@ -186,7 +216,7 @@ def load_dataset(
                 "tags": dict(spec.tags),
                 "engine": spec.serving.engine,
             }
-        except (OSError, ValueError) as exc:
+        except (KeyError, ValueError) as exc:
             raise AnalysisError(f"Unable to load model metadata for label {label!r}") from exc
     records.sort(
         key=lambda row: (

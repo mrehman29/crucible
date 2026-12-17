@@ -230,3 +230,6 @@ __marimo__/
 # staging. Add a reviewed release file explicitly with `git add -f <path>`.
 report/*/
 !report/templates/
+
+# Report review captures (scripts/report_bundle.py --capture-review); may hold private-seed aggregates
+/review/

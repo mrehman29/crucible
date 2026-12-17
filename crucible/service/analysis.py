@@ -66,7 +66,7 @@ def get_analysis(
     """Run or load the generic WP4 analysis for a study."""
     try:
         from analysis import analyze_study
-        from analysis.load import AnalysisError
+        from analysis.load import AnalysisError, StudyNotFoundError
 
         from crucible.service.studies import _resolve_study_dir
 
@@ -85,7 +85,9 @@ def get_analysis(
     except PathContainmentError as exc:
         raise ServiceError("Invalid study path", status_code=403) from exc
     except AnalysisError as exc:
-        status = 404 if "not found" in str(exc).lower() else 422
+        # Typed, not text-matched: only a missing study is 404; an existing study whose
+        # diagnostics say "not found" (for example a missing model file) is a 422.
+        status = 404 if isinstance(exc, StudyNotFoundError) else 422
         raise ServiceError(str(exc), status_code=status) from exc
     except (OSError, ValueError, KeyError) as exc:
         raise ServiceError(f"Analysis failed: {exc}", status_code=500) from exc

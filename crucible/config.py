@@ -204,6 +204,17 @@ def _pydantic_issues(exc: ValidationError, file_label: str) -> list[ValidationIs
     return issues
 
 
+def _mapping_field(data: Any, key: str) -> Any:
+    """``data[key]`` when both levels are mappings, else None.
+
+    Used only to peek at env-var names before schema validation: a malformed shape (for
+    example ``serving: wrong`` or a list) must reach Pydantic and come back as a
+    validation error with a field path, never raise here.
+    """
+    section = data.get(key) if isinstance(data, Mapping) else None
+    return section if isinstance(section, Mapping) else None
+
+
 def validate_model_data(
     data: dict[str, Any],
     *,
@@ -213,7 +224,7 @@ def validate_model_data(
 ) -> tuple[ModelSpec | None, ValidationResult]:
     """Expand allowlisted env vars and validate a ModelSpec dict."""
     load_plugins()
-    raw_api_key_env = (data.get("serving") or {}).get("api_key_env")
+    raw_api_key_env = (_mapping_field(data, "serving") or {}).get("api_key_env")
     forbidden = {raw_api_key_env} if isinstance(raw_api_key_env, str) and raw_api_key_env else set()
     expanded, env_issues = expand_allowlisted_env_vars(
         data,
@@ -225,7 +236,7 @@ def validate_model_data(
     errors: list[ValidationIssue] = list(env_issues)
     warnings: list[ValidationIssue] = []
 
-    raw_api_key_env = (expanded.get("serving") or {}).get("api_key_env")
+    raw_api_key_env = (_mapping_field(expanded, "serving") or {}).get("api_key_env")
     if isinstance(raw_api_key_env, str) and raw_api_key_env.startswith(("sk-", "hf_", "ghp_")):
         errors.append(
             ValidationIssue(
@@ -337,10 +348,17 @@ def validate_study_data(
     known_suites: set[str] | None = None,
     file_label: str = "study.yaml",
     environ: dict[str, str] | None = None,
+    model_specs: Mapping[str, ModelSpec] | None = None,
 ) -> tuple[StudySpec | None, ValidationResult]:
-    """Validate a StudySpec dict with cross-references (no env expansion in study fields)."""
+    """Validate a StudySpec dict with cross-references (no env expansion in study fields).
+
+    ``model_specs`` (model id to parsed spec) supplies the referenced models already read by
+    the caller, so the joint checks use exactly those bytes and no model file is read again;
+    an id missing from it is an unknown model. Without it, models are read from
+    ``models_dir`` as before.
+    """
     load_plugins(models_dir.parent if models_dir else None)
-    raw_private_env = (data.get("seeds") or {}).get("private_env")
+    raw_private_env = (_mapping_field(data, "seeds") or {}).get("private_env")
     forbidden = {raw_private_env} if isinstance(raw_private_env, str) and raw_private_env else set()
     expanded, env_issues = expand_allowlisted_env_vars(
         data,
@@ -390,6 +408,19 @@ def validate_study_data(
     loaded_models: dict[str, ModelSpec] = {}
     for label, model_id in spec.models.items():
         model_path = models_dir / f"{model_id}.yaml"
+        if model_specs is not None:
+            captured = model_specs.get(model_id)
+            if captured is None:
+                errors.append(
+                    ValidationIssue(
+                        path=f"{file_label}:models.{label}",
+                        code="unknown_model",
+                        message=f"Model {model_id!r} not found at {model_path}",
+                    )
+                )
+            else:
+                loaded_models[label] = captured
+            continue
         if not model_path.exists():
             errors.append(
                 ValidationIssue(
@@ -601,10 +632,13 @@ def study_spec_from_text(
     strict_suites: bool = True,
     known_suites: set[str] | None = None,
     environ: dict[str, str] | None = None,
+    model_specs: Mapping[str, ModelSpec] | None = None,
 ) -> StudySpec:
     """Validate a StudySpec from text already read from ``study_file``.
 
     Same validation as ``load_study_spec``; lets a caller parse exactly the bytes it hashes.
+    With ``model_specs``, the referenced models are validated from those parsed specs (see
+    ``validate_study_data``) instead of being read from disk again.
     """
     resolved_models_dir = models_dir or (study_file.parent.parent.parent / "models")
     raw = parse_raw_yaml(raw_text, study_file)
@@ -616,6 +650,7 @@ def study_spec_from_text(
         known_suites=known_suites,
         file_label=str(study_file),
         environ=environ,
+        model_specs=model_specs,
     )
     if not result.valid or spec is None:
         msgs = "; ".join(f"{e.path}: {e.message}" for e in result.errors)

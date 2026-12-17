@@ -760,3 +760,28 @@ def test_managed_resume_persists_artifact_drift_failure(
         assert forced.status_code == 200
         worker.wait_for_run("managed_drift", timeout=15.0)
         assert client.get("/api/runs/managed_drift").json()["status"] == "done"
+
+
+@pytest.mark.parametrize("serving", ["wrong", ["endpoint"], 7])
+def test_malformed_serving_is_a_validation_result_over_the_api(
+    tmp_path: Path, serving: object
+) -> None:
+    client, ctx, _ = _make_client(tmp_path)
+    raw = yaml.safe_load((ctx.resolved_models_dir() / "_mock-a.yaml").read_text())
+    original = (ctx.resolved_models_dir() / "_mock-a.yaml").read_bytes()
+    bad = {**raw, "id": "_mock-c", "serving": serving}
+    r_dry = client.post("/api/models?dry_run=true", json=bad)
+    assert r_dry.status_code == 200
+    assert r_dry.json()["valid"] is False
+    assert any("serving" in e["path"] for e in r_dry.json()["errors"])
+    r_create = client.post("/api/models", json=bad)
+    assert r_create.status_code == 422
+    assert not (ctx.resolved_models_dir() / "_mock-c.yaml").exists()
+    r_update = client.put("/api/models/_mock-a", json={**raw, "serving": serving})
+    assert r_update.status_code == 422
+    assert (ctx.resolved_models_dir() / "_mock-a.yaml").read_bytes() == original
+    # YAML form too.
+    r_yaml = client.post(
+        "/api/models?dry_run=true", json={"yaml": yaml.safe_dump({**bad, "serving": serving})}
+    )
+    assert r_yaml.status_code == 200 and r_yaml.json()["valid"] is False

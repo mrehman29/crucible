@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import math
 import re
@@ -15,7 +16,9 @@ from crucible.schema import ErrorType, Result, StudySpec
 from analysis.load import AnalysisError
 from analysis.stats import (
     BOOTSTRAP_RESAMPLES,
+    _cluster_mcnemar_p,
     _paired,
+    _paired_with_clusters,
     analyze_dataset,
     bootstrap_ci,
     parse_expect,
@@ -1079,12 +1082,14 @@ def test_group_and_weighted_score_cis_need_two_task_clusters(tmp_path: Path) -> 
 def test_suite_rows_withhold_direction_with_one_task_cluster_despite_mcnemar(
     tmp_path: Path,
 ) -> None:
-    # Ten discordant repeats of one task: McNemar alone would call it significant.
+    # Ten discordant repeats of one task: a pair-level McNemar test would call it
+    # significant (p ~ 0.002); the task-cluster test sees one cluster and gives p = 1.
     one = analyze_dataset(_repeated_one_task(tmp_path, [(1.0, 0.0)] * 10))
     legacy = next(item for item in one["comparisons"] if item["suite"] == "quality")
     assert legacy["n"] == 10
     assert legacy["diff"] == pytest.approx(1.0)
-    assert legacy["p"] < 0.01
+    assert legacy["discordant"] == {"a_pass_b_fail": 10, "a_fail_b_pass": 0}
+    assert legacy["p"] == legacy["mcnemar_p"] == 1.0
     assert legacy["ci"] == [None, None]
     assert legacy["verdict"] == "insufficient_data"
     mode_row = next(
@@ -1092,7 +1097,7 @@ def test_suite_rows_withhold_direction_with_one_task_cluster_despite_mcnemar(
     )
     assert mode_row["n"] == 10
     assert mode_row["diff"] == pytest.approx(100.0)
-    assert mode_row["p"] < 0.01
+    assert mode_row["p"] == 1.0
     assert mode_row["ci"] == [None, None]
     assert mode_row["verdict"] == "insufficient_data"
 
@@ -1379,3 +1384,297 @@ def test_context_length_buckets_must_be_integers(
         assert lengths == {4096} and not warned
     else:
         assert lengths == set() and len(warned) == 2
+
+
+def _exact_mcnemar(b: int, c: int) -> float:
+    n = b + c
+    if n == 0:
+        return 1.0
+    return float(min(1.0, 2.0 * sum(math.comb(n, k) for k in range(min(b, c) + 1)) / 2**n))
+
+
+@pytest.mark.parametrize("b,c", [(0, 0), (1, 0), (3, 3), (5, 1), (0, 9), (12, 4), (30, 17)])
+def test_cluster_test_with_one_pair_per_task_is_the_exact_mcnemar_test(b: int, c: int) -> None:
+    nets = {f"t{i}": 1 for i in range(b)} | {f"u{i}": -1 for i in range(c)}
+    assert _cluster_mcnemar_p(nets) == pytest.approx(_exact_mcnemar(b, c), rel=1e-12)
+    # Concordant clusters (net 0) carry no sign information and do not change p.
+    assert _cluster_mcnemar_p({**nets, "x": 0, "y": 0}) == _cluster_mcnemar_p(nets)
+
+
+def test_cluster_test_enumerates_the_exact_sign_flip_distribution() -> None:
+    # Nets 3, 1, -1 (observed sum 3): the 8 sign flips of |3|, |1|, |1| give sums
+    # +-5, +-3, +-3, +-1, so 6 of 8 reach |3|.
+    assert _cluster_mcnemar_p({"a": 3, "b": 1, "c": -1}) == pytest.approx(0.75)
+    # Nets 2, 2, 2, 1 (sum 7): only the all-positive and all-negative flips reach |7|.
+    assert _cluster_mcnemar_p({"a": 2, "b": 2, "c": 2, "d": 1}) == pytest.approx(2 / 16)
+    # Opposite discordances inside one task cancel: that task is not evidence.
+    assert _cluster_mcnemar_p({"a": 0, "b": 2}) == 1.0
+    # Deterministic and order-independent.
+    nets = {f"t{i}": (i % 4) - 1 for i in range(40)}
+    assert _cluster_mcnemar_p(nets) == _cluster_mcnemar_p(dict(reversed(nets.items())))
+
+
+def _repeated_tasks(
+    tmp_path: Path, tasks: int, seeds: int, modes: tuple[bool, ...] = (False,)
+) -> Any:
+    """A beats B on every pair; each task repeats across ``seeds`` seeds and ``modes``."""
+    records = [
+        result(label=label, score=score, seed=seed, thinking=thinking)
+        for task in range(tasks)
+        for seed in range(1, seeds + 1)
+        for thinking in modes
+        for label, score in (("A", 1.0), ("B", 0.0))
+    ]
+    dataset = make_dataset(tmp_path, records=records)
+    for index, record in enumerate(dataset.records):
+        task = index // (2 * seeds * len(modes))
+        record["task_id"] = f"task-{task}"
+        record["pairing_seed"] = str(record["output_ref"])
+    return dataset
+
+
+def test_repeated_seeds_of_a_task_are_one_unit_in_suite_significance(tmp_path: Path) -> None:
+    # Four tasks x three seeds: twelve discordant pairs (pair-level McNemar p ~ 0.0005)
+    # but only four independent task clusters (p = 2/16 = 0.125): no directional verdict.
+    dataset = _repeated_tasks(tmp_path, tasks=4, seeds=3)
+    _, discordant, _, nets = _paired_with_clusters(
+        [r for r in dataset.records if r["model_label"] == "A"],
+        [r for r in dataset.records if r["model_label"] == "B"],
+    )
+    assert discordant == {"a_pass_b_fail": 12, "a_fail_b_pass": 0}
+    assert sorted(nets.values()) == [3, 3, 3, 3]
+    assert _exact_mcnemar(12, 0) < 0.001
+    summary = analyze_dataset(dataset)
+    legacy = next(item for item in summary["comparisons"] if item["suite"] == "quality")
+    assert legacy["n"] == 12 and legacy["diff"] == pytest.approx(1.0)
+    assert legacy["p"] == pytest.approx(0.125)
+    assert legacy["ci"][0] is not None and legacy["ci"][0] > 0  # CI alone excludes 0
+    assert legacy["verdict"] == "no_significant_difference"
+    for family in ("off", "all"):
+        row = next(
+            r
+            for r in summary["comparison_summaries"][family][0]["rows"]
+            if r["metric"] == "quality"
+        )
+        assert row["n"] == 12 and row["diff"] == pytest.approx(100.0)
+        assert row["p"] == pytest.approx(0.125)
+        assert row["verdict"] == "no_significant_difference"
+
+    # Enough independent tasks still give a directional verdict (2/2^6 = 0.03125).
+    six = analyze_dataset(_repeated_tasks(tmp_path, tasks=6, seeds=3))
+    six_row = next(i for i in six["comparisons"] if i["suite"] == "quality")
+    assert six_row["p"] == pytest.approx(2 / 2**6)
+    assert six_row["verdict"] == "a_higher"
+
+
+def test_pooled_modes_of_a_task_share_one_cluster(tmp_path: Path) -> None:
+    summary = analyze_dataset(_repeated_tasks(tmp_path, tasks=5, seeds=2, modes=(False, True)))
+    pooled = next(
+        r for r in summary["comparison_summaries"]["all"][0]["rows"] if r["metric"] == "quality"
+    )
+    on = next(
+        r for r in summary["comparison_summaries"]["on"][0]["rows"] if r["metric"] == "quality"
+    )
+    assert pooled["n"] == 20 and on["n"] == 10
+    # Five task clusters in each view, whatever the number of pooled pairs.
+    assert pooled["p"] == on["p"] == pytest.approx(2 / 2**5)
+
+
+def test_mixed_discordance_and_partial_scores_within_repeated_tasks(tmp_path: Path) -> None:
+    # Task t0: three seeds A>B, one seed B>A (net 2). Task t1: partial credit only
+    # (0.5 vs 0.0 is a fail/fail pair, not discordant; net 0). Task t2: A>B once (net 1).
+    plan = {
+        "t0": [(1.0, 0.0), (1.0, 0.0), (1.0, 0.0), (0.0, 1.0)],
+        "t1": [(0.5, 0.0), (0.5, 0.0)],
+        "t2": [(1.0, 0.0)],
+    }
+    records = []
+    keys = []
+    for task, pairs in plan.items():
+        for repeat, (score_a, score_b) in enumerate(pairs):
+            records += [result(label="A", score=score_a), result(label="B", score=score_b)]
+            keys += [(task, repeat), (task, repeat)]
+    dataset = make_dataset(tmp_path, records=records)
+    for record, (task, repeat) in zip(dataset.records, keys, strict=True):
+        record["task_id"] = task
+        record["pairing_seed"] = f"repeat-{repeat}"
+    rows_a = [r for r in dataset.records if r["model_label"] == "A"]
+    rows_b = [r for r in dataset.records if r["model_label"] == "B"]
+    diffs, discordant, _, nets = _paired_with_clusters(rows_a, rows_b)
+    assert discordant == {"a_pass_b_fail": 4, "a_fail_b_pass": 1}
+    assert {key.split("\x00")[1]: value for key, value in nets.items()} == {"t0": 2, "t2": 1}
+    # The difference keeps the partial scores (they are not rounded to pass/fail).
+    assert sum(diffs) / len(diffs) == pytest.approx((3 - 1 + 0.5 + 0.5 + 1) / 7)
+    # Sign flips of |2|, |1|: sums +-3, +-1; observed 3 is reached by 2 of 4.
+    summary = analyze_dataset(dataset)
+    legacy = next(item for item in summary["comparisons"] if item["suite"] == "quality")
+    assert legacy["p"] == pytest.approx(0.5)
+    assert _exact_mcnemar(4, 1) == pytest.approx(0.375)  # pair-level would claim more
+
+
+@pytest.mark.parametrize("copies", [2, 5, 20])
+def test_uniform_whole_design_duplication_leaves_suite_p_values_unchanged(
+    tmp_path: Path, copies: int
+) -> None:
+    # Every task's outcomes repeated the same number of times (uniform whole-design
+    # replication) scale every cluster net alike: legacy and all/on/off p are unchanged.
+    # Selective repetition is a different case; see the next test.
+    base = analyze_dataset(_repeated_tasks(tmp_path, tasks=4, seeds=1, modes=(False, True)))
+    more = analyze_dataset(_repeated_tasks(tmp_path, tasks=4, seeds=copies, modes=(False, True)))
+    assert len(_suite_ps(base)) == 4
+    assert _suite_ps(more) == _suite_ps(base)
+    assert all(p == pytest.approx(0.125) for p in _suite_ps(more))
+
+
+def _suite_ps(summary: dict[str, Any], suite: str = "quality") -> list[float]:
+    ps = [i["p"] for i in summary["comparisons"] if i["suite"] == suite]
+    for family in ("all", "on", "off"):
+        ps += [
+            r["p"]
+            for r in summary["comparison_summaries"].get(family, [{"rows": []}])[0]["rows"]
+            if r["metric"] == suite
+        ]
+    return ps
+
+
+@pytest.mark.parametrize("factor", [2, 3, 10])
+def test_heterogeneous_nets_scale_uniformly_but_selective_repeats_reweight(factor: int) -> None:
+    mixed = {"a": 3, "b": 1, "c": -1, "d": 0, "e": -2, "f": 2}
+    scaled = {key: factor * value for key, value in mixed.items()}
+    assert _cluster_mcnemar_p(scaled) == _cluster_mcnemar_p(mixed)
+    # Selective repetition of one task re-weights it (pair-weighted contrast): p can move,
+    # here down, without any new task. This is the documented behaviour, not invariance.
+    base = {"a": -1, "b": -1, "c": -1, "d": 1}
+    assert _cluster_mcnemar_p(base) == pytest.approx(0.625)
+    assert _cluster_mcnemar_p({**base, "a": -10}) == pytest.approx(0.5)
+
+
+def _mixed_dataset(
+    tmp_path: Path, plan: dict[tuple[str, str, bool], list[tuple[float, float]]], **kwargs: Any
+) -> Any:
+    """``plan[(suite, task, thinking)]`` = per-repeat (A score, B score)."""
+    records = []
+    keys = []
+    for (suite, task, thinking), pairs in plan.items():
+        for repeat, (score_a, score_b) in enumerate(pairs):
+            for label, score in (("A", score_a), ("B", score_b)):
+                records.append(result(label=label, score=score, suite=suite, thinking=thinking))
+                keys.append((task, repeat))
+    dataset = make_dataset(tmp_path, records=records, **kwargs)
+    for record, (task, repeat) in zip(dataset.records, keys, strict=True):
+        record["task_id"] = task
+        record["pairing_seed"] = f"repeat-{repeat}"
+    return dataset
+
+
+_MIXED_PLAN: dict[tuple[str, str, bool], list[tuple[float, float]]] = {
+    # Mixed magnitudes and signs, partial credit, and a task whose modes cancel.
+    ("quality", "t0", False): [(1.0, 0.0), (1.0, 0.0), (1.0, 0.0)],
+    ("quality", "t0", True): [(1.0, 0.0)],
+    ("quality", "t1", False): [(0.0, 1.0), (1.0, 0.0)],
+    ("quality", "t2", False): [(1.0, 0.0), (0.5, 0.0)],
+    ("quality", "t2", True): [(0.0, 1.0)],
+    ("quality", "t3", False): [(1.0, 0.0)],
+    ("quality", "t3", True): [(0.0, 1.0)],
+    ("quality", "t4", True): [(1.0, 0.0), (1.0, 0.0)],
+    ("quality", "t5", False): [(0.0, 1.0)],
+}
+
+
+def test_mode_cancellation_and_mixed_nets_in_every_view(tmp_path: Path) -> None:
+    summary = analyze_dataset(_mixed_dataset(tmp_path, _MIXED_PLAN))
+    # Cluster nets by view (t3 cancels when modes are pooled; t1 cancels within off):
+    off = {"t0": 3, "t1": 0, "t2": 1, "t3": 1, "t5": -1}
+    on = {"t0": 1, "t2": -1, "t3": -1, "t4": 2}
+    pooled = {"t0": 4, "t1": 0, "t2": 0, "t3": 0, "t4": 2, "t5": -1}
+    expected = {
+        "off": _cluster_mcnemar_p(off),
+        "on": _cluster_mcnemar_p(on),
+        "all": _cluster_mcnemar_p(pooled),
+    }
+    # Hand check of the pooled view: nets 4, 2, -1 (sum 5): flips reaching |5| are
+    # (+4+2-1), (+4+2+1) and their negatives, 4 of 8.
+    assert expected["all"] == pytest.approx(0.5)
+    legacy = next(i for i in summary["comparisons"] if i["suite"] == "quality")
+    assert legacy["p"] == pytest.approx(expected["all"])
+    assert legacy["discordant"] == {"a_pass_b_fail": 9, "a_fail_b_pass": 4}  # net 5 = 4+2-1
+    for family, value in expected.items():
+        row = next(
+            r
+            for r in summary["comparison_summaries"][family][0]["rows"]
+            if r["metric"] == "quality"
+        )
+        assert row["p"] == pytest.approx(value), family
+
+
+def test_swapping_models_and_permuting_tasks_keep_p_and_mirror_verdicts(tmp_path: Path) -> None:
+    dataset = _mixed_dataset(tmp_path, _MIXED_PLAN)
+    base = analyze_dataset(dataset)
+    swapped_records = []
+    for record in dataset.records:
+        row = dict(record)
+        row["model_label"] = {"A": "B", "B": "A"}[row["model_label"]]
+        row["model_id"] = {"model_a": "model_b", "model_b": "model_a"}[row["model_id"]]
+        swapped_records.append(row)
+    swapped = analyze_dataset(
+        dataclasses.replace(dataset, records=tuple(swapped_records), analysis_dir=tmp_path / "s")
+    )
+    assert _suite_ps(swapped) == pytest.approx(_suite_ps(base))
+    for left, right in zip(base["comparisons"], swapped["comparisons"], strict=True):
+        assert right["diff"] == pytest.approx(-left["diff"]) if left["diff"] is not None else True
+        assert right["verdict"] == {
+            "a_higher": "b_higher",
+            "b_higher": "a_higher",
+        }.get(left["verdict"], left["verdict"])
+    # Task and record order do not matter.
+    reordered = analyze_dataset(
+        dataclasses.replace(
+            dataset, records=tuple(reversed(dataset.records)), analysis_dir=tmp_path / "r"
+        )
+    )
+    assert _suite_ps(reordered) == _suite_ps(base)
+    assert [i["p_holm"] for i in reordered["comparisons"]] == [
+        i["p_holm"] for i in base["comparisons"]
+    ]
+
+
+def _holm_reference(p_values: list[float]) -> list[float]:
+    order = sorted(range(len(p_values)), key=lambda i: p_values[i])
+    adjusted = [0.0] * len(p_values)
+    running = 0.0
+    for rank, index in enumerate(order):
+        running = max(running, min(1.0, (len(p_values) - rank) * p_values[index]))
+        adjusted[index] = running
+    return adjusted
+
+
+def test_holm_family_uses_cluster_p_values_and_gates_verdicts(tmp_path: Path) -> None:
+    # Two suites in one family: "strong" has six independent A>B tasks (p = 2/64), and
+    # "weak" has the same twelve pairs concentrated in two tasks (p = 2/4 = 0.5). A
+    # pair-level test would rate both alike (12 vs 0 discordant pairs).
+    plan: dict[tuple[str, str, bool], list[tuple[float, float]]] = {}
+    for task in range(6):
+        plan[("strong", f"s{task}", False)] = [(1.0, 0.0), (1.0, 0.0)]
+    for task in range(2):
+        plan[("weak", f"w{task}", False)] = [(1.0, 0.0)] * 6
+    summary = analyze_dataset(
+        _mixed_dataset(tmp_path, plan, study=make_study(suites=["strong", "weak"]))
+    )
+    rows = {i["suite"]: i for i in summary["comparisons"]}
+    assert rows["strong"]["discordant"] == rows["weak"]["discordant"]
+    assert rows["strong"]["p"] == pytest.approx(2 / 64)
+    assert rows["weak"]["p"] == pytest.approx(0.5)
+    holm = _holm_reference([rows["strong"]["p"], rows["weak"]["p"]])
+    assert rows["strong"]["p_holm"] == pytest.approx(holm[0]) == pytest.approx(4 / 64)
+    assert rows["weak"]["p_holm"] == pytest.approx(holm[1])
+    # strong: CI excludes 0 but Holm p = 0.0625 >= 0.05 -> no directional verdict.
+    assert rows["strong"]["ci"][0] is not None and rows["strong"]["ci"][0] > 0
+    assert rows["strong"]["verdict"] == "no_significant_difference"
+    assert rows["weak"]["verdict"] == "no_significant_difference"
+    mode_rows = {
+        r["metric"]: r
+        for r in summary["comparison_summaries"]["off"][0]["rows"]
+        if r["metric"] != "crucible_score"
+    }
+    assert mode_rows["strong"]["p_holm"] == pytest.approx(4 / 64)
+    assert mode_rows["weak"]["p_holm"] == pytest.approx(0.5)

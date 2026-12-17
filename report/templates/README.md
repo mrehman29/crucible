@@ -56,12 +56,28 @@ analysis changes adds new files instead of rewriting the ones an earlier report 
 Every link resolves in a freshly generated report folder.
 
 The Console's **Export .md** downloads only the Markdown file, not its companion charts.
-To share a report with working chart links, generate it locally and bundle that one report:
+To share a report with working chart links, generate it locally, capture the exact
+generation into a new review folder, review that folder, and bundle it:
 
 ```bash
 uv run crucible report --study studies/<study> --template summary
-uv run python scripts/report_bundle.py --report report/<study>/latest/summary.md --out <study>-report.tgz
+uv run python scripts/report_bundle.py --report report/<study>/latest/summary.md \
+  --capture-review review/<study>-summary
+# prints the report's sha256; review the files in review/<study>-summary, then:
+uv run python scripts/report_bundle.py --review review/<study>-summary \
+  --expected-report-sha256 <printed digest> --out <study>-report.tgz
 ```
+
+The capture reads the report once, verifies the whole generation (as below) and writes
+exactly the files the archive will hold to a folder that must not exist yet, each created
+exclusively and read-only, so what you review is what is shipped. Do not review
+`latest/summary.md` and hash it afterwards: another writer (for example a pooled analysis
+that includes private-seed runs) can complete a different, internally consistent report at
+that path between your review and the hash. Bundling the review folder re-verifies it in
+full (exact file set, digests, the report digest you pass, the fact-check binding, the
+inventory and the manifest) and refuses any change. `--report ... --expected-report-sha256`
+still bundles straight from the report folder, refusing any other report; take its digest
+only from a captured copy you reviewed.
 
 Do not archive the whole report folder. Because charts are never overwritten, the folder
 keeps the companion charts of every earlier report generated there, and those can show
@@ -83,17 +99,26 @@ Right after the digest line, the section lists the generation's evidence invento
 `Evidence files: <n>` and one `` - `charts/<id>-<hash>.png` sha256 `<full digest>` `` row
 per companion file that generation wrote and linked (`Evidence files: 0` for templates
 without charts). Because the inventory sits in the digest-bound section, it belongs to the
-exact report bytes. The bundle contains only inventory files, each checked to be a regular,
-non-symlinked file inside the report folder with that full digest. Every local link in the
-report must name an inventory file, or the bundle is refused and no archive is written. That
+exact report bytes. Inventory paths must be generated charts (`charts/<id>-<16 hex>.png`
+whose hex starts the listed digest), and paths that differ only in case are refused. The
+set of the report's local links must equal the inventory: an inventory entry the report does
+not link is refused (the sidecar is a mutable file), and every local link must name an
+inventory file, or the bundle is refused and no archive is written. The bundle contains only
+inventory files, each checked to be a regular, non-symlinked file inside the report folder
+with that full digest. That
 covers a link (for example in study-authored caveats) to a chart retained from an earlier
 generation, to the shared `fact_check.md`, to another report, or to `FACT_CHECK.md` /
 `MANIFEST.json`. An inventory that repeats a path, escapes the folder, names bundle metadata
 or the report itself, or miscounts its rows is refused too. Only generated charts can be
 listed: there is no way to register other evidence files, so link supporting material by
 URL instead of shipping it in the bundle. Links are found with a CommonMark parser (inline
-and reference-style links and images; code spans and code blocks are ignored), and the
-archive is deterministic (sorted members, zero timestamps).
+and reference-style links and images; code spans and code blocks are ignored). Raw HTML,
+which Markdown and study caveats pass through, is read with Python's HTML parser: local
+`href`, `src` and `srcset`/`imagesrcset` candidates (parsed per the HTML candidate grammar:
+any HTML whitespace separates descriptors, and a `data:` URL stays whole) count as links
+under the same rule. This is a reference check, not an HTML sanitizer: CSS `url()` and
+scripts are not inspected. The archive is
+deterministic (sorted members, zero timestamps).
 
 Report writers publish one at a time per study (a separate exclusive publication lock,
 taken after the shared analysis lock and never by the analyzer). Writing companion charts,

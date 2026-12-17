@@ -2,6 +2,7 @@
 
 - This report summarizes {{ fact('Total results covered by these limitations', '/total_results', summary.total_results) }} result records from the supplied tasks, seeds, models, and environment; it does not establish performance on other workloads or environments.
 - Confidence intervals quantify uncertainty under the analysis resampling design. They do not remove limitations from task coverage, sample size, or model and serving configuration.
+- Repeated seeds and thinking modes of one task are not independent observations: confidence intervals resample whole tasks, and suite-row p-values treat each task as one randomization unit weighted by its net count of discordant pass/fail pairs, assuming the two models' outcomes are exchangeable within a task under the null. Repeating the whole design uniformly does not change these p-values; tasks with more repeated results carry more weight. Suite-row p-values use binary pass/fail outcomes (score equal to 1); partial scores enter the mean-score differences and intervals only.
 - Comparisons describe observed results under the recorded conditions and should not be read as causal effects of model size, quantization, or reasoning mode.
 - Missing telemetry is reported as unavailable and is not treated as zero. Error outcomes are reported separately from incorrect answers.
 {% if summary.warnings %}

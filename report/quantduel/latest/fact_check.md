@@ -2,13 +2,13 @@
 
 ## blog
 
-Report file: `blog.md` sha256 `c35814358977e617c3933732fcca6949b36406be4caf8e11456b9684a61ff9a9`
+Report file: `blog.md` sha256 `547bf1ff079a397e6bb20410de0d80be93397c43871ca0de225716830cf0b6bc`
 Evidence files: 0
 
 | Claim | Source | Value | Status |
 |---|---|---:|---|
 | Total results | `/total_results` | 20592 | match |
-| Inputs fingerprint | `/inputs_fingerprint` | e5bde09a82a9db091c675ba3d8548985aa82f749c895384c4a1bb505e845bdb4 | match |
+| Inputs fingerprint | `/inputs_fingerprint` | b3d6bf397d44d46738a24c321e92b293ab2bc58024520354759ab46d935fdaeb | match |
 | M1 score | `/leaderboard/0/score` | 93.53131742063493 | match |
 | M1 CI low | `/leaderboard/0/ci/0` | 92.67218609126984 | match |
 | M1 CI high | `/leaderboard/0/ci/1` | 94.34606055555558 | match |
@@ -47,23 +47,31 @@ Evidence files: 0
 | Total results covered by these limitations | `/total_results` | 20592 | match |
 | Study caveat /hypotheses/H2/observed | `/hypotheses/H2/observed` | 2.5352934494235946 | match |
 | Study caveat /hypotheses/H2/verdict | `/hypotheses/H2/verdict` | supported | match |
+| Study caveat /comparison_summaries/on/0/rows/5/verdict | `/comparison_summaries/on/0/rows/5/verdict` | no_significant_difference | match |
+| Study caveat /comparison_summaries/on/0/rows/5/p_holm | `/comparison_summaries/on/0/rows/5/p_holm` | 0.17424093668787577 | match |
+| Study caveat /comparison_summaries/on/1/rows/5/verdict | `/comparison_summaries/on/1/rows/5/verdict` | a_higher | match |
+| Study caveat /comparison_summaries/on/1/rows/5/p_holm | `/comparison_summaries/on/1/rows/5/p_holm` | 0.049005792685757665 | match |
 | Study caveat /modes_stats/all/M1/suites/s1_coding/tasks | `/modes_stats/all/M1/suites/s1_coding/tasks` | 2 | match |
 | Study caveat /modes_stats/all/M1/suites/s1_coding/n | `/modes_stats/all/M1/suites/s1_coding/n` | 16 | match |
 | Study caveat /modes_stats/all/M1/suites/s2_tools/tasks | `/modes_stats/all/M1/suites/s2_tools/tasks` | 2 | match |
 | Study caveat /modes_stats/all/M1/suites/s2_tools/n | `/modes_stats/all/M1/suites/s2_tools/n` | 16 | match |
-| Study-specific caveats | `studies/quantduel/limitations.md` | applied: bound to inputs fingerprint e5bde09a82a9db091c675ba3d8548985aa82f749c895384c4a1bb505e845bdb4 | applied |
-| Study-authored caveat numbers (not in summary.json) | `studies/quantduel/limitations.md` | 0.05, 50, 0.86, 8, 0.0, 0, 65,536, 15.47 | authored |
+| Study-specific caveats | `studies/quantduel/limitations.md` | applied: bound to inputs fingerprint b3d6bf397d44d46738a24c321e92b293ab2bc58024520354759ab46d935fdaeb | applied |
+| Study-authored caveat numbers (not in summary.json) | `studies/quantduel/limitations.md` | 0.05, 50, 0.86, 8, 0.000917, 0.0736, 0.0, 0, 65,536, 15.47 | authored |
 | Comparative wording | `` |  | wording |
 
 ## hypotheses
 
-Report file: `hypotheses.md` sha256 `c2729a600cd1e1106e0b94ec59adfe1d8549390890a5f6ff450b95335d80b29d`
+Report file: `hypotheses.md` sha256 `f66fa7baef9078a9952b2081f0000b6a88ccbe1f037ff3eda39d5907bc9352d9`
 Evidence files: 0
 
 | Claim | Source | Value | Status |
 |---|---|---:|---|
 | Study caveat /hypotheses/H2/observed | `/hypotheses/H2/observed` | 2.5352934494235946 | match |
 | Study caveat /hypotheses/H2/verdict | `/hypotheses/H2/verdict` | supported | match |
+| Study caveat /comparison_summaries/on/0/rows/5/verdict | `/comparison_summaries/on/0/rows/5/verdict` | no_significant_difference | match |
+| Study caveat /comparison_summaries/on/0/rows/5/p_holm | `/comparison_summaries/on/0/rows/5/p_holm` | 0.17424093668787577 | match |
+| Study caveat /comparison_summaries/on/1/rows/5/verdict | `/comparison_summaries/on/1/rows/5/verdict` | a_higher | match |
+| Study caveat /comparison_summaries/on/1/rows/5/p_holm | `/comparison_summaries/on/1/rows/5/p_holm` | 0.049005792685757665 | match |
 | Study caveat /modes_stats/all/M1/suites/s1_coding/tasks | `/modes_stats/all/M1/suites/s1_coding/tasks` | 2 | match |
 | Study caveat /modes_stats/all/M1/suites/s1_coding/n | `/modes_stats/all/M1/suites/s1_coding/n` | 16 | match |
 | Study caveat /modes_stats/all/M1/suites/s2_tools/tasks | `/modes_stats/all/M1/suites/s2_tools/tasks` | 2 | match |
@@ -80,8 +88,8 @@ Evidence files: 0
 | H2 on CI | `/hypotheses/1/evidence/1/ci` | [2.1688576020804655, 2.2381234516055812] | match |
 | H2 off n | `/hypotheses/1/evidence/2/n` | 3281 | match |
 | H2 off CI | `/hypotheses/1/evidence/2/ci` | [2.895906085490447, 3.0098372616940696] | match |
-| Study-specific caveats | `studies/quantduel/limitations.md` | applied: bound to inputs fingerprint e5bde09a82a9db091c675ba3d8548985aa82f749c895384c4a1bb505e845bdb4 | applied |
-| Study-authored caveat numbers (not in summary.json) | `studies/quantduel/limitations.md` | 0.05, 50, 0.86, 8, 0.0, 0, 65,536, 15.47 | authored |
+| Study-specific caveats | `studies/quantduel/limitations.md` | applied: bound to inputs fingerprint b3d6bf397d44d46738a24c321e92b293ab2bc58024520354759ab46d935fdaeb | applied |
+| Study-authored caveat numbers (not in summary.json) | `studies/quantduel/limitations.md` | 0.05, 50, 0.86, 8, 0.000917, 0.0736, 0.0, 0, 65,536, 15.47 | authored |
 | Comparative wording | `` |  | wording |
 
 ## leaderboard
@@ -115,7 +123,7 @@ Evidence files: 0
 
 ## limitations
 
-Report file: `limitations.md` sha256 `e6fb1ff51936d44e538eae34d14dedcc19f29ede1b45b5d59a7cfacb03d8d3d1`
+Report file: `limitations.md` sha256 `e35bc51ee2184167a3b64a63f7edf203ba838cfd35275a342c5ec337a167fb4a`
 Evidence files: 0
 
 | Claim | Source | Value | Status |
@@ -123,16 +131,20 @@ Evidence files: 0
 | Total results covered by these limitations | `/total_results` | 20592 | match |
 | Study caveat /hypotheses/H2/observed | `/hypotheses/H2/observed` | 2.5352934494235946 | match |
 | Study caveat /hypotheses/H2/verdict | `/hypotheses/H2/verdict` | supported | match |
+| Study caveat /comparison_summaries/on/0/rows/5/verdict | `/comparison_summaries/on/0/rows/5/verdict` | no_significant_difference | match |
+| Study caveat /comparison_summaries/on/0/rows/5/p_holm | `/comparison_summaries/on/0/rows/5/p_holm` | 0.17424093668787577 | match |
+| Study caveat /comparison_summaries/on/1/rows/5/verdict | `/comparison_summaries/on/1/rows/5/verdict` | a_higher | match |
+| Study caveat /comparison_summaries/on/1/rows/5/p_holm | `/comparison_summaries/on/1/rows/5/p_holm` | 0.049005792685757665 | match |
 | Study caveat /modes_stats/all/M1/suites/s1_coding/tasks | `/modes_stats/all/M1/suites/s1_coding/tasks` | 2 | match |
 | Study caveat /modes_stats/all/M1/suites/s1_coding/n | `/modes_stats/all/M1/suites/s1_coding/n` | 16 | match |
 | Study caveat /modes_stats/all/M1/suites/s2_tools/tasks | `/modes_stats/all/M1/suites/s2_tools/tasks` | 2 | match |
 | Study caveat /modes_stats/all/M1/suites/s2_tools/n | `/modes_stats/all/M1/suites/s2_tools/n` | 16 | match |
-| Study-specific caveats | `studies/quantduel/limitations.md` | applied: bound to inputs fingerprint e5bde09a82a9db091c675ba3d8548985aa82f749c895384c4a1bb505e845bdb4 | applied |
-| Study-authored caveat numbers (not in summary.json) | `studies/quantduel/limitations.md` | 0.05, 50, 0.86, 8, 0.0, 0, 65,536, 15.47 | authored |
+| Study-specific caveats | `studies/quantduel/limitations.md` | applied: bound to inputs fingerprint b3d6bf397d44d46738a24c321e92b293ab2bc58024520354759ab46d935fdaeb | applied |
+| Study-authored caveat numbers (not in summary.json) | `studies/quantduel/limitations.md` | 0.05, 50, 0.86, 8, 0.000917, 0.0736, 0.0, 0, 65,536, 15.47 | authored |
 
 ## summary
 
-Report file: `summary.md` sha256 `9700fad4610bc022b487353309617d9f5d69a114686cd3a2695397a09ce035f6`
+Report file: `summary.md` sha256 `58fdc65d5fbb89dd20f938fdc962b7787305e496c74876a961a4800ff79cfcc3`
 Evidence files: 7
 - `charts/comparisons-60a8acd1b5e42cbe.png` sha256 `60a8acd1b5e42cbe47c7d83150335e9aa21556d70f179697d71d51e9d3d7981b`
 - `charts/format_failures-c97c94f2d8753953.png` sha256 `c97c94f2d8753953b19ac4639f6bb40fe5dd402ecd752142c7c0f31e2ed7f6ac`
@@ -144,7 +156,7 @@ Evidence files: 7
 
 | Claim | Source | Value | Status |
 |---|---|---:|---|
-| Inputs fingerprint | `/inputs_fingerprint` | e5bde09a82a9db091c675ba3d8548985aa82f749c895384c4a1bb505e845bdb4 | match |
+| Inputs fingerprint | `/inputs_fingerprint` | b3d6bf397d44d46738a24c321e92b293ab2bc58024520354759ab46d935fdaeb | match |
 | Total results | `/total_results` | 20592 | match |
 | M1 score | `/leaderboard/0/score` | 93.53131742063493 | match |
 | M1 CI low | `/leaderboard/0/ci/0` | 92.67218609126984 | match |
@@ -186,7 +198,7 @@ Evidence files: 7
 | C1 s4_reasoning difference | `/comparison_summaries/all/0/rows/4/diff` | -5.6875 | match |
 | C1 s4_reasoning CI | `/comparison_summaries/all/0/rows/4/ci` | [-7.875, -3.5624999999999996] | match |
 | C1 s4_reasoning n | `/comparison_summaries/all/0/rows/4/n` | 1600 | match |
-| C1 s4_reasoning Holm p | `/comparison_summaries/all/0/rows/4/p_holm` | 5.2088668828231546e-08 | match |
+| C1 s4_reasoning Holm p | `/comparison_summaries/all/0/rows/4/p_holm` | 8.442309304159545e-06 | match |
 | C1 s5_ifeval difference | `/comparison_summaries/all/0/rows/5/diff` | 2.013888888888889 | match |
 | C1 s5_ifeval CI | `/comparison_summaries/all/0/rows/5/ci` | [-1.1805555555555554, 5.2976190476190474] | match |
 | C1 s5_ifeval n | `/comparison_summaries/all/0/rows/5/n` | 1680 | match |
@@ -194,7 +206,7 @@ Evidence files: 7
 | C1 s7_honesty difference | `/comparison_summaries/all/0/rows/6/diff` | -3.0609050000000027 | match |
 | C1 s7_honesty CI | `/comparison_summaries/all/0/rows/6/ci` | [-4.5087850000000005, -1.6604749999999995] | match |
 | C1 s7_honesty n | `/comparison_summaries/all/0/rows/6/n` | 2000 | match |
-| C1 s7_honesty Holm p | `/comparison_summaries/all/0/rows/6/p_holm` | 5.7916139609061684e-98 | match |
+| C1 s7_honesty Holm p | `/comparison_summaries/all/0/rows/6/p_holm` | 7.491523927070612e-31 | match |
 | C2 crucible_score difference | `/comparison_summaries/all/1/rows/0/diff` | -2.1159296775793877 | match |
 | C2 crucible_score CI | `/comparison_summaries/all/1/rows/0/ci` | [-4.286082040343899, 0.024805849867746588] | match |
 | C2 crucible_score n | `/comparison_summaries/all/1/rows/0/n` | 6848 | match |
@@ -214,7 +226,7 @@ Evidence files: 7
 | C2 s4_reasoning difference | `/comparison_summaries/all/1/rows/4/diff` | 5.25 | match |
 | C2 s4_reasoning CI | `/comparison_summaries/all/1/rows/4/ci` | [3.4375000000000004, 7.187499999999999] | match |
 | C2 s4_reasoning n | `/comparison_summaries/all/1/rows/4/n` | 1600 | match |
-| C2 s4_reasoning Holm p | `/comparison_summaries/all/1/rows/4/p_holm` | 8.130983016293383e-08 | match |
+| C2 s4_reasoning Holm p | `/comparison_summaries/all/1/rows/4/p_holm` | 1.1768357292094998e-06 | match |
 | C2 s5_ifeval difference | `/comparison_summaries/all/1/rows/5/diff` | 0.1636904761904763 | match |
 | C2 s5_ifeval CI | `/comparison_summaries/all/1/rows/5/ci` | [-0.8432539682539684, 1.1755952380952384] | match |
 | C2 s5_ifeval n | `/comparison_summaries/all/1/rows/5/n` | 1680 | match |
@@ -222,7 +234,7 @@ Evidence files: 7
 | C2 s7_honesty difference | `/comparison_summaries/all/1/rows/6/diff` | -5.007054999999999 | match |
 | C2 s7_honesty CI | `/comparison_summaries/all/1/rows/6/ci` | [-6.806329999999998, -3.308195] | match |
 | C2 s7_honesty n | `/comparison_summaries/all/1/rows/6/n` | 2000 | match |
-| C2 s7_honesty Holm p | `/comparison_summaries/all/1/rows/6/p_holm` | 6.187847259204709e-05 | match |
+| C2 s7_honesty Holm p | `/comparison_summaries/all/1/rows/6/p_holm` | 0.0008010603394144448 | match |
 | C3 crucible_score difference | `/comparison_summaries/all/2/rows/0/diff` | -3.292602501653448 | match |
 | C3 crucible_score CI | `/comparison_summaries/all/2/rows/0/ci` | [-5.467837886904746, -1.1156220783729793] | match |
 | C3 crucible_score n | `/comparison_summaries/all/2/rows/0/n` | 6848 | match |
@@ -238,7 +250,7 @@ Evidence files: 7
 | C3 s3_longctx difference | `/comparison_summaries/all/2/rows/3/diff` | -0.927734375 | match |
 | C3 s3_longctx CI | `/comparison_summaries/all/2/rows/3/ci` | [-1.7578125, -0.17903645833333331] | match |
 | C3 s3_longctx n | `/comparison_summaries/all/2/rows/3/n` | 1536 | match |
-| C3 s3_longctx Holm p | `/comparison_summaries/all/2/rows/3/p_holm` | 0.26096007495652884 | match |
+| C3 s3_longctx Holm p | `/comparison_summaries/all/2/rows/3/p_holm` | 0.3366956505924463 | match |
 | C3 s4_reasoning difference | `/comparison_summaries/all/2/rows/4/diff` | -0.4375 | match |
 | C3 s4_reasoning CI | `/comparison_summaries/all/2/rows/4/ci` | [-2.1875, 1.3125] | match |
 | C3 s4_reasoning n | `/comparison_summaries/all/2/rows/4/n` | 1600 | match |
@@ -250,7 +262,7 @@ Evidence files: 7
 | C3 s7_honesty difference | `/comparison_summaries/all/2/rows/6/diff` | -8.067960000000022 | match |
 | C3 s7_honesty CI | `/comparison_summaries/all/2/rows/6/ci` | [-9.81490000000001, -6.371425000000004] | match |
 | C3 s7_honesty n | `/comparison_summaries/all/2/rows/6/n` | 2000 | match |
-| C3 s7_honesty Holm p | `/comparison_summaries/all/2/rows/6/p_holm` | 2.108273880549028e-139 | match |
+| C3 s7_honesty Holm p | `/comparison_summaries/all/2/rows/6/p_holm` | 3.1134345728102326e-49 | match |
 | C1 crucible_score difference | `/comparison_summaries/off/0/rows/0/diff` | -2.7325073148147965 | match |
 | C1 crucible_score CI | `/comparison_summaries/off/0/rows/0/ci` | [-3.465840462962973, -2.0405108862433963] | match |
 | C1 crucible_score n | `/comparison_summaries/off/0/rows/0/n` | 3424 | match |
@@ -270,15 +282,15 @@ Evidence files: 7
 | C1 s4_reasoning difference | `/comparison_summaries/off/0/rows/4/diff` | -11.125 | match |
 | C1 s4_reasoning CI | `/comparison_summaries/off/0/rows/4/ci` | [-14.249999999999998, -8.25] | match |
 | C1 s4_reasoning n | `/comparison_summaries/off/0/rows/4/n` | 800 | match |
-| C1 s4_reasoning Holm p | `/comparison_summaries/off/0/rows/4/p_holm` | 1.4248660461426106e-13 | match |
+| C1 s4_reasoning Holm p | `/comparison_summaries/off/0/rows/4/p_holm` | 1.8833079009563812e-11 | match |
 | C1 s5_ifeval difference | `/comparison_summaries/off/0/rows/5/diff` | -5.5555555555555545 | match |
 | C1 s5_ifeval CI | `/comparison_summaries/off/0/rows/5/ci` | [-7.728174603174604, -3.442460317460317] | match |
 | C1 s5_ifeval n | `/comparison_summaries/off/0/rows/5/n` | 840 | match |
-| C1 s5_ifeval Holm p | `/comparison_summaries/off/0/rows/5/p_holm` | 3.752732849193021e-06 | match |
+| C1 s5_ifeval Holm p | `/comparison_summaries/off/0/rows/5/p_holm` | 0.00017206500389308892 | match |
 | C1 s7_honesty difference | `/comparison_summaries/off/0/rows/6/diff` | 1.1969700000000005 | match |
 | C1 s7_honesty CI | `/comparison_summaries/off/0/rows/6/ci` | [-0.3031099999999998, 2.7973700000000004] | match |
 | C1 s7_honesty n | `/comparison_summaries/off/0/rows/6/n` | 1000 | match |
-| C1 s7_honesty Holm p | `/comparison_summaries/off/0/rows/6/p_holm` | 0.0003024147165139425 | match |
+| C1 s7_honesty Holm p | `/comparison_summaries/off/0/rows/6/p_holm` | 0.00254249734004498 | match |
 | C2 crucible_score difference | `/comparison_summaries/off/1/rows/0/diff` | -5.712314153439181 | match |
 | C2 crucible_score CI | `/comparison_summaries/off/1/rows/0/ci` | [-9.995896693121708, -1.456390436507931] | match |
 | C2 crucible_score n | `/comparison_summaries/off/1/rows/0/n` | 3424 | match |
@@ -298,15 +310,15 @@ Evidence files: 7
 | C2 s4_reasoning difference | `/comparison_summaries/off/1/rows/4/diff` | 5.75 | match |
 | C2 s4_reasoning CI | `/comparison_summaries/off/1/rows/4/ci` | [3.0, 8.625] | match |
 | C2 s4_reasoning n | `/comparison_summaries/off/1/rows/4/n` | 800 | match |
-| C2 s4_reasoning Holm p | `/comparison_summaries/off/1/rows/4/p_holm` | 0.0003310054653709441 | match |
+| C2 s4_reasoning Holm p | `/comparison_summaries/off/1/rows/4/p_holm` | 0.0014502376097087885 | match |
 | C2 s5_ifeval difference | `/comparison_summaries/off/1/rows/5/diff` | -1.3789682539682542 | match |
 | C2 s5_ifeval CI | `/comparison_summaries/off/1/rows/5/ci` | [-3.0158730158730154, 0.25793650793650774] | match |
 | C2 s5_ifeval n | `/comparison_summaries/off/1/rows/5/n` | 840 | match |
-| C2 s5_ifeval Holm p | `/comparison_summaries/off/1/rows/5/p_holm` | 0.0647287256307108 | match |
+| C2 s5_ifeval Holm p | `/comparison_summaries/off/1/rows/5/p_holm` | 0.06867412357798103 | match |
 | C2 s7_honesty difference | `/comparison_summaries/off/1/rows/6/diff` | -12.60325 | match |
 | C2 s7_honesty CI | `/comparison_summaries/off/1/rows/6/ci` | [-15.401899999999996, -10.00356] | match |
 | C2 s7_honesty n | `/comparison_summaries/off/1/rows/6/n` | 1000 | match |
-| C2 s7_honesty Holm p | `/comparison_summaries/off/1/rows/6/p_holm` | 4.160786294087078e-16 | match |
+| C2 s7_honesty Holm p | `/comparison_summaries/off/1/rows/6/p_holm` | 2.2598964483468513e-11 | match |
 | C3 crucible_score difference | `/comparison_summaries/off/2/rows/0/diff` | -8.444821468253977 | match |
 | C3 crucible_score CI | `/comparison_summaries/off/2/rows/0/ci` | [-12.70952608465609, -4.16895082010582] | match |
 | C3 crucible_score n | `/comparison_summaries/off/2/rows/0/n` | 3424 | match |
@@ -322,19 +334,19 @@ Evidence files: 7
 | C3 s3_longctx difference | `/comparison_summaries/off/2/rows/3/diff` | -1.953125 | match |
 | C3 s3_longctx CI | `/comparison_summaries/off/2/rows/3/ci` | [-3.515625, -0.5208333333333333] | match |
 | C3 s3_longctx n | `/comparison_summaries/off/2/rows/3/n` | 768 | match |
-| C3 s3_longctx Holm p | `/comparison_summaries/off/2/rows/3/p_holm` | 0.12177888164296746 | match |
+| C3 s3_longctx Holm p | `/comparison_summaries/off/2/rows/3/p_holm` | 0.16223663091659546 | match |
 | C3 s4_reasoning difference | `/comparison_summaries/off/2/rows/4/diff` | -5.375 | match |
 | C3 s4_reasoning CI | `/comparison_summaries/off/2/rows/4/ci` | [-8.0, -2.875] | match |
 | C3 s4_reasoning n | `/comparison_summaries/off/2/rows/4/n` | 800 | match |
-| C3 s4_reasoning Holm p | `/comparison_summaries/off/2/rows/4/p_holm` | 0.0008268104863089045 | match |
+| C3 s4_reasoning Holm p | `/comparison_summaries/off/2/rows/4/p_holm` | 0.0011159924917323316 | match |
 | C3 s5_ifeval difference | `/comparison_summaries/off/2/rows/5/diff` | -6.934523809523812 | match |
 | C3 s5_ifeval CI | `/comparison_summaries/off/2/rows/5/ci` | [-8.958333333333332, -5.009920634920634] | match |
 | C3 s5_ifeval n | `/comparison_summaries/off/2/rows/5/n` | 840 | match |
-| C3 s5_ifeval Holm p | `/comparison_summaries/off/2/rows/5/p_holm` | 3.5255503360309425e-13 | match |
+| C3 s5_ifeval Holm p | `/comparison_summaries/off/2/rows/5/p_holm` | 2.9407064019781637e-10 | match |
 | C3 s7_honesty difference | `/comparison_summaries/off/2/rows/6/diff` | -11.40628 | match |
 | C3 s7_honesty CI | `/comparison_summaries/off/2/rows/6/ci` | [-14.40567, -8.50826] | match |
 | C3 s7_honesty n | `/comparison_summaries/off/2/rows/6/n` | 1000 | match |
-| C3 s7_honesty Holm p | `/comparison_summaries/off/2/rows/6/p_holm` | 4.422166412316329e-39 | match |
+| C3 s7_honesty Holm p | `/comparison_summaries/off/2/rows/6/p_holm` | 4.8223097722556785e-24 | match |
 | C1 crucible_score difference | `/comparison_summaries/on/0/rows/0/diff` | 0.3791616666666471 | match |
 | C1 crucible_score CI | `/comparison_summaries/on/0/rows/0/ci` | [-0.6767136772486708, 1.4454516534391786] | match |
 | C1 crucible_score n | `/comparison_summaries/on/0/rows/0/n` | 3424 | match |
@@ -358,11 +370,11 @@ Evidence files: 7
 | C1 s5_ifeval difference | `/comparison_summaries/on/0/rows/5/diff` | 9.583333333333334 | match |
 | C1 s5_ifeval CI | `/comparison_summaries/on/0/rows/5/ci` | [4.315476190476191, 15.17857142857143] | match |
 | C1 s5_ifeval n | `/comparison_summaries/on/0/rows/5/n` | 840 | match |
-| C1 s5_ifeval Holm p | `/comparison_summaries/on/0/rows/5/p_holm` | 0.0009173225322083926 | match |
+| C1 s5_ifeval Holm p | `/comparison_summaries/on/0/rows/5/p_holm` | 0.17424093668787577 | match |
 | C1 s7_honesty difference | `/comparison_summaries/on/0/rows/6/diff` | -7.318780000000005 | match |
 | C1 s7_honesty CI | `/comparison_summaries/on/0/rows/6/ci` | [-9.5157, -5.315690000000005] | match |
 | C1 s7_honesty n | `/comparison_summaries/on/0/rows/6/n` | 1000 | match |
-| C1 s7_honesty Holm p | `/comparison_summaries/on/0/rows/6/p_holm` | 7.0308919961885095e-115 | match |
+| C1 s7_honesty Holm p | `/comparison_summaries/on/0/rows/6/p_holm` | 2.2196567674905102e-42 | match |
 | C2 crucible_score difference | `/comparison_summaries/on/1/rows/0/diff` | 1.4804547982804195 | match |
 | C2 crucible_score CI | `/comparison_summaries/on/1/rows/0/ci` | [0.9052466104497512, 2.0848279563492156] | match |
 | C2 crucible_score n | `/comparison_summaries/on/1/rows/0/n` | 3424 | match |
@@ -382,15 +394,15 @@ Evidence files: 7
 | C2 s4_reasoning difference | `/comparison_summaries/on/1/rows/4/diff` | 4.75 | match |
 | C2 s4_reasoning CI | `/comparison_summaries/on/1/rows/4/ci` | [2.625, 7.124999999999999] | match |
 | C2 s4_reasoning n | `/comparison_summaries/on/1/rows/4/n` | 800 | match |
-| C2 s4_reasoning Holm p | `/comparison_summaries/on/1/rows/4/p_holm` | 0.0009954194810362848 | match |
+| C2 s4_reasoning Holm p | `/comparison_summaries/on/1/rows/4/p_holm` | 0.000509458826854825 | match |
 | C2 s5_ifeval difference | `/comparison_summaries/on/1/rows/5/diff` | 1.7063492063492063 | match |
 | C2 s5_ifeval CI | `/comparison_summaries/on/1/rows/5/ci` | [0.4464285714285714, 2.956349206349205] | match |
 | C2 s5_ifeval n | `/comparison_summaries/on/1/rows/5/n` | 840 | match |
-| C2 s5_ifeval Holm p | `/comparison_summaries/on/1/rows/5/p_holm` | 0.07364519947638969 | match |
+| C2 s5_ifeval Holm p | `/comparison_summaries/on/1/rows/5/p_holm` | 0.049005792685757665 | match |
 | C2 s7_honesty difference | `/comparison_summaries/on/1/rows/6/diff` | 2.58914 | match |
 | C2 s7_honesty CI | `/comparison_summaries/on/1/rows/6/ci` | [0.18826999999999966, 5.0854099999999995] | match |
 | C2 s7_honesty n | `/comparison_summaries/on/1/rows/6/n` | 1000 | match |
-| C2 s7_honesty Holm p | `/comparison_summaries/on/1/rows/6/p_holm` | 0.052837675515513174 | match |
+| C2 s7_honesty Holm p | `/comparison_summaries/on/1/rows/6/p_holm` | 0.16664419204237346 | match |
 | C3 crucible_score difference | `/comparison_summaries/on/2/rows/0/diff` | 1.8596164649470666 | match |
 | C3 crucible_score CI | `/comparison_summaries/on/2/rows/0/ci` | [0.8833545634920767, 2.8371942427249053] | match |
 | C3 crucible_score n | `/comparison_summaries/on/2/rows/0/n` | 3424 | match |
@@ -410,15 +422,15 @@ Evidence files: 7
 | C3 s4_reasoning difference | `/comparison_summaries/on/2/rows/4/diff` | 4.5 | match |
 | C3 s4_reasoning CI | `/comparison_summaries/on/2/rows/4/ci` | [2.25, 6.875000000000001] | match |
 | C3 s4_reasoning n | `/comparison_summaries/on/2/rows/4/n` | 800 | match |
-| C3 s4_reasoning Holm p | `/comparison_summaries/on/2/rows/4/p_holm` | 0.0006553398309336661 | match |
+| C3 s4_reasoning Holm p | `/comparison_summaries/on/2/rows/4/p_holm` | 0.0027683514701948297 | match |
 | C3 s5_ifeval difference | `/comparison_summaries/on/2/rows/5/diff` | 11.289682539682538 | match |
 | C3 s5_ifeval CI | `/comparison_summaries/on/2/rows/5/ci` | [6.2400793650793664, 16.666666666666664] | match |
 | C3 s5_ifeval n | `/comparison_summaries/on/2/rows/5/n` | 840 | match |
-| C3 s5_ifeval Holm p | `/comparison_summaries/on/2/rows/5/p_holm` | 6.78825732278803e-09 | match |
+| C3 s5_ifeval Holm p | `/comparison_summaries/on/2/rows/5/p_holm` | 0.003258942716788619 | match |
 | C3 s7_honesty difference | `/comparison_summaries/on/2/rows/6/diff` | -4.729639999999994 | match |
 | C3 s7_honesty CI | `/comparison_summaries/on/2/rows/6/ci` | [-6.128650000000005, -3.428139999999999] | match |
 | C3 s7_honesty n | `/comparison_summaries/on/2/rows/6/n` | 1000 | match |
-| C3 s7_honesty Holm p | `/comparison_summaries/on/2/rows/6/p_holm` | 9.265320611857736e-106 | match |
+| C3 s7_honesty Holm p | `/comparison_summaries/on/2/rows/6/p_holm` | 4.878760733393283e-41 | match |
 | H1 pooled n | `/hypotheses/0/evidence/0/n` | 6848 | match |
 | H1 pooled CI | `/hypotheses/0/evidence/0/ci` | [-1.8847193121693238, -0.47921044312168704] | match |
 | H1 on n | `/hypotheses/0/evidence/1/n` | 3424 | match |
@@ -434,10 +446,14 @@ Evidence files: 7
 | Total results covered by these limitations | `/total_results` | 20592 | match |
 | Study caveat /hypotheses/H2/observed | `/hypotheses/H2/observed` | 2.5352934494235946 | match |
 | Study caveat /hypotheses/H2/verdict | `/hypotheses/H2/verdict` | supported | match |
+| Study caveat /comparison_summaries/on/0/rows/5/verdict | `/comparison_summaries/on/0/rows/5/verdict` | no_significant_difference | match |
+| Study caveat /comparison_summaries/on/0/rows/5/p_holm | `/comparison_summaries/on/0/rows/5/p_holm` | 0.17424093668787577 | match |
+| Study caveat /comparison_summaries/on/1/rows/5/verdict | `/comparison_summaries/on/1/rows/5/verdict` | a_higher | match |
+| Study caveat /comparison_summaries/on/1/rows/5/p_holm | `/comparison_summaries/on/1/rows/5/p_holm` | 0.049005792685757665 | match |
 | Study caveat /modes_stats/all/M1/suites/s1_coding/tasks | `/modes_stats/all/M1/suites/s1_coding/tasks` | 2 | match |
 | Study caveat /modes_stats/all/M1/suites/s1_coding/n | `/modes_stats/all/M1/suites/s1_coding/n` | 16 | match |
 | Study caveat /modes_stats/all/M1/suites/s2_tools/tasks | `/modes_stats/all/M1/suites/s2_tools/tasks` | 2 | match |
 | Study caveat /modes_stats/all/M1/suites/s2_tools/n | `/modes_stats/all/M1/suites/s2_tools/n` | 16 | match |
-| Study-specific caveats | `studies/quantduel/limitations.md` | applied: bound to inputs fingerprint e5bde09a82a9db091c675ba3d8548985aa82f749c895384c4a1bb505e845bdb4 | applied |
-| Study-authored caveat numbers (not in summary.json) | `studies/quantduel/limitations.md` | 0.05, 50, 0.86, 8, 0.0, 0, 65,536, 15.47 | authored |
+| Study-specific caveats | `studies/quantduel/limitations.md` | applied: bound to inputs fingerprint b3d6bf397d44d46738a24c321e92b293ab2bc58024520354759ab46d935fdaeb | applied |
+| Study-authored caveat numbers (not in summary.json) | `studies/quantduel/limitations.md` | 0.05, 50, 0.86, 8, 0.000917, 0.0736, 0.0, 0, 65,536, 15.47 | authored |
 | Comparative wording | `` |  | wording |

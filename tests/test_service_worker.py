@@ -263,3 +263,23 @@ def test_analysis_of_a_study_with_an_unsupported_metric_is_a_422(tmp_path: Path)
         get_analysis(ctx, "_ci_smoke")
     assert caught.value.status_code == 422
     assert "'ttft_s' is not supported by the analysis engine" in str(caught.value)
+
+
+def test_missing_model_of_an_existing_study_is_a_422_and_a_missing_study_a_404(
+    tmp_path: Path,
+) -> None:
+    import pytest
+    from crucible.service import ServiceError
+    from crucible.service.analysis import get_analysis
+
+    ctx = _setup_workspace(tmp_path)
+    (ctx.resolved_models_dir() / "_mock-b.yaml").unlink()
+    with pytest.raises(ServiceError) as caught:
+        get_analysis(ctx, "_ci_smoke")
+    # The diagnostic says "not found", but the study exists: an input error, not a 404.
+    assert "not found" in str(caught.value)
+    assert caught.value.status_code == 422
+    (ctx.resolved_studies_dir() / "_ghost").mkdir()
+    with pytest.raises(ServiceError) as missing:
+        get_analysis(ctx, "_ghost")
+    assert missing.value.status_code == 404

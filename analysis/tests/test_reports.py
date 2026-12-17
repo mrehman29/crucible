@@ -608,8 +608,36 @@ def test_quantduel_caveats_state_the_post_hoc_filter_and_known_gaps() -> None:
     match = re.search(r"\*\*Inputs fingerprint:\*\* `([0-9a-f]{64})`", published)
     assert match is not None
     assert bound == match.group(1)
+    s5_on = [
+        {"metric": metric, "verdict": "no_significant_difference", "p_holm": 1.0}
+        for metric in ("crucible_score", "s1", "s2", "s3", "s4")
+    ]
     summary: dict[str, Any] = {
         "hypotheses": [{"id": "H2", "observed": 2.5352934494235946, "verdict": "supported"}],
+        "comparison_summaries": {
+            "on": [
+                {
+                    "rows": [
+                        *s5_on,
+                        {
+                            "metric": "s5_ifeval",
+                            "verdict": "no_significant_difference",
+                            "p_holm": 0.17424093668787577,
+                        },
+                    ]
+                },
+                {
+                    "rows": [
+                        *s5_on,
+                        {
+                            "metric": "s5_ifeval",
+                            "verdict": "a_higher",
+                            "p_holm": 0.049005792685757665,
+                        },
+                    ]
+                },
+            ]
+        },
         "modes_stats": {
             "all": {
                 "M1": {
@@ -644,6 +672,20 @@ def test_quantduel_caveats_state_the_post_hoc_filter_and_known_gaps() -> None:
     assert "`s1_coding` has only 2 distinct tasks (16 graded results per model)" in flat
     assert "`s2_tools` only 2 (16 graded results per model)" in flat
     assert "VRAM" in flat and "licenses were not verified" in flat
+    # The post-hoc v11 -> v12 significance-test change is disclosed with both changed
+    # thinking-on s5 verdicts, their pointer-checked Holm p-values and the borderline flag.
+    assert "Post-hoc significance-test change (analysis v11 to v12)" in flat
+    assert "after the results were seen" in flat
+    assert (
+        "verdict went from `a_higher` (v11 Holm p 0.000917) to `no_significant_difference` "
+        "(Holm p 0.174)"
+    ) in flat
+    assert (
+        "verdict went from `no_significant_difference` (v11 Holm p 0.0736) to `a_higher` "
+        "(Holm p 0.049, just below 0.05)"
+    ) in flat
+    assert "this verdict is borderline" in flat
+    assert "exact task-cluster sign-flip test" in flat
     assert {"0.86", "50", "8", "65,536"} <= set(authored)
     assert "536" not in authored
     assert all(row["value"] is not None for row in claims), (
@@ -1268,25 +1310,57 @@ def test_tampered_companion_chart_blocks_report_without_writes(
 def test_concurrent_report_writers_keep_both_fact_sections(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    import fcntl
     import threading
-    import time
-
-    import analysis._io as io_module
 
     _fixture_root(tmp_path)
     monkeypatch.chdir(tmp_path)
     ctx = ServiceContext(root_dir=tmp_path)
     get_analysis(ctx, "_ci_smoke", run_id="run1")
-    real_write = io_module.atomic_write_text
+    # A sidecar already exists, so each writer reads it before writing its update.
+    reports.generate_report(ctx, "_ci_smoke", template="limitations", run_id="run1")
+    sidecar = tmp_path / "report/_ci_smoke/run1/fact_check.md"
 
-    def slow_write(path: Path, text: str) -> None:
-        # Widen the read-update-write window of fact_check.md: without serialization both
-        # writers read the same old sidecar here and the later write drops the other section.
-        if Path(path).name == "fact_check.md":
-            time.sleep(0.4)
-        real_write(path, text)
+    # Deterministic, independent of render time: the first writer to read the sidecar is
+    # deliberately held there, inside the lock and mid read-modify-write, until the test
+    # thread observes the other writer either blocked on the exclusive publication lock
+    # (correct) or reading the sidecar too (no serialization). Both outcomes are reached
+    # without timing assumptions. The held writer waits only for the test thread, never for
+    # the other writer, and is released in ``finally`` (with timeouts), so the correct
+    # critical section cannot deadlock.
+    state = threading.Condition()
+    readers: list[str] = []
+    blocked: list[str] = []
+    release_first = threading.Event()
+    real_flock = fcntl.flock
 
-    monkeypatch.setattr(io_module, "atomic_write_text", slow_write)
+    def observed_flock(fd: Any, operation: int) -> None:
+        # Report writers take the analysis lock shared; only the publication lock is
+        # exclusive here. Probe it without blocking to observe real contention.
+        if operation == fcntl.LOCK_EX:
+            try:
+                real_flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                return
+            except BlockingIOError:
+                with state:
+                    blocked.append(threading.current_thread().name)
+                    state.notify_all()
+        real_flock(fd, operation)
+
+    real_read_text = Path.read_text
+
+    def observed_read_text(self: Path, *args: Any, **kwargs: Any) -> str:
+        if self == sidecar:
+            with state:
+                readers.append(threading.current_thread().name)
+                first = len(readers) == 1
+                state.notify_all()
+            if first:
+                assert release_first.wait(timeout=60)
+        return real_read_text(self, *args, **kwargs)
+
+    monkeypatch.setattr(fcntl, "flock", observed_flock)
+    monkeypatch.setattr(Path, "read_text", observed_read_text)
     errors: list[BaseException] = []
 
     def generate(template: str) -> None:
@@ -1295,16 +1369,121 @@ def test_concurrent_report_writers_keep_both_fact_sections(
         except BaseException as exc:  # pragma: no cover - reported below
             errors.append(exc)
 
-    threads = [threading.Thread(target=generate, args=(t,)) for t in ("leaderboard", "summary")]
+    threads = [
+        threading.Thread(target=generate, args=(template,), name=template)
+        for template in ("leaderboard", "summary")
+    ]
     for thread in threads:
         thread.start()
-    for thread in threads:
-        thread.join(timeout=60)
+    try:
+        with state:
+            assert state.wait_for(
+                lambda: (
+                    len(readers) >= 2
+                    or (len(readers) == 1 and any(name != readers[0] for name in blocked))
+                ),
+                timeout=60,
+            ), "neither writer reached the sidecar or the lock"
+            concurrent_reads = list(readers)
+        assert len(concurrent_reads) == 1, (
+            f"second writer read the sidecar while the first was mid-update: {concurrent_reads}"
+        )
+    finally:
+        release_first.set()
+        for thread in threads:
+            thread.join(timeout=60)
+    monkeypatch.setattr(Path, "read_text", real_read_text)
     assert not errors and not any(thread.is_alive() for thread in threads)
-    fact = (tmp_path / "report/_ci_smoke/run1/fact_check.md").read_text(encoding="utf-8")
-    for template in ("leaderboard", "summary"):
+    fact = sidecar.read_text(encoding="utf-8")
+    for template in ("limitations", "leaderboard", "summary"):
         report = tmp_path / f"report/_ci_smoke/run1/{template}.md"
         digest = hashlib.sha256(report.read_bytes()).hexdigest()
         assert f"## {template}\n\nReport file: `{template}.md` sha256 `{digest}`" in fact
-    # The analyzer (exclusive analysis lock) is not blocked by the publication lock.
-    assert get_analysis(ctx, "_ci_smoke", run_id="run1", force=True)["run_id"] == "run1"
+
+
+def test_study_validation_uses_the_captured_model_bytes_without_rereading(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import crucible.config as config_module
+
+    import analysis.load as load_module
+
+    _fixture_root(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    model_file = tmp_path / "models/_mock-a.yaml"
+    captured = model_file.read_bytes()
+    real_parse = config_module.model_spec_from_text
+
+    def parse_then_edit(text: str, path: Path, *args: Any, **kwargs: Any) -> Any:
+        spec = real_parse(text, path, *args, **kwargs)
+        if path.name == "_mock-a.yaml":
+            # Edited on disk right after the loader captured it: a joint check that read
+            # the file again would now see different (here broken) bytes.
+            path.write_text("ctx_len: [broken\n", encoding="utf-8")
+        return spec
+
+    def no_disk_read(*_args: Any, **_kwargs: Any) -> Any:
+        raise AssertionError("study validation read a model file again")
+
+    monkeypatch.setattr(load_module, "model_spec_from_text", parse_then_edit)
+    monkeypatch.setattr(config_module, "load_model_spec", no_disk_read)
+    dataset = analysis.load_dataset(
+        "_ci_smoke",
+        run_id="run1",
+        results_dir=tmp_path / "results",
+        studies_dir=tmp_path / "studies",
+        models_dir=tmp_path / "models",
+    )
+    # Validation, metadata and fingerprint all come from the one captured read.
+    assert dataset.config_contents["models/_mock-a.yaml"] == captured
+    assert dataset.models["A"]["display_name"] == "Mock Model A (Thinking)"
+
+
+def test_captured_too_small_ctx_len_fails_joint_validation_even_if_restored_on_disk(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import crucible.config as config_module
+
+    import analysis.load as load_module
+    from analysis.load import AnalysisError
+
+    _fixture_root(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    study_file = tmp_path / "studies/_ci_smoke/study.yaml"
+    study_file.write_text(
+        study_file.read_text(encoding="utf-8").replace(
+            "suite_options:\n",
+            "suite_options:\n  s3_longctx:\n    lengths: [4096]\n    max_tokens_budget: 2048\n",
+        ),
+        encoding="utf-8",
+    )
+    model_file = tmp_path / "models/_mock-a.yaml"
+    valid = model_file.read_text(encoding="utf-8")
+    assert "ctx_len: 8192" in valid
+
+    def load() -> Any:
+        return analysis.load_dataset(
+            "_ci_smoke",
+            run_id="run1",
+            results_dir=tmp_path / "results",
+            studies_dir=tmp_path / "studies",
+            models_dir=tmp_path / "models",
+        )
+
+    # Control: 8192 >= 4096 + 2048, the study is valid.
+    assert load().models["A"]["id"] == "_mock-a"
+
+    real_parse = config_module.model_spec_from_text
+
+    def capture_then_restore(text: str, path: Path, *args: Any, **kwargs: Any) -> Any:
+        spec = real_parse(text, path, *args, **kwargs)
+        if path.name == "_mock-a.yaml":
+            # Captured with ctx_len 4096; the file is valid again right after the read.
+            path.write_text(valid, encoding="utf-8")
+        return spec
+
+    model_file.write_text(valid.replace("ctx_len: 8192", "ctx_len: 4096"), encoding="utf-8")
+    monkeypatch.setattr(load_module, "model_spec_from_text", capture_then_restore)
+    with pytest.raises(AnalysisError, match="exceeds min model ctx_len=4096"):
+        load()
+    assert model_file.read_text(encoding="utf-8") == valid  # the disk now says 8192

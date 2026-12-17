@@ -10,7 +10,7 @@ from crucible.runner import atomic_write_json
 from .load import load_dataset
 from .stats import analyze_dataset
 
-ANALYSIS_VERSION = "wp6-analysis-v11"
+ANALYSIS_VERSION = "wp6-analysis-v12"
 
 
 def _inputs_fingerprint(

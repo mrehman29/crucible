@@ -163,6 +163,16 @@ def _group_stats(rows: list[dict[str, Any]]) -> dict[str, Any]:
 def _paired(
     a: list[dict[str, Any]], b: list[dict[str, Any]]
 ) -> tuple[list[float], dict[str, int], list[str]]:
+    diffs, discordant, task_ids, _ = _paired_with_clusters(a, b)
+    return diffs, discordant, task_ids
+
+
+def _paired_with_clusters(
+    a: list[dict[str, Any]], b: list[dict[str, Any]]
+) -> tuple[list[float], dict[str, int], list[str], dict[str, int]]:
+    """Matched pairs: score differences, pair-level discordant counts, task ids in diff
+    order, and each suite-task cluster's net discordance (A-pass/B-fail pairs minus
+    A-fail/B-pass pairs), the unit of the cluster-aware significance test."""
     by_key: dict[tuple[Any, ...], dict[str, dict[str, Any]]] = defaultdict(dict)
     for row, label in [(row, "a") for row in a] + [(row, "b") for row in b]:
         key = (
@@ -178,30 +188,55 @@ def _paired(
     diffs: list[float] = []
     task_ids: list[str] = []
     discordant = {"a_pass_b_fail": 0, "a_fail_b_pass": 0}
+    cluster_net: dict[str, int] = defaultdict(int)
     for pair in by_key.values():
         if set(pair) != {"a", "b"}:
             continue
         diffs.append(float(pair["a"]["score"]) - float(pair["b"]["score"]))
         task_ids.append(str(pair["a"]["task_id"]))
+        cluster = _cluster_id(pair["a"]["suite"], pair["a"]["task_id"])
         a_pass = float(pair["a"]["score"]) == 1.0
         b_pass = float(pair["b"]["score"]) == 1.0
         if a_pass and not b_pass:
             discordant["a_pass_b_fail"] += 1
+            cluster_net[cluster] += 1
         if b_pass and not a_pass:
             discordant["a_fail_b_pass"] += 1
-    return diffs, discordant, task_ids
+            cluster_net[cluster] -= 1
+    return diffs, discordant, task_ids, dict(cluster_net)
 
 
-def _mcnemar_p(discordant: dict[str, int]) -> float:
-    """Exact two-sided McNemar p-value for the discordant pairs."""
-    b = discordant["a_pass_b_fail"]
-    c = discordant["a_fail_b_pass"]
-    n = b + c
-    if n == 0:
+def _cluster_mcnemar_p(cluster_net: dict[str, int]) -> float:
+    """Exact two-sided task-cluster sign-flip test of net binary discordance.
+
+    Repeats of one task (seeds, thinking modes) are not independent trials, so the
+    randomization unit is the suite-task cluster, as in the bootstrap. Each cluster
+    contributes its net discordance d = (A-pass/B-fail pairs) - (A-fail/B-pass pairs), so
+    the statistic sum(d) is the pair-weighted binary contrast. Null hypothesis: task
+    clusters are independent and, within each task, the whole outcome vector (all its
+    seeds and modes) is exchangeable between A and B. Under it every cluster's d is as
+    likely to be -d, and sum(d) is referred to its exact distribution over the 2^k sign
+    flips of the k clusters with d != 0, counted by integer convolution (deterministic, no
+    sampling; at most about k * sum|d| states). The p-value is the share of flips with
+    |sum| at least the observed |sum|, ties included. With one pair per task this is
+    exactly the exact two-sided McNemar test. Equal marginal pass rates alone do not imply
+    this null. Replicating the whole design uniformly (every task's outcomes repeated the
+    same number of times) scales every d alike and leaves p unchanged; repeating only some
+    tasks re-weights them and can change p, as the pair-weighted contrast intends.
+    """
+    nets = [abs(value) for value in cluster_net.values() if value]
+    if not nets:
         return 1.0
-    smaller = min(b, c)
-    probability = sum(math.comb(n, k) for k in range(smaller + 1)) / (2**n)
-    return float(min(1.0, 2.0 * probability))
+    observed = abs(sum(value for value in cluster_net.values()))
+    counts: dict[int, int] = {0: 1}
+    for net in nets:
+        shifted: dict[int, int] = defaultdict(int)
+        for total, ways in counts.items():
+            shifted[total + net] += ways
+            shifted[total - net] += ways
+        counts = shifted
+    extreme = sum(ways for total, ways in counts.items() if abs(total) >= observed)
+    return float(min(1.0, extreme / 2 ** len(nets)))
 
 
 def _surprises(records: list[dict[str, Any]]) -> str:
@@ -1073,9 +1108,10 @@ def analyze_dataset(dataset: Dataset, *, inputs_fingerprint: str | None = None) 
                 for row in records
                 if row["model_label"] == comparison.b and row["suite"] == suite
             ]
-            diffs, discordant, task_ids = _paired(left_rows, right_rows)
+            diffs, discordant, task_ids, cluster_net = _paired_with_clusters(left_rows, right_rows)
             ci = bootstrap_ci(diffs, task_ids=task_ids)
-            p = _mcnemar_p(discordant)
+            # Task-cluster test: repeated seeds and modes of one task are one unit.
+            p = _cluster_mcnemar_p(cluster_net)
             item = {
                 "id": comparison.id,
                 "a": comparison.a,
@@ -1352,9 +1388,11 @@ def analyze_dataset(dataset: Dataset, *, inputs_fingerprint: str | None = None) 
             for suite in quality_suites:
                 s_left = [row for row in left_qual if row["suite"] == suite]
                 s_right = [row for row in right_qual if row["suite"] == suite]
-                s_diffs, s_disc, s_tids = _paired(s_left, s_right)
+                s_diffs, _, s_tids, s_nets = _paired_with_clusters(s_left, s_right)
                 s_ci = bootstrap_ci(s_diffs, task_ids=s_tids)
-                s_p = _mcnemar_p(s_disc)
+                # Repeated seeds (and, pooled, both modes) of a task are not independent
+                # trials: the p-value treats each suite-task cluster as one unit.
+                s_p = _cluster_mcnemar_p(s_nets)
                 pts_ci = (
                     [100.0 * s_ci[0], 100.0 * s_ci[1]]
                     if s_ci[0] is not None and s_ci[1] is not None

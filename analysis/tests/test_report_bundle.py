@@ -37,6 +37,18 @@ def _load_script() -> ModuleType:
 bundle_tool = _load_script()
 
 
+def _bundle(root: Path, report: str, out: Path, *, expected: str | None = None) -> Path:
+    """Bundle as a publisher would: with the digest of the report as reviewed, which is
+    here the file as it is right now (read with open(), not Path.read_bytes, so tests that
+    hook Path.read_bytes see only the bundler's own reads)."""
+    path = Path(report) if Path(report).is_absolute() else root / report
+    if expected is None:
+        with open(path, "rb") as handle:
+            expected = hashlib.sha256(handle.read()).hexdigest()
+    created: Path = bundle_tool.create_bundle(root, report, out, expected_report_sha256=expected)
+    return created
+
+
 def _summary_report(root: Path) -> tuple[Path, dict[str, object]]:
     shutil.copytree(REPO_ROOT / "models", root / "models")
     shutil.copytree(REPO_ROOT / "studies", root / "studies")
@@ -75,9 +87,7 @@ def test_bundle_holds_only_the_report_its_links_and_its_own_provenance(
     linked = bundle_tool.local_links(report.read_text(encoding="utf-8"))
     assert linked and all(link.startswith("charts/") for link in linked)
 
-    out = bundle_tool.create_bundle(
-        tmp_path, "report/_ci_smoke/run1/summary.md", tmp_path / "share.tgz"
-    )
+    out = _bundle(tmp_path, "report/_ci_smoke/run1/summary.md", tmp_path / "share.tgz")
     members = _members(out)
     prefix = "_ci_smoke-run1-summary/"
     assert set(members) == {
@@ -102,7 +112,7 @@ def test_bundle_holds_only_the_report_its_links_and_its_own_provenance(
     }
     # Written once: an existing archive is never replaced.
     with pytest.raises(bundle_tool.BundleError, match="already exists"):
-        bundle_tool.create_bundle(tmp_path, "report/_ci_smoke/run1/summary.md", out)
+        _bundle(tmp_path, "report/_ci_smoke/run1/summary.md", out)
 
 
 def _regenerate(report: Path, new_text: str, *, rebind: bool = True) -> None:
@@ -140,7 +150,7 @@ def test_bundle_refuses_links_outside_or_missing(
     report, _ = _summary_report(tmp_path)
     _relink(report, target)
     with pytest.raises(bundle_tool.BundleError, match=message):
-        bundle_tool.create_bundle(tmp_path, str(report), tmp_path / "share.tgz")
+        _bundle(tmp_path, str(report), tmp_path / "share.tgz")
     assert not (tmp_path / "share.tgz").exists()
 
 
@@ -158,18 +168,18 @@ def test_bundle_refuses_symlinked_or_tampered_companions(
     chart.unlink()
     chart.symlink_to(outside)
     with pytest.raises(bundle_tool.BundleError, match="symlink|outside"):
-        bundle_tool.create_bundle(tmp_path, str(report), tmp_path / "a.tgz")
+        _bundle(tmp_path, str(report), tmp_path / "a.tgz")
     chart.unlink()
     chart.write_bytes(b"tampered")
     with pytest.raises(bundle_tool.BundleError, match="inventory digest"):
-        bundle_tool.create_bundle(tmp_path, str(report), tmp_path / "b.tgz")
+        _bundle(tmp_path, str(report), tmp_path / "b.tgz")
     # A symlinked chart folder is refused too.
     chart.unlink()
     charts = report.parent / "charts"
     shutil.move(charts, tmp_path / "charts-elsewhere")
     charts.symlink_to(tmp_path / "charts-elsewhere")
     with pytest.raises(bundle_tool.BundleError):
-        bundle_tool.create_bundle(tmp_path, str(report), tmp_path / "c.tgz")
+        _bundle(tmp_path, str(report), tmp_path / "c.tgz")
     assert not any((tmp_path / name).exists() for name in ("a.tgz", "b.tgz", "c.tgz"))
 
 
@@ -177,10 +187,19 @@ def test_bundle_refuses_a_report_outside_the_reports_folder(tmp_path: Path) -> N
     stray = tmp_path / "notes.md"
     stray.write_text("[x](notes.md)\n", encoding="utf-8")
     with pytest.raises(bundle_tool.BundleError, match="not inside the reports folder"):
-        bundle_tool.create_bundle(tmp_path, str(stray), tmp_path / "x.tgz")
+        _bundle(tmp_path, str(stray), tmp_path / "x.tgz")
     assert (
         bundle_tool.main(
-            ["--report", str(stray), "--out", str(tmp_path / "x.tgz"), "--root", str(tmp_path)]
+            [
+                "--report",
+                str(stray),
+                "--out",
+                str(tmp_path / "x.tgz"),
+                "--root",
+                str(tmp_path),
+                "--expected-report-sha256",
+                "0" * 64,
+            ]
         )
         == 1
     )
@@ -218,7 +237,7 @@ def test_bundle_parses_and_packs_the_same_report_bytes(
 
     monkeypatch.setattr(Path, "read_bytes", read_bytes)
     monkeypatch.setattr(Path, "read_text", read_text)
-    out = bundle_tool.create_bundle(tmp_path, str(report), tmp_path / "share.tgz")
+    out = _bundle(tmp_path, str(report), tmp_path / "share.tgz")
     monkeypatch.undo()
     assert touched == ["edited"]
     members = _members(out)
@@ -244,7 +263,7 @@ def test_every_template_fact_section_names_its_report_digest(
         section = fact.split(f"## {template}\n\n", 1)[1]
         digest = hashlib.sha256((report.parent / f"{template}.md").read_bytes()).hexdigest()
         assert section.startswith(f"Report file: `{template}.md` sha256 `{digest}`\n")
-        out = bundle_tool.create_bundle(
+        out = _bundle(
             tmp_path, f"report/_ci_smoke/run1/{template}.md", tmp_path / f"{template}.tgz"
         )
         assert out.is_file()
@@ -261,7 +280,7 @@ def test_interrupted_regeneration_leaves_no_bundle(
         report, report.read_text(encoding="utf-8") + "\nNew public-only text.\n", rebind=False
     )
     with pytest.raises(bundle_tool.BundleError, match="different generation"):
-        bundle_tool.create_bundle(tmp_path, str(report), tmp_path / "share.tgz")
+        _bundle(tmp_path, str(report), tmp_path / "share.tgz")
     assert not (tmp_path / "share.tgz").exists()
 
 
@@ -274,7 +293,7 @@ def test_fact_section_without_a_report_digest_is_refused(
     # A section written by an older Crucible (no digest line).
     fact.write_text(re.sub(r"Report file: [^\n]*\n", "", fact.read_text(encoding="utf-8")), "utf-8")
     with pytest.raises(bundle_tool.BundleError, match="records no report digest"):
-        bundle_tool.create_bundle(tmp_path, str(report), tmp_path / "share.tgz")
+        _bundle(tmp_path, str(report), tmp_path / "share.tgz")
     assert not (tmp_path / "share.tgz").exists()
 
 
@@ -307,7 +326,7 @@ def test_concurrent_replacement_between_reads_is_refused(
         report.write_bytes(other_report)
     monkeypatch.setattr(Path, "read_bytes", read_bytes)
     with pytest.raises(bundle_tool.BundleError, match="different generation"):
-        bundle_tool.create_bundle(tmp_path, str(report), tmp_path / "share.tgz")
+        _bundle(tmp_path, str(report), tmp_path / "share.tgz")
     monkeypatch.undo()
     assert not (tmp_path / "share.tgz").exists()
 
@@ -331,7 +350,7 @@ def test_changes_after_both_reads_do_not_affect_the_verified_snapshot(
         return data
 
     monkeypatch.setattr(Path, "read_bytes", read_bytes)
-    out = bundle_tool.create_bundle(tmp_path, str(report), tmp_path / "share.tgz")
+    out = _bundle(tmp_path, str(report), tmp_path / "share.tgz")
     monkeypatch.undo()
     members = _members(out)
     prefix = "_ci_smoke-run1-summary/"
@@ -357,7 +376,7 @@ def test_reference_links_are_resolved_and_code_examples_ignored(
     links = bundle_tool.local_links(report.read_text(encoding="utf-8"))
     assert not {"missing.md", "absent.md", "gone.md"} & set(links)
     # A reference-style link to an inventory file is fine; code examples are not links.
-    members = _members(bundle_tool.create_bundle(tmp_path, str(report), tmp_path / "s.tgz"))
+    members = _members(_bundle(tmp_path, str(report), tmp_path / "s.tgz"))
     assert f"_ci_smoke-run1-summary/{listed}" in members
     # A reference-style link to an unlisted file is seen, and refused.
     (folder / "notes.md").write_text("notes\n", encoding="utf-8")
@@ -365,7 +384,7 @@ def test_reference_links_are_resolved_and_code_examples_ignored(
         report, report.read_text(encoding="utf-8") + '\nSee [notes][n].\n\n[n]: <notes.md> "N"\n'
     )
     with pytest.raises(bundle_tool.BundleError, match="'notes.md', which is not in"):
-        bundle_tool.create_bundle(tmp_path, str(report), tmp_path / "t.tgz")
+        _bundle(tmp_path, str(report), tmp_path / "t.tgz")
     assert not (tmp_path / "t.tgz").exists()
 
 
@@ -403,7 +422,7 @@ def test_bound_caveat_links_to_unlisted_files_leave_no_archive(
     output = reports.generate_report(ctx, "_ci_smoke", template="summary", run_id="run1")
     assert f"]({target})" in output["content"]
     with pytest.raises(bundle_tool.BundleError, match="not in this generation's evidence"):
-        bundle_tool.create_bundle(tmp_path, str(report), tmp_path / "share.tgz")
+        _bundle(tmp_path, str(report), tmp_path / "share.tgz")
     assert not (tmp_path / "share.tgz").exists()
 
 
@@ -421,7 +440,7 @@ def test_the_inventory_lists_exactly_the_current_charts_with_full_digests(
     assert sorted(path for path, _ in rows) == sorted(linked)
     for path, digest in rows:
         assert hashlib.sha256((folder / path).read_bytes()).hexdigest() == digest
-    members = _members(bundle_tool.create_bundle(tmp_path, str(report), tmp_path / "ok.tgz"))
+    members = _members(_bundle(tmp_path, str(report), tmp_path / "ok.tgz"))
     prefix = "_ci_smoke-run1-summary/"
     expected = ["summary.md", "FACT_CHECK.md", "MANIFEST.json", *linked]
     assert set(members) == {prefix + name for name in expected}
@@ -430,9 +449,7 @@ def test_the_inventory_lists_exactly_the_current_charts_with_full_digests(
     reports.generate_report(ctx, "_ci_smoke", template="leaderboard", run_id="run1")
     fact = (folder / "fact_check.md").read_text(encoding="utf-8")
     assert "Evidence files: 0\n" in fact.split("## leaderboard\n\n", 1)[1]
-    leader = _members(
-        bundle_tool.create_bundle(tmp_path, str(folder / "leaderboard.md"), tmp_path / "l.tgz")
-    )
+    leader = _members(_bundle(tmp_path, str(folder / "leaderboard.md"), tmp_path / "l.tgz"))
     assert set(leader) == {
         f"_ci_smoke-run1-leaderboard/{name}"
         for name in ("leaderboard.md", "FACT_CHECK.md", "MANIFEST.json")
@@ -499,7 +516,7 @@ def test_invalid_inventories_are_refused(
     _regenerate(report, "# Summary\n\n" + links)
     _tamper_inventory(report, [f"- `{path}` sha256 `{digest}`" for path, digest in entries], count)
     with pytest.raises(bundle_tool.BundleError, match=message):
-        bundle_tool.create_bundle(tmp_path, str(report), tmp_path / "x.tgz")
+        _bundle(tmp_path, str(report), tmp_path / "x.tgz")
     assert not (tmp_path / "x.tgz").exists()
 
 
@@ -529,7 +546,7 @@ def test_an_unlinked_retained_chart_added_to_a_valid_section_is_refused(
     fact.write_text(head + "## summary\n\n" + altered, encoding="utf-8")
     assert report.read_bytes() == report_before
     with pytest.raises(bundle_tool.BundleError, match="does not link"):
-        bundle_tool.create_bundle(tmp_path, str(report), tmp_path / "x.tgz")
+        _bundle(tmp_path, str(report), tmp_path / "x.tgz")
     assert not (tmp_path / "x.tgz").exists()
 
 
@@ -542,7 +559,7 @@ def test_fact_section_without_an_inventory_is_refused(
     text = fact.read_text(encoding="utf-8")
     fact.write_text(re.sub(r"Evidence files: [0-9]+\n(- [^\n]*\n)*", "", text), encoding="utf-8")
     with pytest.raises(bundle_tool.BundleError, match="no evidence inventory"):
-        bundle_tool.create_bundle(tmp_path, str(report), tmp_path / "x.tgz")
+        _bundle(tmp_path, str(report), tmp_path / "x.tgz")
     assert not (tmp_path / "x.tgz").exists()
 
 
@@ -553,9 +570,275 @@ def test_archives_are_byte_identical_across_time(
 
     monkeypatch.chdir(tmp_path)
     report, _ = _summary_report(tmp_path)
-    first = bundle_tool.create_bundle(tmp_path, str(report), tmp_path / "a.tgz").read_bytes()
+    first = _bundle(tmp_path, str(report), tmp_path / "a.tgz").read_bytes()
     real_time = time.time
     monkeypatch.setattr(time, "time", lambda: real_time() + 3600)
-    second = bundle_tool.create_bundle(tmp_path, str(report), tmp_path / "b.tgz").read_bytes()
+    second = _bundle(tmp_path, str(report), tmp_path / "b.tgz").read_bytes()
     assert first == second
     assert first[4:8] == b"\x00\x00\x00\x00"  # gzip header mtime
+
+
+def test_a_replaced_report_is_refused_even_when_internally_consistent(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    report, _ = _summary_report(tmp_path)
+    reviewed = hashlib.sha256(report.read_bytes()).hexdigest()
+    # After review, another writer completes a valid new generation at the same path
+    # (report, charts and its own bound fact-check section all consistent).
+    ctx = ServiceContext(root_dir=tmp_path)
+    raw = tmp_path / "results/_ci_smoke/raw/run1/results.jsonl"
+    raw.write_text(raw.read_text(encoding="utf-8").replace('"score":0.5', '"score":0.25'), "utf-8")
+    get_analysis(ctx, "_ci_smoke", run_id="run1")
+    reports.generate_report(ctx, "_ci_smoke", template="summary", run_id="run1")
+    assert hashlib.sha256(report.read_bytes()).hexdigest() != reviewed
+    with pytest.raises(bundle_tool.BundleError, match="not the reviewed report"):
+        _bundle(tmp_path, str(report), tmp_path / "x.tgz", expected=reviewed)
+    assert not (tmp_path / "x.tgz").exists()
+    # The successor itself bundles once it is reviewed (its own digest passed).
+    assert _bundle(tmp_path, str(report), tmp_path / "y.tgz").is_file()
+    # A missing or malformed digest is refused by the CLI and the function.
+    with pytest.raises(bundle_tool.BundleError, match="64-character"):
+        _bundle(tmp_path, str(report), tmp_path / "z.tgz", expected="abc")
+    with pytest.raises(SystemExit):
+        bundle_tool.main(["--report", str(report), "--out", str(tmp_path / "w.tgz")])
+
+
+@pytest.mark.parametrize(
+    "html",
+    [
+        '<img src="notes.png">',
+        "<a href='notes.md'>notes</a>",
+        '<div>\n<img srcset="charts/old-0000000000000000.png 2x">\n</div>',
+        '<a href="fact_check.md">all sections</a>',
+    ],
+)
+def test_local_raw_html_references_are_checked_like_links(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, html: str
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    report, summary = _summary_report(tmp_path)
+    (report.parent / "notes.png").write_bytes(b"n")
+    (report.parent / "notes.md").write_text("n\n", encoding="utf-8")
+    fingerprint = summary["inputs_fingerprint"]
+    assert fingerprint is None or isinstance(fingerprint, str)
+    # Study caveats pass raw HTML through unescaped.
+    _caveats(tmp_path, f"- Evidence: {html}\n\n{html}\n", fingerprint)
+    ctx = ServiceContext(root_dir=tmp_path)
+    content = reports.generate_report(ctx, "_ci_smoke", template="summary", run_id="run1")[
+        "content"
+    ]
+    assert html.split("\n")[0] in content
+    with pytest.raises(bundle_tool.BundleError, match="not in this generation's evidence"):
+        _bundle(tmp_path, str(report), tmp_path / "x.tgz")
+    assert not (tmp_path / "x.tgz").exists()
+
+
+def test_external_html_and_html_code_examples_stay_valid(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    report, _ = _summary_report(tmp_path)
+    extra = (
+        '\n<a href="https://example.com/notes.md">external</a> <a href="#top">anchor</a>\n\n'
+        '`<img src="inline.png">`\n\n```html\n<img src="fenced.png">\n```\n'
+    )
+    _regenerate(report, report.read_text(encoding="utf-8") + extra)
+    assert not {"inline.png", "fenced.png", "https://example.com/notes.md"} & set(
+        bundle_tool.local_links(report.read_text(encoding="utf-8"))
+    )
+    assert _bundle(tmp_path, str(report), tmp_path / "ok.tgz").is_file()
+
+
+@pytest.mark.parametrize(
+    "html,expected",
+    [
+        ('<img src="charts%2Fstale.png">', ["charts/stale.png"]),
+        ('<a href="./other.md#part">o</a>', ["./other.md"]),
+        ('<a href="other%20x.md?y=1">o</a>', ["other x.md"]),
+        ('<IMG SRC="UP.png">', ["UP.png"]),
+        ("<img src = charts/bare.png>", ["charts/bare.png"]),
+        ('<img srcset="a.png 1x, charts/b.png 2x">', ["a.png", "charts/b.png"]),
+        ('<a href="/abs.md">a</a>', ["/abs.md"]),
+        ('<img src="//cdn.example.com/a.png"> <a href="mailto:x@y">m</a>', []),
+        ('<!-- <img src="commented.png"> -->', []),
+        ('    <img src="indented-code.png">', []),
+        ('```\n<img src="fenced.png">\n```', []),
+    ],
+)
+def test_raw_html_reference_discovery(html: str, expected: list[str]) -> None:
+    assert bundle_tool.local_links(html) == expected
+
+
+def test_capture_review_pins_the_reviewed_generation_against_a_later_successor(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import stat as stat_module
+
+    monkeypatch.chdir(tmp_path)
+    report, _ = _summary_report(tmp_path)
+    reviewed_bytes = report.read_bytes()
+    review = tmp_path / "review/summary"
+    folder, digest = bundle_tool.capture_review(tmp_path, str(report), review)
+    assert digest == hashlib.sha256(reviewed_bytes).hexdigest()
+    # The review folder holds exactly the archive contents, read-only.
+    direct = _members(_bundle(tmp_path, str(report), tmp_path / "direct.tgz"))
+    prefix = "_ci_smoke-run1-summary/"
+    captured = {
+        path.relative_to(folder).as_posix(): path.read_bytes()
+        for path in folder.rglob("*")
+        if path.is_file()
+    }
+    assert {prefix + name for name in captured} == set(direct)
+    assert all(stat_module.S_IMODE((folder / name).stat().st_mode) == 0o444 for name in captured)
+    # Never overwritten.
+    with pytest.raises(bundle_tool.BundleError, match="already exists"):
+        bundle_tool.capture_review(tmp_path, str(report), review)
+
+    # A different, internally consistent generation now completes at the same path.
+    ctx = ServiceContext(root_dir=tmp_path)
+    raw = tmp_path / "results/_ci_smoke/raw/run1/results.jsonl"
+    raw.write_text(raw.read_text(encoding="utf-8").replace('"score":0.5', '"score":0.25'), "utf-8")
+    get_analysis(ctx, "_ci_smoke", run_id="run1")
+    reports.generate_report(ctx, "_ci_smoke", template="summary", run_id="run1")
+    assert report.read_bytes() != reviewed_bytes
+    out = bundle_tool.create_bundle_from_review(
+        folder, tmp_path / "pinned.tgz", expected_report_sha256=digest
+    )
+    pinned = _members(out)
+    assert pinned[prefix + "summary.md"] == reviewed_bytes
+    # Byte-identical to the bundle of the reviewed generation taken before the successor.
+    assert pinned == direct
+    assert out.read_bytes() == (tmp_path / "direct.tgz").read_bytes()
+    # The CLI does the same, and refuses a wrong digest.
+    assert (
+        bundle_tool.main(
+            [
+                "--review",
+                str(folder),
+                "--expected-report-sha256",
+                digest,
+                "--out",
+                str(tmp_path / "cli.tgz"),
+            ]
+        )
+        == 0
+    )
+    assert (
+        bundle_tool.main(
+            [
+                "--review",
+                str(folder),
+                "--expected-report-sha256",
+                "0" * 64,
+                "--out",
+                str(tmp_path / "bad.tgz"),
+            ]
+        )
+        == 1
+    )
+    assert not (tmp_path / "bad.tgz").exists()
+
+
+def _writable(path: Path) -> None:
+    path.chmod(0o644)
+
+
+@pytest.mark.parametrize(
+    "tamper,message",
+    [
+        ("edit_report", "does not match its manifest digest"),
+        ("edit_chart", "does not match its manifest digest"),
+        ("extra_file", "does not match its manifest"),
+        ("remove_chart", "does not match its manifest"),
+        ("symlink_chart", "symlink"),
+        ("rewrite_manifest", "not bound|not written by this tool|inventory"),
+        ("wrong_digest", "not the reviewed report"),
+    ],
+)
+def test_tampered_review_folders_are_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, tamper: str, message: str
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    report, _ = _summary_report(tmp_path)
+    folder, digest = bundle_tool.capture_review(tmp_path, str(report), tmp_path / "rv")
+    chart = next((folder / "charts").iterdir())
+    if tamper == "edit_report":
+        _writable(folder / "summary.md")
+        (folder / "summary.md").write_bytes(b"# other\n")
+    elif tamper == "edit_chart":
+        _writable(chart)
+        chart.write_bytes(b"x")
+    elif tamper == "extra_file":
+        (folder / "notes.md").write_text("n\n", encoding="utf-8")
+    elif tamper == "remove_chart":
+        chart.unlink()
+    elif tamper == "symlink_chart":
+        data = chart.read_bytes()
+        chart.unlink()
+        (tmp_path / "elsewhere.png").write_bytes(data)
+        chart.symlink_to(tmp_path / "elsewhere.png")
+    elif tamper == "rewrite_manifest":
+        # A self-consistent manifest for a report edited to drop its chart links.
+        manifest = json.loads((folder / "MANIFEST.json").read_text(encoding="utf-8"))
+        _writable(folder / "summary.md")
+        (folder / "summary.md").write_bytes(b"# Summary\n")
+        manifest["files"]["summary.md"] = hashlib.sha256(b"# Summary\n").hexdigest()
+        _writable(folder / "MANIFEST.json")
+        (folder / "MANIFEST.json").write_text(json.dumps(manifest), encoding="utf-8")
+        digest = manifest["files"]["summary.md"]
+    elif tamper == "wrong_digest":
+        digest = "f" * 64
+    with pytest.raises(bundle_tool.BundleError, match=message):
+        bundle_tool.create_bundle_from_review(
+            folder, tmp_path / "x.tgz", expected_report_sha256=digest
+        )
+    assert not (tmp_path / "x.tgz").exists()
+
+
+def test_capture_review_refuses_an_inconsistent_generation_and_writes_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    report, _ = _summary_report(tmp_path)
+    _regenerate(report, report.read_text(encoding="utf-8") + "\nUnbound text.\n", rebind=False)
+    with pytest.raises(bundle_tool.BundleError, match="different generation"):
+        bundle_tool.capture_review(tmp_path, str(report), tmp_path / "rv")
+    assert not (tmp_path / "rv").exists()
+    # CLI argument rules: capture takes no --out/--expected digest.
+    with pytest.raises(SystemExit):
+        bundle_tool.main(
+            ["--report", str(report), "--capture-review", str(tmp_path / "a"), "--out", "x"]
+        )
+
+
+@pytest.mark.parametrize(
+    "value,expected",
+    [
+        ("charts/a.png\t2x", ["charts/a.png"]),
+        ("charts/a.png\n2x, b.png 1x", ["charts/a.png", "b.png"]),
+        ("charts/a.png\r\n  2x,\n\tb.png\f1x", ["charts/a.png", "b.png"]),
+        ("data:image/png;base64,AA,BB 1x, local.png 2x", ["local.png"]),
+        ("data:image/svg+xml,<svg/>,", []),
+        ("x.png (w,h) 1x, y.png", ["x.png", "y.png"]),
+        ("a.png,b.png", ["a.png,b.png"]),  # one URL per the grammar: checked, refused
+        ("  ,, z.png 100w ,", ["z.png"]),
+    ],
+)
+def test_srcset_candidates_follow_the_html_grammar(value: str, expected: list[str]) -> None:
+    html = f'<img srcset="{value}">'.replace("\n", "&#10;")
+    assert bundle_tool.local_links(html) == expected
+    assert bundle_tool.local_links(f'<link imagesrcset="{value}">'.replace("\n", "&#10;")) == (
+        expected
+    )
+
+
+def test_srcset_with_tab_descriptor_to_an_inventoried_chart_bundles(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    report, _ = _summary_report(tmp_path)
+    chart = next(link for link in bundle_tool.local_links(report.read_text(encoding="utf-8")))
+    extra = f'\n<img srcset="{chart}\t2x, data:image/png;base64,AA,BB 1x">\n'
+    _regenerate(report, report.read_text(encoding="utf-8") + extra)
+    assert _bundle(tmp_path, str(report), tmp_path / "ok.tgz").is_file()

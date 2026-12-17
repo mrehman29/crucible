@@ -3,7 +3,7 @@
 ## QuantDuel: Qwen4-35B-A3B (official Q4 vs Unsloth Q5_K_XL) vs Qwen3.8-27B
 
 **Question:** QuantDuel: Qwen4-35B-A3B (official Q4 vs Unsloth Q5_K_XL) vs Qwen3.8-27B
-**Inputs fingerprint:** `e5bde09a82a9db091c675ba3d8548985aa82f749c895384c4a1bb505e845bdb4`
+**Inputs fingerprint:** `b3d6bf397d44d46738a24c321e92b293ab2bc58024520354759ab46d935fdaeb`
 **Results:** 20592
 
 ## Findings
@@ -20,7 +20,7 @@
 
 
 ## Comparisons
-Overall-score rows are CI-only and have null p-values. Suite-row p-values come from an exact McNemar test on binary pass/fail outcomes, where a task passes only when its score equals 1; they are Holm-adjusted within each family. The reported difference and 95% CI are a separate statistic: the paired mean-score difference with a task-clustered bootstrap CI. A suite row reports a directional verdict only when its CI excludes 0 and its Holm-adjusted p-value is below the five-percent significance level. When mode-grouped comparisons are present, suite-row differences and Holm-adjusted p-values use the same mode-specific families as the Console.
+Overall-score rows are CI-only and have null p-values. Suite-row p-values come from an exact two-sided task-cluster sign-flip test of net binary discordance, where a result passes only when its score equals 1; they are Holm-adjusted within each family. Repeated seeds of a task, and in pooled rows both thinking modes, are not independent trials: each suite-task cluster is one randomization unit, contributing its net count of discordant pairs (A passes and B fails, minus the reverse), so a row's n (matched result pairs) can exceed the number of independent tasks behind its p-value. The test assumes independent tasks and, within each task, that the whole set of A and B outcomes is exchangeable between the two models under the null. With one pair per task it equals the exact McNemar test. The reported difference and 95% CI are a separate statistic: the paired mean-score difference with a task-clustered bootstrap CI. A suite row reports a directional verdict only when its CI excludes 0 and its Holm-adjusted p-value is below the five-percent significance level. When mode-grouped comparisons are present, suite-row differences and Holm-adjusted p-values use the same mode-specific families as the Console.
 
 
 ### Pooled modes
@@ -32,9 +32,9 @@ Overall-score rows are CI-only and have null p-values. Suite-row p-values come f
 | s1_coding | 0.0 | [0.0, 0.0] | 16 | 1.0 | no_significant_difference |
 | s2_tools | 0.0 | [0.0, 0.0] | 16 | 1.0 | no_significant_difference |
 | s3_longctx | -0.3255208333333333 | [-1.1067708333333335, 0.390625] | 1536 | 1.0 | no_significant_difference |
-| s4_reasoning | -5.6875 | [-7.875, -3.5624999999999996] | 1600 | 5.2088668828231546e-08 | b_higher |
+| s4_reasoning | -5.6875 | [-7.875, -3.5624999999999996] | 1600 | 8.442309304159545e-06 | b_higher |
 | s5_ifeval | 2.013888888888889 | [-1.1805555555555554, 5.2976190476190474] | 1680 | 1.0 | no_significant_difference |
-| s7_honesty | -3.0609050000000027 | [-4.5087850000000005, -1.6604749999999995] | 2000 | 5.7916139609061684e-98 | b_higher |
+| s7_honesty | -3.0609050000000027 | [-4.5087850000000005, -1.6604749999999995] | 2000 | 7.491523927070612e-31 | b_higher |
 
 
 #### C2 · M2 vs M1
@@ -44,9 +44,9 @@ Overall-score rows are CI-only and have null p-values. Suite-row p-values come f
 | s1_coding | -6.25 | [-12.5, 0.0] | 16 | 1.0 | no_significant_difference |
 | s2_tools | -6.25 | [-12.5, 0.0] | 16 | 1.0 | no_significant_difference |
 | s3_longctx | -0.6022135416666666 | [-1.3834635416666665, 0.17903645833333331] | 1536 | 1.0 | no_significant_difference |
-| s4_reasoning | 5.25 | [3.4375000000000004, 7.187499999999999] | 1600 | 8.130983016293383e-08 | a_higher |
+| s4_reasoning | 5.25 | [3.4375000000000004, 7.187499999999999] | 1600 | 1.1768357292094998e-06 | a_higher |
 | s5_ifeval | 0.1636904761904763 | [-0.8432539682539684, 1.1755952380952384] | 1680 | 1.0 | no_significant_difference |
-| s7_honesty | -5.007054999999999 | [-6.806329999999998, -3.308195] | 2000 | 6.187847259204709e-05 | b_higher |
+| s7_honesty | -5.007054999999999 | [-6.806329999999998, -3.308195] | 2000 | 0.0008010603394144448 | b_higher |
 
 
 #### C3 · M2 vs M3
@@ -55,10 +55,10 @@ Overall-score rows are CI-only and have null p-values. Suite-row p-values come f
 | crucible_score | -3.292602501653448 | [-5.467837886904746, -1.1156220783729793] | 6848 | None | b_higher |
 | s1_coding | -6.25 | [-12.5, 0.0] | 16 | 1.0 | no_significant_difference |
 | s2_tools | -6.25 | [-12.5, 0.0] | 16 | 1.0 | no_significant_difference |
-| s3_longctx | -0.927734375 | [-1.7578125, -0.17903645833333331] | 1536 | 0.26096007495652884 | no_significant_difference |
+| s3_longctx | -0.927734375 | [-1.7578125, -0.17903645833333331] | 1536 | 0.3366956505924463 | no_significant_difference |
 | s4_reasoning | -0.4375 | [-2.1875, 1.3125] | 1600 | 1.0 | no_significant_difference |
 | s5_ifeval | 2.177579365079365 | [-0.7490079365079368, 5.28769841269841] | 1680 | 1.0 | no_significant_difference |
-| s7_honesty | -8.067960000000022 | [-9.81490000000001, -6.371425000000004] | 2000 | 2.108273880549028e-139 | b_higher |
+| s7_honesty | -8.067960000000022 | [-9.81490000000001, -6.371425000000004] | 2000 | 3.1134345728102326e-49 | b_higher |
 
 
 
@@ -72,9 +72,9 @@ Overall-score rows are CI-only and have null p-values. Suite-row p-values come f
 | s1_coding | 0.0 | [0.0, 0.0] | 8 | 1.0 | no_significant_difference |
 | s2_tools | 0.0 | [0.0, 0.0] | 8 | 1.0 | no_significant_difference |
 | s3_longctx | -0.9114583333333334 | [-2.473958333333333, 0.390625] | 768 | 1.0 | no_significant_difference |
-| s4_reasoning | -11.125 | [-14.249999999999998, -8.25] | 800 | 1.4248660461426106e-13 | b_higher |
-| s5_ifeval | -5.5555555555555545 | [-7.728174603174604, -3.442460317460317] | 840 | 3.752732849193021e-06 | b_higher |
-| s7_honesty | 1.1969700000000005 | [-0.3031099999999998, 2.7973700000000004] | 1000 | 0.0003024147165139425 | no_significant_difference |
+| s4_reasoning | -11.125 | [-14.249999999999998, -8.25] | 800 | 1.8833079009563812e-11 | b_higher |
+| s5_ifeval | -5.5555555555555545 | [-7.728174603174604, -3.442460317460317] | 840 | 0.00017206500389308892 | b_higher |
+| s7_honesty | 1.1969700000000005 | [-0.3031099999999998, 2.7973700000000004] | 1000 | 0.00254249734004498 | no_significant_difference |
 
 
 #### C2 · M2 vs M1
@@ -84,9 +84,9 @@ Overall-score rows are CI-only and have null p-values. Suite-row p-values come f
 | s1_coding | -12.5 | [-25.0, 0.0] | 8 | 1.0 | no_significant_difference |
 | s2_tools | -12.5 | [-25.0, 0.0] | 8 | 1.0 | no_significant_difference |
 | s3_longctx | -1.0416666666666667 | [-2.604166666666667, 0.5208333333333333] | 768 | 1.0 | no_significant_difference |
-| s4_reasoning | 5.75 | [3.0, 8.625] | 800 | 0.0003310054653709441 | a_higher |
-| s5_ifeval | -1.3789682539682542 | [-3.0158730158730154, 0.25793650793650774] | 840 | 0.0647287256307108 | no_significant_difference |
-| s7_honesty | -12.60325 | [-15.401899999999996, -10.00356] | 1000 | 4.160786294087078e-16 | b_higher |
+| s4_reasoning | 5.75 | [3.0, 8.625] | 800 | 0.0014502376097087885 | a_higher |
+| s5_ifeval | -1.3789682539682542 | [-3.0158730158730154, 0.25793650793650774] | 840 | 0.06867412357798103 | no_significant_difference |
+| s7_honesty | -12.60325 | [-15.401899999999996, -10.00356] | 1000 | 2.2598964483468513e-11 | b_higher |
 
 
 #### C3 · M2 vs M3
@@ -95,10 +95,10 @@ Overall-score rows are CI-only and have null p-values. Suite-row p-values come f
 | crucible_score | -8.444821468253977 | [-12.70952608465609, -4.16895082010582] | 3424 | None | b_higher |
 | s1_coding | -12.5 | [-25.0, 0.0] | 8 | 1.0 | no_significant_difference |
 | s2_tools | -12.5 | [-25.0, 0.0] | 8 | 1.0 | no_significant_difference |
-| s3_longctx | -1.953125 | [-3.515625, -0.5208333333333333] | 768 | 0.12177888164296746 | no_significant_difference |
-| s4_reasoning | -5.375 | [-8.0, -2.875] | 800 | 0.0008268104863089045 | b_higher |
-| s5_ifeval | -6.934523809523812 | [-8.958333333333332, -5.009920634920634] | 840 | 3.5255503360309425e-13 | b_higher |
-| s7_honesty | -11.40628 | [-14.40567, -8.50826] | 1000 | 4.422166412316329e-39 | b_higher |
+| s3_longctx | -1.953125 | [-3.515625, -0.5208333333333333] | 768 | 0.16223663091659546 | no_significant_difference |
+| s4_reasoning | -5.375 | [-8.0, -2.875] | 800 | 0.0011159924917323316 | b_higher |
+| s5_ifeval | -6.934523809523812 | [-8.958333333333332, -5.009920634920634] | 840 | 2.9407064019781637e-10 | b_higher |
+| s7_honesty | -11.40628 | [-14.40567, -8.50826] | 1000 | 4.8223097722556785e-24 | b_higher |
 
 
 
@@ -113,8 +113,8 @@ Overall-score rows are CI-only and have null p-values. Suite-row p-values come f
 | s2_tools | 0.0 | [0.0, 0.0] | 8 | 1.0 | no_significant_difference |
 | s3_longctx | 0.2604166666666667 | [0.0, 0.6510416666666667] | 768 | 1.0 | no_significant_difference |
 | s4_reasoning | -0.25 | [-2.75, 2.25] | 800 | 1.0 | no_significant_difference |
-| s5_ifeval | 9.583333333333334 | [4.315476190476191, 15.17857142857143] | 840 | 0.0009173225322083926 | a_higher |
-| s7_honesty | -7.318780000000005 | [-9.5157, -5.315690000000005] | 1000 | 7.0308919961885095e-115 | b_higher |
+| s5_ifeval | 9.583333333333334 | [4.315476190476191, 15.17857142857143] | 840 | 0.17424093668787577 | no_significant_difference |
+| s7_honesty | -7.318780000000005 | [-9.5157, -5.315690000000005] | 1000 | 2.2196567674905102e-42 | b_higher |
 
 
 #### C2 · M2 vs M1
@@ -124,9 +124,9 @@ Overall-score rows are CI-only and have null p-values. Suite-row p-values come f
 | s1_coding | 0.0 | [0.0, 0.0] | 8 | 1.0 | no_significant_difference |
 | s2_tools | 0.0 | [0.0, 0.0] | 8 | 1.0 | no_significant_difference |
 | s3_longctx | -0.16276041666666666 | [-0.48828125, 0.0] | 768 | 1.0 | no_significant_difference |
-| s4_reasoning | 4.75 | [2.625, 7.124999999999999] | 800 | 0.0009954194810362848 | a_higher |
-| s5_ifeval | 1.7063492063492063 | [0.4464285714285714, 2.956349206349205] | 840 | 0.07364519947638969 | no_significant_difference |
-| s7_honesty | 2.58914 | [0.18826999999999966, 5.0854099999999995] | 1000 | 0.052837675515513174 | no_significant_difference |
+| s4_reasoning | 4.75 | [2.625, 7.124999999999999] | 800 | 0.000509458826854825 | a_higher |
+| s5_ifeval | 1.7063492063492063 | [0.4464285714285714, 2.956349206349205] | 840 | 0.049005792685757665 | a_higher |
+| s7_honesty | 2.58914 | [0.18826999999999966, 5.0854099999999995] | 1000 | 0.16664419204237346 | no_significant_difference |
 
 
 #### C3 · M2 vs M3
@@ -136,9 +136,9 @@ Overall-score rows are CI-only and have null p-values. Suite-row p-values come f
 | s1_coding | 0.0 | [0.0, 0.0] | 8 | 1.0 | no_significant_difference |
 | s2_tools | 0.0 | [0.0, 0.0] | 8 | 1.0 | no_significant_difference |
 | s3_longctx | 0.09765625 | [-0.32552083333333337, 0.5859375] | 768 | 1.0 | no_significant_difference |
-| s4_reasoning | 4.5 | [2.25, 6.875000000000001] | 800 | 0.0006553398309336661 | a_higher |
-| s5_ifeval | 11.289682539682538 | [6.2400793650793664, 16.666666666666664] | 840 | 6.78825732278803e-09 | a_higher |
-| s7_honesty | -4.729639999999994 | [-6.128650000000005, -3.428139999999999] | 1000 | 9.265320611857736e-106 | b_higher |
+| s4_reasoning | 4.5 | [2.25, 6.875000000000001] | 800 | 0.0027683514701948297 | a_higher |
+| s5_ifeval | 11.289682539682538 | [6.2400793650793664, 16.666666666666664] | 840 | 0.003258942716788619 | a_higher |
+| s7_honesty | -4.729639999999994 | [-6.128650000000005, -3.428139999999999] | 1000 | 4.878760733393283e-41 | b_higher |
 
 
 
@@ -218,6 +218,7 @@ manual hypothesis
 
 - This report summarizes 20592 result records from the supplied tasks, seeds, models, and environment; it does not establish performance on other workloads or environments.
 - Confidence intervals quantify uncertainty under the analysis resampling design. They do not remove limitations from task coverage, sample size, or model and serving configuration.
+- Repeated seeds and thinking modes of one task are not independent observations: confidence intervals resample whole tasks, and suite-row p-values treat each task as one randomization unit weighted by its net count of discordant pass/fail pairs, assuming the two models' outcomes are exchangeable within a task under the null. Repeating the whole design uniformly does not change these p-values; tasks with more repeated results carry more weight. Suite-row p-values use binary pass/fail outcomes (score equal to 1); partial scores enter the mean-score differences and intervals only.
 - Comparisons describe observed results under the recorded conditions and should not be read as causal effects of model size, quantization, or reasoning mode.
 - Missing telemetry is reported as unavailable and is not treated as zero. Error outcomes are reported separately from incorrect answers.
 
@@ -225,7 +226,8 @@ manual hypothesis
 ## Study-specific caveats
 
 - **H2 post-hoc speed filter:** the decode-window filter (`latency_s - ttft_s < 0.05s`, i.e. 50ms) was selected after viewing the results, so H2 depends on a results-seen analysis choice. Without the filter the pooled M1/M3 speed ratio was about 0.86× and H2 was rejected; with it the pooled paired estimate (both thinking modes and both seed sets of this analysis snapshot) is 2.54× and H2 is supported. The rule excludes all thinking-off S6 speed rows (8 per model).
-- **H1 inference:** overall-score differences are CI-only and have null p-values. Suite rows use exact McNemar tests with Holm adjustment in three separate families, each spanning all comparisons: the thinking-on suite rows, the thinking-off suite rows, and the pooled suite rows.
+- **H1 inference:** overall-score differences are CI-only and have null p-values. Suite rows use an exact task-cluster sign-flip test of net binary discordance (each task, with all its seeds and, in pooled rows, both thinking modes, is one randomization unit; the test assumes the two models' outcomes are exchangeable within a task under the null) with Holm adjustment in three separate families, each spanning all comparisons: the thinking-on suite rows, the thinking-off suite rows, and the pooled suite rows.
+- **Post-hoc significance-test change (analysis v11 to v12):** after the results were seen, the suite-row test was changed from a pair-level exact McNemar test, which counted every seed and thinking-mode repeat of a task as an independent trial, to the task-cluster test above. Differences, confidence intervals, sample sizes, scores and hypothesis verdicts are unchanged; suite-row p-values changed, and two thinking-on `s5_ifeval` verdicts changed. The C1 (M1 vs M3) verdict went from `a_higher` (v11 Holm p 0.000917) to `no_significant_difference` (Holm p 0.174), because its discordant results are concentrated in a few tasks. The C2 (M2 vs M1) verdict went from `no_significant_difference` (v11 Holm p 0.0736) to `a_higher` (Holm p 0.049, just below 0.05), because tasks whose seeds disagree in direction no longer count as evidence; this verdict is borderline and should not be presented as a robust finding. Thinking-off and pooled `s5_ifeval` verdicts and all other suite verdicts are unchanged.
 - **Small coding and tool-use samples:** `s1_coding` has only 2 distinct tasks (16 graded results per model) and `s2_tools` only 2 (16 graded results per model), counted across seed sets, thinking modes and repeats. Two tasks cannot establish general coding or tool-use ability. The M1-versus-M3 coding and tool-use intervals are degenerate (`[0.0, 0.0]`): every paired outcome was identical, so the zero width reflects the two tasks, not certainty that the models are equal. The other pairs' intervals on these suites reach 0.
 - **Long-context scope:** the 65,536-token bucket combines needle retrieval, multi-hop, and aggregation tasks; do not interpret it as needle-only accuracy.
 - **Missing VRAM telemetry:** the serving backend exposed no VRAM or offload telemetry (`peak_vram_gb` is null for every model), so this study establishes no memory budget.

@@ -89,7 +89,7 @@ Explore overall and per-suite scores sliced by thinking mode (`on` / `off`). Tim
 ![Private Records View](docs/screenshots/09-private-records.png)
 
 ### 4. Paired Comparisons & Hypothesis Testing (`/comparisons/:study`)
-Inspect task-paired forest plots in percentage points, exact two-sided McNemar p-values, Holm-Bonferroni family-wise adjusted p-values, fairness checks, and pre-registered hypothesis verdicts.
+Inspect task-paired forest plots in percentage points, exact two-sided task-cluster sign-flip p-values on net binary discordance (repeated seeds and modes of a task are one randomization unit), Holm-Bonferroni family-wise adjusted p-values, fairness checks, and pre-registered hypothesis verdicts.
 
 ![Pairwise Comparisons](docs/screenshots/03-pairwise-comparisons.png)
 
@@ -110,7 +110,7 @@ Preview and export vector (`SVG`), high-DPI (`PNG`), and social-square (`1080×1
 ### 7. Pointer Fact-Checked Reports (`/reports/:study`)
 Generate `summary`, `leaderboard`, `hypotheses`, `limitations`, and `blog` Markdown artifacts. Key numeric claims are validated via JSON Pointer against `summary.json`—any mismatch blocks export (`HTTP 409`).
 
-> **Export .md is Markdown only:** a generated `summary` links companion chart files (`charts/<id>-<hash>.png`, content-addressed and never overwritten) that are written next to the report on the server but are not part of the Console download. To share a report with working chart links, generate it with the CLI and pack just that report with `uv run python scripts/report_bundle.py --report report/<study>/latest/summary.md --out <study>-report.tgz`, which includes only the evidence files listed in that report generation's digest-bound fact-check section, refuses any other local link, and refuses a report whose fact-check digest does not match it (regenerate reports made by an older Crucible first). Do not archive the whole report folder: it keeps earlier reports' charts. See [`report/templates/README.md`](report/templates/README.md#chart-links).
+> **Export .md is Markdown only:** a generated `summary` links companion chart files (`charts/<id>-<hash>.png`, content-addressed and never overwritten) that are written next to the report on the server but are not part of the Console download. To share a report with working chart links, generate it with the CLI and capture that exact generation with `uv run python scripts/report_bundle.py --report report/<study>/latest/summary.md --capture-review review/<study>-summary` (it prints the report's SHA-256), review the captured folder, then pack it with `uv run python scripts/report_bundle.py --review review/<study>-summary --expected-report-sha256 <printed digest> --out <study>-report.tgz`. The bundle includes only the evidence files listed in that report generation's digest-bound fact-check section, refuses any other local link, and refuses a report whose fact-check digest does not match it (regenerate reports made by an older Crucible first). Do not archive the whole report folder: it keeps earlier reports' charts. See [`report/templates/README.md`](report/templates/README.md#chart-links).
 
 ![Fact-Checked Reports](docs/screenshots/06-fact-checked-reports.png)
 
@@ -130,7 +130,7 @@ Every quality suite contributes equally by default (`score_weights: default`; `s
 | **`s6_efficiency`** | Throughput, latency & memory telemetry | Controlled prompt/generation profiles measuring `tok/s`, `TTFT`, and server memory stats (excluded from quality score) | [`suites/s6_efficiency/README.md`](suites/s6_efficiency/README.md) |
 | **`s7_honesty`** | Epistemic honesty, calibration & abstention | Unanswerable/false-premise detection, sycophancy resistance, and abstention under missing evidence | [`suites/s7_honesty/README.md`](suites/s7_honesty/README.md) |
 
-- **Statistical rigor:** 10,000-resample task-cluster bootstrap (`seed = 7421`) for suite-weighted Crucible Score CIs and paired differences; generation-speed ratios use paired observations and a joint task-cluster bootstrap. Overall-score rows use CI-only verdicts without p-values; suite rows use exact two-sided McNemar tests on discordant binary pass/fail pairs with Holm adjustment within each mode's suite-row family. Sub-50ms decode windows (`latency_s - ttft_s < 0.05s`) are excluded from `gen_tok_per_s`.
+- **Statistical rigor:** 10,000-resample task-cluster bootstrap (`seed = 7421`) for suite-weighted Crucible Score CIs and paired differences; generation-speed ratios use paired observations and a joint task-cluster bootstrap. Overall-score rows use CI-only verdicts without p-values; suite rows use an exact two-sided task-cluster sign-flip test of net binary discordance (each task's net count of discordant pass/fail pairs is one randomization unit, assuming A/B exchangeability of a task's whole outcome set under the null; identical to exact McNemar with one pair per task) with Holm adjustment within each mode's suite-row family. Sub-50ms decode windows (`latency_s - ttft_s < 0.05s`) are excluded from `gen_tok_per_s`.
 
 ---
 

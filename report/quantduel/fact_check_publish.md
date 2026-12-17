@@ -1,6 +1,6 @@
 # QuantDuel Key Claims: Source Check
 
-Source: `results/quantduel/analysis/summary.json` (fingerprint `e5bde09a82a9db091c675ba3d8548985aa82f749c895384c4a1bb505e845bdb4`, 20,592 records). This table covers the headline publication claims; it is not a claim that every sentence in external drafts is mechanically validated.
+Source: `results/quantduel/analysis/summary.json` (fingerprint `b3d6bf397d44d46738a24c321e92b293ab2bc58024520354759ab46d935fdaeb`, analysis `wp6-analysis-v12`, 20,592 records). This table covers the headline publication claims; it is not a claim that every sentence in external drafts is mechanically validated.
 
 | Claim | JSON source | Persisted value |
 |---|---|---|
@@ -13,15 +13,18 @@ Source: `results/quantduel/analysis/summary.json` (fingerprint `e5bde09a82a9db09
 | H2 pooled paired M1/M3 speed ratio / CI / n | `/hypotheses/1/evidence/0` | 2.53529345; [2.50209693, 2.56860383]; 6687 |
 | H2 on paired M1/M3 speed ratio / CI / n | `/hypotheses/1/evidence/1` | 2.20249610; [2.16885760, 2.23812345]; 3406 |
 | H2 off paired M1/M3 speed ratio / CI / n | `/hypotheses/1/evidence/2` | 2.95193028; [2.89590609, 3.00983726]; 3281 |
-| C2 s4 M2−M1 points / CI / pooled-family Holm p | `/comparison_summaries/all/1/rows/4` | +5.25; [+3.44, +7.19]; 8.1e-08 |
-| C2 s7 M2−M1 points / CI / pooled-family Holm p | `/comparison_summaries/all/1/rows/6` | -5.01; [-6.81, -3.31]; 6.19e-05 |
+| C2 s4 M2−M1 points / CI / pooled-family Holm p | `/comparison_summaries/all/1/rows/4` | +5.25; [+3.44, +7.19]; 1.18e-06 |
+| C2 s7 M2−M1 points / CI / pooled-family Holm p | `/comparison_summaries/all/1/rows/6` | -5.01; [-6.81, -3.31]; 8.01e-04 |
+| C1 thinking-on s5 M1−M3 points / CI / on-family Holm p / verdict | `/comparison_summaries/on/0/rows/5` | +9.58; [+4.32, +15.18]; 0.174; no_significant_difference (v11: a_higher) |
+| C2 thinking-on s5 M2−M1 points / CI / on-family Holm p / verdict | `/comparison_summaries/on/1/rows/5` | +1.71; [+0.45, +2.96]; 0.0490; a_higher (v11: no_significant_difference; borderline) |
 | Pooled 65,536-token mixed-task bucket accuracy, n per model | `/long_context/3`, `/long_context/7`, `/long_context/11` | M1 99.74%, M2 98.70%, M3 98.18%; n=384 each across modes |
 | M3 all-suite on−off mean latency delta | `/thinking_effect/M3/latency_delta` | +7.466 seconds per task; not suite-specific |
-| Public M3 empty-completion record summary | `/surprises` | 0 completion tokens after 15.47s; format miss; score 0 |
+| Public M3 empty-completion record (manual trace audit, not a value persisted at `/surprises`) | `/surprises` lists the record and its output file `outputs/quantduel-m3-public/s4v1-logic_grid-l1-004__qwen3.8-27b-official-q4km__t1__s3.json`; that output JSON has `final_answer` empty, `grade.detail.format_miss` true and `grade.score` 0; its row in `results/quantduel/raw/quantduel-m3-public/results.jsonl` has `completion_tokens` 0 and `latency_s` 15.472268 | 0 completion tokens after 15.47s; format miss; score 0 |
 
 ## Interpretation and limits
 
-- H1 is rejected on the pooled estimate. Overall-score rows use bootstrap CIs only; their `p` and `p_holm` fields are null. Suite-level rows use exact McNemar tests and Holm adjustment within each mode's family of suite rows.
+- H1 is rejected on the pooled estimate. Overall-score rows use bootstrap CIs only; their `p` and `p_holm` fields are null. Suite-level rows use an exact task-cluster sign-flip test of net binary discordance (each task, with its seeds and, pooled, both modes, is one randomization unit; it assumes A/B exchangeability of a task's outcomes under the null) and Holm adjustment within each mode's family of suite rows.
+- Post-hoc test change (v11 to v12): after the results were seen, the suite-row test changed from a pair-level exact McNemar test, which treated every seed and mode repeat as independent, to the task-cluster test. Scores, differences, CIs, n and hypothesis verdicts are unchanged; suite-row p-values changed. Two thinking-on `s5_ifeval` verdicts changed: C1 (M1 vs M3) from `a_higher` (Holm p 0.000917) to `no_significant_difference` (Holm p 0.174), and C2 (M2 vs M1) from `no_significant_difference` (Holm p 0.0736) to `a_higher` (Holm p 0.0490). The C2 verdict is borderline (just below 0.05); do not present it as a robust finding. Other cited Holm p-values changed without changing direction (C2 s4 8.1e-08 to 1.18e-06, C2 s7 6.19e-05 to 8.01e-04).
 - H2's filter is post-hoc. The unfiltered pooled speed ratio was about 0.86× (H2 rejected); the result after excluding decode windows under 50ms is 2.54× (H2 supported). All thinking-off S6 speed rows (8 per model) are filtered out.
 - Speed exclusions also include invalid/error records and zero-token completions. The excluded count is not solely the 50ms filter. A raw audit found 14 short-completion rows above 10,000 tok/s (2–19 completion tokens); all 116 window-excluded rows contained 2–47 tokens (median 7).
 - The 64k long-context bucket combines needle retrieval, multi-hop and aggregation tasks. Do not describe its aggregate as needle-only accuracy.

@@ -201,8 +201,13 @@ function ComparisonView({ c, study, rows: models, nameOf }: { c: ComparisonView;
                     <th scope="col" className="num">
                       95% CI
                     </th>
-                    <th scope="col" className="num" style={{ whiteSpace: 'normal' }}>
-                      McNemar<br />p
+                    <th
+                      scope="col"
+                      className="num"
+                      style={{ whiteSpace: 'normal' }}
+                      title="Unadjusted p from an exact task-cluster sign-flip test of net pass/fail discordance: each task (all its seeds and pooled modes) is one unit; equals exact McNemar with one pair per task"
+                    >
+                      Cluster<br />p
                     </th>
                     <th scope="col" className="num" style={{ whiteSpace: 'normal' }}>
                       Holm<br />p
