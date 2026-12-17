@@ -51,11 +51,15 @@ export interface HostView {
   engineRuns: { run: string; engine: string }[];
 }
 
+/** Host fields a probe measures; everything else (configuration, engine history) comes from fresh data. */
+export const PROBE_MEASURED_FIELDS = ['status', 'latency_ms', 'models', 'error', 'http_status'] as const;
+
 /**
- * Keep the result of an explicit host check (POST /api/env/check) across later unprobed
- * refreshes (GET /api/env reports every host as unchecked). A host the fresh payload has
- * not checked takes its state from the last probe when the same host (name and endpoint)
- * was probed; hosts the probe never covered stay unchecked, and checked fresh data wins.
+ * Overlay the last explicit host check on a later unprobed refresh. For a host the fresh
+ * data reports as unchecked, only the fields the probe measured are taken from the probe,
+ * and only when the probe found it non-unknown; the fresh row keeps its configuration
+ * (configured models, engine history, backend). Hosts the probe never covered stay
+ * unchecked, and checked fresh data wins.
  */
 export function mergeProbedEnv(
   fresh: Schemas['EnvStatusResponse'] | null,
@@ -67,9 +71,29 @@ export function mergeProbedEnv(
     ...fresh,
     hosts: (fresh.hosts ?? []).map((h) => {
       const last = probed.get(`${h.name}\u0000${h.endpoint}`);
-      return last && toHost(h).state === 'unknown' && toHost(last).state !== 'unknown' ? last : h;
+      if (!last || toHost(h).state !== 'unknown' || toHost(last).state === 'unknown') return h;
+      const measured: Obj = {};
+      for (const key of PROBE_MEASURED_FIELDS) {
+        if (key in last) measured[key] = (last as unknown as Obj)[key];
+      }
+      return { ...h, ...measured } as Schemas['HostStatus'];
     }),
   };
+}
+
+/** The applied host check, tagged with the sequence number it was started with. */
+export interface ProbeState {
+  seq: number;
+  result: Schemas['EnvStatusResponse'];
+}
+
+/**
+ * Apply a host-check result started as check number ``seq``. A completion older than the
+ * result already applied is ignored, so a slow earlier check cannot overwrite a newer one.
+ */
+export function acceptProbe(current: ProbeState | null, seq: number, result: Schemas['EnvStatusResponse']): ProbeState | null {
+  if (current && current.seq > seq) return current;
+  return { seq, result };
 }
 
 export function toHost(h: Schemas['HostStatus']): HostView {

@@ -195,11 +195,17 @@ def create_snapshot(root: Path, study: str, run_id: str) -> Path:
     raw = _read_summary_once(ctx, study)
     snapshot, document = build_snapshot(raw, study=study, run_id=run_id)
     fingerprint = snapshot["provenance"]["inputs_fingerprint"]
+    summary_sha = snapshot["provenance"]["summary_sha256"]
     try:
         out_dir = resolve_contained_path(ctx.resolved_results_dir(), f"{study}/submissions")
     except PathContainmentError as exc:
         raise SnapshotError("invalid submissions path") from exc
-    return write_immutable(out_dir, f"public-{run_id}-{fingerprint[:16]}.md", document)
+    # Two identities: the portable inputs fingerprint (what was analysed) and the exact
+    # summary payload's SHA-256 (what is published). A relocated, re-analysed checkout keeps
+    # the fingerprint but may persist a different payload; it gets its own snapshot name
+    # instead of colliding with the immutable earlier one.
+    name = f"public-{run_id}-{fingerprint[:16]}-{summary_sha[:16]}.md"
+    return write_immutable(out_dir, name, document)
 
 
 def main(argv: list[str] | None = None) -> int:

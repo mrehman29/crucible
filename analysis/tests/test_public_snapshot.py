@@ -84,7 +84,10 @@ def test_public_snapshot_binds_provenance_and_rows_from_one_payload(
     path = snapshot_tool.create_snapshot(tmp_path, "studies/_ci_smoke", "pub1")
     assert lock_calls == [False]
     fingerprint = summary["inputs_fingerprint"]
-    assert path == tmp_path / f"results/_ci_smoke/submissions/public-pub1-{fingerprint[:16]}.md"
+    digest = hashlib.sha256(raw).hexdigest()
+    assert path == (
+        tmp_path / f"results/_ci_smoke/submissions/public-pub1-{fingerprint[:16]}-{digest[:16]}.md"
+    )
     assert not path.stat().st_mode & (stat.S_IWUSR | stat.S_IWGRP | stat.S_IWOTH)
     document = path.read_text(encoding="utf-8")
     payload = _embedded_json(document)
@@ -121,9 +124,13 @@ def test_snapshot_is_immutable_once_written(
 ) -> None:
     monkeypatch.chdir(tmp_path)
     summary = _public_run(tmp_path)
+    digest = hashlib.sha256(
+        (tmp_path / "results/_ci_smoke/analysis/summary.json").read_bytes()
+    ).hexdigest()
     target = (
         tmp_path
-        / f"results/_ci_smoke/submissions/public-pub1-{summary['inputs_fingerprint'][:16]}.md"
+        / "results/_ci_smoke/submissions"
+        / f"public-pub1-{summary['inputs_fingerprint'][:16]}-{digest[:16]}.md"
     )
     target.parent.mkdir(parents=True)
     target.write_text("tampered\n", encoding="utf-8")
@@ -236,3 +243,23 @@ def test_snapshot_tables_escape_pipes_and_newlines_but_json_keeps_exact_values()
     assert parsed == snapshot
     assert parsed["leaderboard"][0]["label"] == label
     assert parsed["leaderboard"][0]["model_id"] == model_id
+
+
+def test_same_fingerprint_with_a_new_payload_gets_its_own_snapshot(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    _public_run(tmp_path)
+    first = snapshot_tool.create_snapshot(tmp_path, "_ci_smoke", "pub1")
+    first_text = first.read_text(encoding="utf-8")
+    # A relocated checkout re-analysed with --force: same portable fingerprint, but the
+    # persisted payload records new source paths, so its SHA-256 differs.
+    summary_path = tmp_path / "results/_ci_smoke/analysis/summary.json"
+    payload = json.loads(summary_path.read_text(encoding="utf-8"))
+    payload["source_files"] = ["/elsewhere/results/_ci_smoke/raw/pub1/results.jsonl"]
+    summary_path.write_text(json.dumps(payload), encoding="utf-8")
+    second = snapshot_tool.create_snapshot(tmp_path, "_ci_smoke", "pub1")
+    assert second != first
+    assert second.name.startswith(first.name[: len("public-pub1-") + 16])
+    # The earlier immutable snapshot is untouched.
+    assert first.read_text(encoding="utf-8") == first_text

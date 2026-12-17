@@ -67,4 +67,5 @@ export function payloadFromStudy(f: StudyForm): Obj {
   };
 }
 
-export const HARNESS_METRICS = ['crucible_score', 'gen_tok_per_s', 'ttft_s', 'peak_vram_gb'];
+/** Hypothesis metrics the analysis engine evaluates (crucible/metrics.py); suite ids are added per study. */
+export const HARNESS_METRICS = ['crucible_score', 'gen_tok_per_s'];

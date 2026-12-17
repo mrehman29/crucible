@@ -110,7 +110,7 @@ Preview and export vector (`SVG`), high-DPI (`PNG`), and social-square (`1080×1
 ### 7. Pointer Fact-Checked Reports (`/reports/:study`)
 Generate `summary`, `leaderboard`, `hypotheses`, `limitations`, and `blog` Markdown artifacts. Key numeric claims are validated via JSON Pointer against `summary.json`—any mismatch blocks export (`HTTP 409`).
 
-> **Export .md is Markdown only:** a generated `summary` links companion chart files (`charts/<id>-<hash>.png`, content-addressed and never overwritten) that are written next to the report on the server but are not part of the Console download. To share a report with working chart links, generate it with the CLI and keep the report folder together; see [`report/templates/README.md`](report/templates/README.md#chart-links).
+> **Export .md is Markdown only:** a generated `summary` links companion chart files (`charts/<id>-<hash>.png`, content-addressed and never overwritten) that are written next to the report on the server but are not part of the Console download. To share a report with working chart links, generate it with the CLI and pack just that report with `uv run python scripts/report_bundle.py --report report/<study>/latest/summary.md --out <study>-report.tgz`, which includes only the files the report links to. Do not archive the whole report folder: it keeps earlier reports' charts. See [`report/templates/README.md`](report/templates/README.md#chart-links).
 
 ![Fact-Checked Reports](docs/screenshots/06-fact-checked-reports.png)
 

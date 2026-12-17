@@ -334,7 +334,7 @@ def _generate_report(
     authored_numbers: list[str] = []
     caveat_rows: list[dict[str, Any]] = []
 
-    def study_caveats() -> str:
+    def study_caveats(after_limitations: bool = True) -> str:
         # Rendered only where a template asks for it, so its facts land in that
         # template's fact check and nowhere else.
         if caveats_source is None:
@@ -372,7 +372,12 @@ def _generate_report(
                     "status": "omitted",
                 }
             )
-            return text(note + " The generic limitations above still apply to this report.")
+            tail = (
+                " The generic limitations above still apply to this report."
+                if after_limitations
+                else " See the limitations report for the generic limitations."
+            )
+            return text(note + tail)
         rendered, numbers = _render_caveats(body, summary, fact, text, prose_sentinel)
         authored_numbers.extend(numbers)
         caveat_rows.append(
@@ -415,8 +420,11 @@ def _generate_report(
         linked_charts[name] = data
         return f"{REPORT_CHART_DIR}/{name}"
 
-    def render(name: str) -> str:
+    def render(name: str, *, standalone: bool = True) -> str:
+        # ``standalone`` is False when a template is included in another (the summary), so
+        # a section the host report already carries (study caveats) is not repeated.
         return env.get_template(f"{name}.md.j2").render(
+            standalone=standalone,
             study=study_yaml,
             summary=summary,
             analysis=summary,
@@ -429,7 +437,7 @@ def _generate_report(
 
     def include_file(identifier: str) -> str:
         if identifier in {"leaderboard", "limitations", "hypotheses"}:
-            return render(identifier)
+            return render(identifier, standalone=False)
         return ""
 
     raw_content = render(template)

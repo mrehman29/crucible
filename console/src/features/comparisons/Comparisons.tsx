@@ -7,23 +7,39 @@ import { fmtP, fmtScore, fmtSigned, isNotSignificant, MINUS } from '../../lib/fo
 import { ModeSegment, useAnalysisQuery } from '../common/analysis';
 
 /** Suite verdicts require Holm significance; overall score verdicts use CI only. */
+/** Both CI endpoints present and finite. */
+const hasFiniteCi = (ci: ComparisonRow['ci']): ci is [number, number] =>
+  Array.isArray(ci) && Number.isFinite(ci[0]) && Number.isFinite(ci[1]);
+
+/**
+ * Row verdict. Every directional verdict needs a finite CI on both ends, for every metric;
+ * suite rows also need Holm p < 0.05. A low p-value alone never names a winner.
+ */
 export function rowVerdict(r: ComparisonRow, a: string, b: string): { status: string; text: string } {
-  if (r.metric === 'crucible_score' && r.verdict === 'insufficient_data' && !r.ci && r.diff !== null) {
-    // The engine leaves the CI out when fewer than two task clusters contribute.
-    return { status: 'unknown', text: 'insufficient data: no CI (fewer than two tasks)' };
-  }
-  if (r.metric === 'crucible_score' && r.p === null && r.ci && r.diff !== null) {
-    return r.ci[0] <= 0 && r.ci[1] >= 0
-      ? { status: 'inconclusive', text: 'CI includes 0 (CI only)' }
-      : { status: 'pass', text: `${r.diff !== null && r.diff > 0 ? a : b} higher (CI only)` };
-  }
-  const ns = isNotSignificant(r.ci, r.pHolm);
   if (r.diff === null) return { status: 'unknown', text: r.reason ? `— (${r.reason})` : '— (not in analysis payload)' };
-  if (ns === null) return { status: 'unknown', text: 'no CI / p in payload' };
-  if (ns) return { status: 'inconclusive', text: 'no significant difference' };
+  if (!hasFiniteCi(r.ci)) {
+    // The engine withholds a CI when resampling cannot vary (for example one task cluster).
+    return r.verdict === 'insufficient_data'
+      ? { status: 'unknown', text: 'insufficient data: no CI' }
+      : { status: 'unknown', text: 'no CI / p in payload' };
+  }
+  const includesZero = r.ci[0] <= 0 && r.ci[1] >= 0;
+  if (r.metric === 'crucible_score' && r.pHolm === null) {
+    return includesZero
+      ? { status: 'inconclusive', text: 'CI includes 0 (CI only)' }
+      : { status: 'pass', text: `${r.diff > 0 ? a : b} higher (CI only)` };
+  }
+  if (isNotSignificant(r.ci, r.pHolm)) return { status: 'inconclusive', text: 'no significant difference' };
   if (r.pHolm === null) return { status: 'unknown', text: 'no Holm-adjusted p in payload' };
   return { status: 'pass', text: `${r.diff > 0 ? a : b} better` };
 }
+
+/** Visible note under the comparison table. */
+export const unpairedMeanNote = (a: string, b: string) => `${a}, ${b} columns: unpaired means · Δ, CI: matched pairs`;
+
+/** Header title for the A and B columns: unpaired means, unlike the paired Δ beside them. */
+export const UNPAIRED_MEAN_TITLE =
+  'Leaderboard mean for this thinking mode over every graded result of this model (unpaired). Δ and its CI use only the matched task pairs, so Δ need not equal A − B.';
 
 /** Forest subtitle: suite rows use Holm; the Crucible Score row is CI-only unless an older analysis gave it a Holm p. */
 export function comparisonForestSub(overall: { pHolm: number | null } | undefined): string {
@@ -151,7 +167,10 @@ function ComparisonView({ c, study, rows: models, nameOf }: { c: ComparisonView;
               <span>A ({c.a}) better →</span>
             </div>
           </Card>
-          <Card title="Numbers behind the plot" sub={`GET /api/analysis/${study} → comparisons.${c.id}`}>
+          <Card
+            title="Numbers behind the plot"
+            sub={<span title={`GET /api/analysis/${study} → comparisons.${c.id}`}>{unpairedMeanNote(c.a, c.b)}</span>}
+          >
             <div className="table-wrap clip-x">
               <table className="data fixed rows-41 compare-table">
                 <caption className="sr-only">
@@ -170,13 +189,13 @@ function ComparisonView({ c, study, rows: models, nameOf }: { c: ComparisonView;
                 <thead>
                   <tr>
                     <th scope="col">Metric</th>
-                    <th scope="col" className="num">
+                    <th scope="col" className="num" title={UNPAIRED_MEAN_TITLE}>
                       {c.a}
                     </th>
-                    <th scope="col" className="num">
+                    <th scope="col" className="num" title={UNPAIRED_MEAN_TITLE}>
                       {c.b}
                     </th>
-                    <th scope="col" className="num">
+                    <th scope="col" className="num" title="Paired difference over matched task pairs">
                       Δ
                     </th>
                     <th scope="col" className="num">

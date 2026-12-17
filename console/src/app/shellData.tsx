@@ -1,6 +1,6 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { call, client, type Schemas } from '../api/client';
-import { mergeProbedEnv, toHost, type HostView, type ModelSummary, type StudyItem } from '../api/adapters';
+import { acceptProbe, mergeProbedEnv, toHost, type HostView, type ModelSummary, type ProbeState, type StudyItem } from '../api/adapters';
 
 export interface ShellData {
   models: ModelSummary[] | null;
@@ -12,7 +12,13 @@ export interface ShellData {
   refresh: () => void;
   /** Last explicit host check; it survives later unprobed refreshes. */
   probe: Schemas['EnvStatusResponse'] | null;
-  recordProbe: (result: Schemas['EnvStatusResponse']) => void;
+  /**
+   * Run an explicit host check (POST /api/env/check) and apply its result to the shell, then
+   * refresh. Every caller (Home, Hosts) goes through this one operation. Checks are numbered
+   * when they start; ``latest`` is false when a newer check's result was already applied, and
+   * such a stale completion changes nothing.
+   */
+  checkHosts: () => Promise<{ result: Schemas['EnvStatusResponse']; latest: boolean }>;
 }
 
 const Ctx = createContext<ShellData>({
@@ -24,7 +30,7 @@ const Ctx = createContext<ShellData>({
   health: null,
   refresh: () => undefined,
   probe: null,
-  recordProbe: () => undefined,
+  checkHosts: () => Promise.reject(new Error('ShellDataProvider is not mounted')),
 });
 
 /** Sidebar counts, footer host status and jump-search index, all from list endpoints. */
@@ -35,8 +41,19 @@ export function ShellDataProvider({ children, health }: { children: ReactNode; h
   const [env, setEnv] = useState<Schemas['EnvStatusResponse'] | null>(null);
   const [tick, setTick] = useState(0);
   const refresh = useCallback(() => setTick((t) => t + 1), []);
-  const [probe, setProbe] = useState<Schemas['EnvStatusResponse'] | null>(null);
-  const recordProbe = useCallback((result: Schemas['EnvStatusResponse']) => setProbe(result), []);
+  const [probeState, setProbeState] = useState<ProbeState | null>(null);
+  const started = useRef(0);
+  const applied = useRef(0);
+  const checkHosts = useCallback(async () => {
+    const seq = ++started.current;
+    const result = await call(client.POST('/api/env/check'));
+    const latest = seq > applied.current;
+    if (latest) applied.current = seq;
+    setProbeState((current) => acceptProbe(current, seq, result));
+    setTick((t) => t + 1);
+    return { result, latest };
+  }, []);
+  const probe = probeState?.result ?? null;
 
   useEffect(() => {
     let alive = true;
@@ -64,9 +81,9 @@ export function ShellDataProvider({ children, health }: { children: ReactNode; h
   const value = useMemo<ShellData>(
     () => {
       const merged = mergeProbedEnv(env, probe) ?? probe;
-      return { models, studies, runs, env: merged, hosts: (merged?.hosts ?? []).map(toHost), health, refresh, probe, recordProbe };
+      return { models, studies, runs, env: merged, hosts: (merged?.hosts ?? []).map(toHost), health, refresh, probe, checkHosts };
     },
-    [models, studies, runs, env, probe, health, refresh, recordProbe],
+    [models, studies, runs, env, probe, health, refresh, checkHosts],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

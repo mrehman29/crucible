@@ -11,9 +11,9 @@ type Report = Schemas['ReportResponse'];
 type Row = Schemas['ReportFactCheckRow'] & { suggestion?: string; source_path?: string; note?: string };
 
 /** Export is allowed only when no row is `mismatch` and every `wording` row was acknowledged. */
-/** The Markdown download carries no companion chart files; the CLI keeps the folder together. */
+/** The Markdown download carries no companion chart files; scripts/report_bundle.py packs one report with them. */
 export const REPORT_EXPORT_NOTE =
-  'Markdown only: linked chart files stay in the report folder on the server. Use the CLI to share the folder.';
+  'Markdown only: linked chart files stay on the server. To share this report with them, use the CLI report bundle tool.';
 
 export function exportBlocked(rows: Row[], acknowledged: boolean): string | null {
   if (rows.some((r) => r.status === 'mismatch')) return 'A fact-check row is a mismatch; fix the source or the claim and regenerate.';

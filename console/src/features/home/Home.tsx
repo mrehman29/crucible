@@ -1,6 +1,5 @@
 import { Link, useNavigate } from 'react-router-dom';
 import { useShellData, usePageMeta } from '../../app/shellData';
-import { call, client } from '../../api/client';
 import { runField, runStudy, toStudy, modelServing, modelTags, type HostView } from '../../api/adapters';
 import { Banner, Card, Stat, StatusBadge, StateMessage, SkeletonCard, useToast } from '../../components/ui';
 import { Icon } from '../../components/Icon';
@@ -9,13 +8,13 @@ import { useMutation } from '../../lib/useApi';
 
 export function Home() {
   usePageMeta([{ label: 'Home' }]);
-  const { models, studies, runs, env, hosts, refresh } = useShellData();
+  const { models, studies, runs, env, hosts, checkHosts } = useShellData();
   const nav = useNavigate();
   const toast = useToast();
+  // The same shell operation as Hosts: the POST result is applied, not just a GET refresh.
   const recheck = useMutation(async () => {
-    await call(client.POST('/api/env/check'));
-    refresh();
-    toast('Hosts re-checked');
+    const { latest } = await checkHosts();
+    if (latest) toast('Hosts re-checked');
   });
 
   if (models === null || studies === null || runs === null || env === null) {

@@ -116,6 +116,10 @@ Reference your new model under `models:` (2–8 models per study), choose regist
 uv run crucible run --study studies/my-study
 ```
 
+**Hypothesis metrics.** `hypotheses[].check.metric` must be `crucible_score`, `gen_tok_per_s`, or one of the study's own `suites:` ids (the list is in `crucible/metrics.py`). `ttft_s` and `peak_vram_gb` are recorded per result but cannot be hypothesis metrics yet. `study validate`, saving in the Console and run preflight refuse them with `unknown_metric`, before any run is spent.
+
+*Migrating an older study:* a `study.yaml` saved before this check, with such a metric, now fails validation, and analysing it fails with an `AnalysisError` naming the hypothesis; the engine never falls back to task scores. Change the metric to a supported one, or move the hypothesis to `text` only (no `check`), then run `uv run crucible study validate studies/<name>` and `uv run crucible analyze --study studies/<name> --force`. Raw results do not need to change.
+
 ## 4. Adding a Suite
 
 Implement the `Suite` protocol (`crucible/schema.py`) and register it with `@register_suite` (`crucible/registry.py`):

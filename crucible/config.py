@@ -11,6 +11,7 @@ import yaml
 from pydantic import BaseModel, Field, ValidationError
 
 from crucible import smoke_suite as _smoke_suite  # noqa: F401 - ensures _smoke_math is registered
+from crucible.metrics import is_supported_hypothesis_metric, unsupported_metric_message
 from crucible.registry import (
     list_backends,
     list_reasoning_toggles,
@@ -20,7 +21,6 @@ from crucible.registry import (
 from crucible.schema import ModelSpec, StudySpec
 
 _ENV_PATTERN = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-([^}]*))?\}")
-_KNOWN_METRICS = {"crucible_score", "gen_tok_per_s", "ttft_s", "peak_vram_gb"}
 _PROTECTED_ENV_VARS = {"CRUCIBLE_SEED_HMAC_KEY", "CRUCIBLE_PRIVATE_SEEDS"}
 
 
@@ -176,12 +176,17 @@ def load_raw_yaml(path: Path) -> tuple[str, dict[str, Any]]:
     if not path.exists():
         raise FileNotFoundError(f"Configuration file not found: {path}")
     raw_text = path.read_text(encoding="utf-8")
+    return raw_text, parse_raw_yaml(raw_text, path)
+
+
+def parse_raw_yaml(raw_text: str, path: Path | str) -> dict[str, Any]:
+    """Parse YAML text already read from ``path`` into a top-level mapping."""
     parsed = yaml.safe_load(raw_text)
     if parsed is None:
         parsed = {}
     if not isinstance(parsed, dict):
         raise ConfigError(f"{path}: expected top-level YAML mapping, got {type(parsed).__name__}")
-    return raw_text, parsed
+    return parsed
 
 
 def _pydantic_issues(exc: ValidationError, file_label: str) -> list[ValidationIssue]:
@@ -298,7 +303,19 @@ def validate_model_data(
 
 def load_model_spec(path: Path, environ: dict[str, str] | None = None) -> ModelSpec:
     """Load and strictly validate a ModelSpec from ``models/<id>.yaml``."""
-    _, raw = load_raw_yaml(path)
+    raw_text, _ = load_raw_yaml(path)
+    return model_spec_from_text(raw_text, path, environ=environ)
+
+
+def model_spec_from_text(
+    raw_text: str, path: Path, environ: dict[str, str] | None = None
+) -> ModelSpec:
+    """Strictly validate a ModelSpec from text already read from ``path``.
+
+    Lets a caller parse exactly the bytes it also hashes (for example the analysis inputs
+    fingerprint), instead of reading the file a second time.
+    """
+    raw = parse_raw_yaml(raw_text, path)
     spec, result = validate_model_data(
         raw,
         expected_id=path.stem,
@@ -434,7 +451,6 @@ def validate_study_data(
             )
 
     # Hypotheses
-    valid_metrics = _KNOWN_METRICS | registered | set(spec.suites)
     for idx, hyp in enumerate(spec.hypotheses):
         if hyp.check is None:
             continue
@@ -447,12 +463,14 @@ def validate_study_data(
                         message=f"Hypothesis {hyp.id!r} references unknown label {label!r}",
                     )
                 )
-        if hyp.check.metric not in valid_metrics:
+        if not is_supported_hypothesis_metric(hyp.check.metric, spec.suites):
+            # Same list the analysis engine evaluates, so an unsupported metric is refused
+            # at save and run preflight, before any run is spent.
             errors.append(
                 ValidationIssue(
                     path=f"{file_label}:hypotheses[{idx}].check.metric",
                     code="unknown_metric",
-                    message=f"Hypothesis {hyp.id!r} references unknown metric {hyp.check.metric!r}",
+                    message=unsupported_metric_message(hyp.id, hyp.check.metric),
                 )
             )
 
@@ -564,8 +582,32 @@ def load_study_spec(
 ) -> StudySpec:
     """Load and validate ``studies/<name>/study.yaml``."""
     study_file = study_dir / "study.yaml" if study_dir.is_dir() else study_dir
+    raw_text, _ = load_raw_yaml(study_file)
+    return study_spec_from_text(
+        raw_text,
+        study_file,
+        models_dir=models_dir,
+        strict_suites=strict_suites,
+        known_suites=known_suites,
+        environ=environ,
+    )
+
+
+def study_spec_from_text(
+    raw_text: str,
+    study_file: Path,
+    *,
+    models_dir: Path | None = None,
+    strict_suites: bool = True,
+    known_suites: set[str] | None = None,
+    environ: dict[str, str] | None = None,
+) -> StudySpec:
+    """Validate a StudySpec from text already read from ``study_file``.
+
+    Same validation as ``load_study_spec``; lets a caller parse exactly the bytes it hashes.
+    """
     resolved_models_dir = models_dir or (study_file.parent.parent.parent / "models")
-    _, raw = load_raw_yaml(study_file)
+    raw = parse_raw_yaml(raw_text, study_file)
     spec, result = validate_study_data(
         raw,
         models_dir=resolved_models_dir,

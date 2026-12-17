@@ -19,10 +19,9 @@ export function Hosts() {
   const q = useApi((signal) => call(client.GET('/api/env', { signal })), []);
   const [selected, setSelected] = useState<string | null>(null);
   const recheck = useMutation(async () => {
-    const r = await call(client.POST('/api/env/check'));
+    const { result: r, latest } = await shell.checkHosts();
+    if (!latest) return; // a newer check already applied its result
     q.setData(r);
-    shell.recordProbe(r);
-    shell.refresh();
     const hosts = (r.hosts ?? []).map(toHost);
     const bad = hosts.filter(isDown).length;
     toast(bad ? `${bad} of ${hosts.length} hosts offline` : `All ${hosts.length} hosts up`, bad ? 'warning' : 'success');

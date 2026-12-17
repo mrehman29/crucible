@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import json
+import math
+import re
 from collections import defaultdict
 from pathlib import Path
 from typing import Any
@@ -644,8 +647,11 @@ def test_non_speed_ratio_hypothesis_uses_score_ratio_of_sums(tmp_path: Path) -> 
     ][0]
     expected = (100 + 100 + 50) / (50 + 0 + 50)
     assert hypothesis["observed"] == pytest.approx(expected)
-    assert hypothesis["ci"][0] is not None and hypothesis["ci"][1] is not None
-    assert hypothesis["ci"][0] <= expected <= hypothesis["ci"][1]
+    # B's zero-score task makes the ratio undefined in some bootstrap draws (all three
+    # resampled tasks are that task), so the interval is withheld rather than truncated.
+    assert hypothesis["ci"] == [None, None]
+    assert hypothesis["verdict"] == "inconclusive"
+    assert "ratio denominator was not positive" in hypothesis["reason"]
     evidence = {item["label"]: item for item in hypothesis["evidence"]}
     # A pair whose denominator score is 0 still counts toward the ratio of sums.
     assert evidence["pooled"]["n"] == 6
@@ -1132,3 +1138,87 @@ def test_hypotheses_on_metrics_without_a_value_mapping_fail_closed(
     records = [result(label=label, score=1.0, seed=seed) for seed in (1, 2) for label in ("A", "B")]
     with pytest.raises(AnalysisError, match=f"metric '{metric}' is not supported"):
         analyze_dataset(make_dataset(tmp_path, records=records, study=study))
+
+
+@pytest.mark.parametrize("bad", [math.nan, math.inf, -math.inf, -5.0, 0.0])
+def test_non_finite_or_non_positive_throughput_is_excluded_from_speed(
+    tmp_path: Path, bad: float
+) -> None:
+    records = [
+        result(label="A", score=1.0, seed=1, tok_per_s=40.0, ttft_s=0.1),
+        result(label="A", score=1.0, seed=2, tok_per_s=bad, ttft_s=0.1),
+        result(label="A", score=1.0, seed=3, tok_per_s=60.0, ttft_s=0.1),
+        result(label="B", score=1.0, seed=1, tok_per_s=20.0, ttft_s=0.1),
+        result(label="B", score=1.0, seed=2, tok_per_s=20.0, ttft_s=0.1),
+        result(label="B", score=1.0, seed=3, tok_per_s=20.0, ttft_s=0.1),
+    ]
+    for record in records:
+        record.latency_s = 2.0
+    summary = analyze_dataset(make_dataset(tmp_path, records=records))
+    # The bad record is dropped; the usable speeds still give a finite mean.
+    assert summary["efficiency"]["A"]["gen_tok_per_s"] == pytest.approx(50.0)
+    assert summary["modes_stats"]["off"]["A"]["efficiency"]["gen_tok_per_s"] == pytest.approx(50.0)
+    # The persisted summary is strict JSON: no NaN or Infinity tokens.
+    json.dumps(summary, allow_nan=False)
+    json.loads(
+        (tmp_path / "results/fixture/analysis/summary.json").read_text(encoding="utf-8"),
+        parse_constant=lambda token: pytest.fail(f"non-JSON token {token}"),
+    )
+
+
+def _ratio_study(metric: str, expect: str) -> StudySpec:
+    return make_study(
+        hypotheses=[
+            {
+                "id": "H1",
+                "text": "ratio",
+                "check": {"metric": metric, "compare": ["A", "B"], "expect": expect},
+            }
+        ]
+    )
+
+
+@pytest.mark.parametrize("metric", ["crucible_score", "quality"])
+def test_ratio_with_undefined_bootstrap_draws_has_no_ci_and_stays_inconclusive(
+    tmp_path: Path, metric: str
+) -> None:
+    # Two matched tasks: A = [1, 1], B = [0, 1]. The ratio is 2. About a quarter of the
+    # draws pick B's zero task twice, where the ratio is undefined; dropping them would
+    # remove exactly the upper tail and wrongly reject ratio >= 3.
+    records = [
+        result(label="A", score=1.0, seed=1),
+        result(label="B", score=0.0, seed=1),
+        result(label="A", score=1.0, seed=2),
+        result(label="B", score=1.0, seed=2),
+    ]
+    hypothesis = analyze_dataset(
+        make_dataset(tmp_path, records=records, study=_ratio_study(metric, "ratio>=3"))
+    )["hypotheses"][0]
+    assert hypothesis["observed"] == pytest.approx(2.0)  # zero-score pairs kept
+    assert hypothesis["ci"] == [None, None]
+    assert hypothesis["verdict"] == "inconclusive"
+    assert re.fullmatch(
+        r"no confidence interval: the ratio denominator was not positive in \d+ of 10000 "
+        r"bootstrap draws",
+        hypothesis["reason"],
+    )
+    undefined = int(hypothesis["reason"].split(" in ")[1].split(" of ")[0])
+    assert 2000 < undefined < 3000
+    off = next(item for item in hypothesis["evidence"] if item["label"] == "off")
+    assert off["diff"] == pytest.approx(2.0) and off["ci"] == [None, None]
+
+
+@pytest.mark.parametrize("metric", ["crucible_score", "quality"])
+def test_ratio_without_undefined_draws_keeps_its_interval(tmp_path: Path, metric: str) -> None:
+    records = [
+        result(label="A", score=1.0, seed=1),
+        result(label="B", score=0.5, seed=1),
+        result(label="A", score=1.0, seed=2),
+        result(label="B", score=1.0, seed=2),
+    ]
+    hypothesis = analyze_dataset(
+        make_dataset(tmp_path, records=records, study=_ratio_study(metric, "ratio>=3"))
+    )["hypotheses"][0]
+    assert hypothesis["observed"] == pytest.approx(2.0 / 1.5)
+    assert None not in hypothesis["ci"]
+    assert hypothesis["verdict"] == "rejected"

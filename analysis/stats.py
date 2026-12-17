@@ -9,6 +9,7 @@ from collections import Counter, defaultdict
 from collections.abc import Callable
 from typing import Any, cast
 
+from crucible.metrics import is_supported_hypothesis_metric, unsupported_metric_message
 from crucible.runner import atomic_write_json
 
 from ._io import atomic_write_text
@@ -21,12 +22,40 @@ EXPECT_RE = re.compile(r"^(?P<ratio>ratio)?(?P<op>>=|<=|>|<)(?P<num>[0-9]+(?:\.[
 ERRORS = ("timeout", "parse_error", "api_error", "context_overflow", "tool_loop_limit")
 
 
+NO_CI_FEW_CLUSTERS = "no confidence interval (fewer than two task clusters)"
+NO_CI_NO_SUITE_VARIES = (
+    "no confidence interval (no contributing suite has two or more task clusters to resample)"
+)
+
+
+def _no_ci_undefined_draws(undefined: int) -> str:
+    return (
+        "no confidence interval: the ratio denominator was not positive in "
+        f"{undefined} of {BOOTSTRAP_RESAMPLES} bootstrap draws"
+    )
+
+
+def _finite_float(value: Any) -> float | None:
+    """``value`` as a finite float, or None (missing, non-numeric, NaN or infinite)."""
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return number if math.isfinite(number) else None
+
+
 def _is_valid_speed_row(row: dict[str, Any]) -> bool:
-    """Exclude errored, non-positive, and sub-50ms single-packet decode bursts."""
-    if row.get("error") is not None or float(row.get("tok_per_s", 0)) <= 0:
+    """Exclude errored rows, missing, non-finite (NaN, inf) or non-positive throughput, and
+    sub-50ms single-packet decode bursts, so one bad record cannot poison a speed mean."""
+    if row.get("error") is not None:
         return False
-    lat = float(row.get("latency_s", 0))
-    ttft = float(row.get("ttft_s", 0))
+    tok = _finite_float(row.get("tok_per_s"))
+    if tok is None or tok <= 0:
+        return False
+    lat = _finite_float(row.get("latency_s", 0))
+    ttft = _finite_float(row.get("ttft_s", 0))
+    if lat is None or ttft is None:
+        return False
     return not (lat > 0 and (lat - ttft) < MIN_DECODE_WINDOW_S)
 
 
@@ -343,13 +372,18 @@ def _cluster_score_differences(
     dataset: Dataset,
     *,
     ratio: bool = False,
+    reasons: list[str] | None = None,
 ) -> tuple[float | None, list[float], list[str]]:
     """Weighted Crucible Score contrast of paired rows with a joint suite-task bootstrap.
 
     ``ratio=False`` gives weighted A minus weighted B. ``ratio=True`` gives weighted A over
     weighted B: the observed ratio and each replicate are computed from the same resampled
-    suite-task clusters for both models, and need a positive weighted B (the observed value
-    is None otherwise, and replicates with a non-positive denominator are discarded).
+    suite-task clusters for both models, and need a positive weighted B. The observed value
+    is None otherwise. If any replicate has a non-positive weighted B the ratio is undefined
+    there, and dropping those draws would remove exactly the upper tail, so the CI is
+    reported unavailable instead (conservative); the observed ratio is kept.
+
+    When the CI is withheld and ``reasons`` is given, the reason is appended to it.
 
     Only suites with a positive weight contribute, to the estimate and to the returned
     pair count alike. Resampling is stratified by suite, so unless some contributing suite has
@@ -391,6 +425,8 @@ def _cluster_score_differences(
     if not _suite_bootstrap_varies([len(tasks) for tasks in by_suite_task.values()]):
         # Resampling is stratified by suite, so with no suite holding two task clusters
         # every replicate repeats the same tasks: keep the estimate, report no CI.
+        if reasons is not None:
+            reasons.append(NO_CI_NO_SUITE_VARIES)
         return (
             observed,
             cast(list[float], [None, None]),
@@ -428,23 +464,30 @@ def _cluster_score_differences(
         estimate = contrast(a_score, b_score)
         if estimate is not None:
             estimates.append(estimate)
+    undefined = BOOTSTRAP_RESAMPLES - len(estimates)
     estimates.sort()
     ci = (
         [estimates[int(0.025 * len(estimates))], estimates[int(0.975 * len(estimates)) - 1]]
-        if estimates
+        if estimates and not undefined
         else [None, None]
     )
+    if undefined and reasons is not None:
+        reasons.append(_no_ci_undefined_draws(undefined))
     return observed, cast(list[float], ci), [str(pair[0]["task_id"]) for pair in pairs]
 
 
 def _cluster_ratio(
     pairs: list[tuple[dict[str, Any], dict[str, Any]]],
     value: Callable[[dict[str, Any]], float],
+    reasons: list[str] | None = None,
 ) -> tuple[float | None, list[float | None], int]:
     """Ratio of summed paired values with one joint, suite-task cluster bootstrap.
 
-    The observed ratio and every bootstrap replicate require a positive summed
-    denominator; replicates whose denominator is not positive are discarded.
+    The observed ratio keeps every pair, zero-denominator pairs included, and needs a
+    positive summed denominator. A replicate whose summed denominator is not positive has no
+    ratio; discarding such draws would bias the interval (they are exactly the upper tail),
+    so if any draw is undefined the CI is reported unavailable (conservative). When the CI
+    is withheld and ``reasons`` is given, the reason is appended to it.
     """
     if not pairs:
         return None, [None, None], 0
@@ -458,6 +501,8 @@ def _cluster_ratio(
     cluster_keys = sorted(clusters)
     if len(cluster_keys) < 2:
         # One task cluster: every replicate repeats it, so no interval is estimated.
+        if reasons is not None:
+            reasons.append(NO_CI_FEW_CLUSTERS)
         return observed, [None, None], len(pairs)
     rng = random.Random(BOOTSTRAP_SEED)
     estimates: list[float] = []
@@ -470,17 +515,21 @@ def _cluster_ratio(
         denominator = sum(value(pair[1]) for pair in sampled)
         if denominator > 0:
             estimates.append(sum(value(pair[0]) for pair in sampled) / denominator)
+    undefined = BOOTSTRAP_RESAMPLES - len(estimates)
     estimates.sort()
     ci: list[float | None] = (
         [estimates[int(0.025 * len(estimates))], estimates[int(0.975 * len(estimates)) - 1]]
-        if estimates
+        if estimates and not undefined
         else [None, None]
     )
+    if undefined and reasons is not None:
+        reasons.append(_no_ci_undefined_draws(undefined))
     return observed, ci, len(pairs)
 
 
 def _cluster_speed_ratio(
     pairs: list[tuple[dict[str, Any], dict[str, Any]]],
+    reasons: list[str] | None = None,
 ) -> tuple[float | None, list[float | None], int]:
     """Ratio of paired mean speeds with one joint, suite-task cluster bootstrap."""
     valid_pairs = [
@@ -492,14 +541,15 @@ def _cluster_speed_ratio(
     ]
     if not valid_pairs:
         return None, [None, None], 0
-    return _cluster_ratio(valid_pairs, lambda row: float(row["tok_per_s"]))
+    return _cluster_ratio(valid_pairs, lambda row: float(row["tok_per_s"]), reasons)
 
 
 def _cluster_score_ratio(
     pairs: list[tuple[dict[str, Any], dict[str, Any]]],
+    reasons: list[str] | None = None,
 ) -> tuple[float | None, list[float | None], int]:
     """Ratio of summed configured value scores (0-100 scale) for non-speed metrics."""
-    return _cluster_ratio(pairs, lambda row: 100.0 * float(row["score"]))
+    return _cluster_ratio(pairs, lambda row: 100.0 * float(row["score"]), reasons)
 
 
 def _efficiency(rows: list[dict[str, Any]]) -> dict[str, Any]:
@@ -576,10 +626,6 @@ def _fairness(
     return {"comparable": True, "reason": "environment identity matches"}
 
 
-# Hypothesis metrics with an explicit value mapping; a study suite id is also accepted.
-SUPPORTED_HYPOTHESIS_METRICS = frozenset({"crucible_score", "gen_tok_per_s"})
-
-
 def _hypotheses(dataset: Dataset) -> list[dict[str, Any]]:
     output: list[dict[str, Any]] = []
     for hypothesis in dataset.study.hypotheses:
@@ -625,14 +671,10 @@ def _hypotheses(dataset: Dataset) -> list[dict[str, Any]]:
         ]
 
         metric = check.metric
-        if metric not in SUPPORTED_HYPOTHESIS_METRICS and metric not in dataset.study.suites:
-            # Fail closed: other metrics (for example ttft_s or peak_vram_gb) pass study
-            # validation but have no value mapping here, and must never fall back to scores.
-            raise AnalysisError(
-                f"hypothesis {hypothesis.id}: metric {metric!r} is not supported by the "
-                "analysis engine (supported: crucible_score, gen_tok_per_s, or one of the "
-                "study's suite ids)"
-            )
+        if not is_supported_hypothesis_metric(metric, dataset.study.suites):
+            # Fail closed for configurations saved before validation refused these metrics
+            # (for example ttft_s or peak_vram_gb): never fall back to score evidence.
+            raise AnalysisError(unsupported_metric_message(hypothesis.id, metric))
         score_suites = _positive_score_suites(dataset)
         # A suite id as the metric restricts every input to that suite before pairing.
         suite_metric = metric if metric in dataset.study.suites else None
@@ -801,11 +843,12 @@ def _hypotheses(dataset: Dataset) -> list[dict[str, Any]]:
         observed_diffs = diffs
         ratio_n: int | None = None
         ci: list[float | None]
+        ci_reasons: list[str] = []
         if metric == "crucible_score":
             score_left = [p[0] for p in valid_pairs]
             score_right = [p[1] for p in valid_pairs]
             observed, cluster_ci, task_ids = _cluster_score_differences(
-                score_left, score_right, dataset, ratio=ratio
+                score_left, score_right, dataset, ratio=ratio, reasons=ci_reasons
             )
             ci = cast(list[float | None], cluster_ci)
             values = [
@@ -816,7 +859,7 @@ def _hypotheses(dataset: Dataset) -> list[dict[str, Any]]:
             ratio_helper = (
                 _cluster_speed_ratio if metric == "gen_tok_per_s" else _cluster_score_ratio
             )
-            observed, ci, ratio_n = ratio_helper(valid_pairs)
+            observed, ci, ratio_n = ratio_helper(valid_pairs, ci_reasons)
         else:
             ci = cast(list[float | None], bootstrap_ci(diffs, task_ids=task_ids))
             if _task_clusters(valid_pairs) < 2:
@@ -852,7 +895,7 @@ def _hypotheses(dataset: Dataset) -> list[dict[str, Any]]:
             )
             verdict = "inconclusive" if crosses else ("supported" if ci_side else "rejected")
             reason = (
-                "no confidence interval (fewer than two task clusters)"
+                (ci_reasons[0] if ci_reasons else NO_CI_FEW_CLUSTERS)
                 if no_ci
                 else "confidence interval crosses threshold"
                 if crosses

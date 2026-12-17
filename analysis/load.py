@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from crucible.config import load_model_spec, load_study_spec
+from crucible.config import model_spec_from_text, study_spec_from_text
 from crucible.runner import validate_run_id
 from crucible.schema import Result, StudySpec
 from crucible.security import resolve_contained_path
@@ -28,6 +28,13 @@ class Dataset:
     warnings: tuple[dict[str, str], ...]
     models: dict[str, dict[str, Any]]
     analysis_dir: Path
+    # The exact bytes each source file had when it was parsed (same order as source_files).
+    # The inputs fingerprint hashes these, never a second read, so a file appended to after
+    # parsing cannot lend its newer fingerprint to the older rows.
+    source_contents: tuple[bytes, ...] = field(default=(), repr=False, compare=False)
+    # The exact bytes of the configs parsed into ``study`` and ``models``, keyed by
+    # ``studies/<name>/study.yaml`` and ``models/<id>.yaml``; fingerprinted, never re-read.
+    config_contents: dict[str, bytes] = field(default_factory=dict, repr=False, compare=False)
 
 
 def _safe_record(result: Result) -> dict[str, Any]:
@@ -77,7 +84,24 @@ def load_dataset(
             validate_run_id(run_id)
         except ValueError as exc:
             raise AnalysisError(str(exc)) from exc
-    study = load_study_spec(study_dir, models_dir=resolved_models, strict_suites=False)
+    config_contents: dict[str, bytes] = {}
+
+    def read_config(path: Path, key: str) -> str:
+        # One read per config: these bytes are parsed here and fingerprinted later.
+        data = path.read_bytes()
+        config_contents[key] = data
+        try:
+            return data.decode("utf-8")
+        except UnicodeDecodeError as exc:
+            raise AnalysisError(f"Configuration file is not UTF-8: {path}") from exc
+
+    study_file = study_dir / "study.yaml"
+    study = study_spec_from_text(
+        read_config(study_file, f"studies/{study_name}/study.yaml"),
+        study_file,
+        models_dir=resolved_models,
+        strict_suites=False,
+    )
     if study.name != study_name:
         raise AnalysisError(f"Study name mismatch: expected {study_name!r}")
 
@@ -95,8 +119,16 @@ def load_dataset(
     records: list[dict[str, Any]] = []
     errors: list[dict[str, str]] = []
     seen: set[tuple[Any, ...]] = set()
+    contents: list[bytes] = []
     for path in paths:
-        for line_number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        # Read once: these bytes are both parsed here and fingerprinted later.
+        data = path.read_bytes()
+        contents.append(data)
+        try:
+            text = data.decode("utf-8")
+        except UnicodeDecodeError as exc:
+            raise AnalysisError(f"Raw results file is not UTF-8: {path}") from exc
+        for line_number, line in enumerate(text.splitlines(), 1):
             if not line.strip():
                 continue
             location = f"{path}:{line_number}"
@@ -130,9 +162,15 @@ def load_dataset(
         )
 
     models: dict[str, dict[str, Any]] = {}
+    model_specs: dict[str, Any] = {}
     for label, model_id in sorted(study.models.items()):
         try:
-            spec = load_model_spec(resolved_models / f"{model_id}.yaml")
+            if model_id not in model_specs:
+                model_path = resolved_models / f"{model_id}.yaml"
+                model_specs[model_id] = model_spec_from_text(
+                    read_config(model_path, f"models/{model_id}.yaml"), model_path
+                )
+            spec = model_specs[model_id]
             models[label] = {
                 "id": spec.id,
                 "display_name": spec.display_name,
@@ -181,6 +219,8 @@ def load_dataset(
         run_id=effective_run,
         records=tuple(records),
         source_files=tuple(str(path) for path in paths),
+        source_contents=tuple(contents),
+        config_contents=config_contents,
         errors=tuple(errors),
         warnings=tuple(warnings),
         models=models,

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import re
 import shutil
 from pathlib import Path
@@ -492,14 +493,27 @@ def test_study_caveats_appear_in_summary_limitations_and_blog_with_checked_facts
     caveats = rendered["limitations"].split("## Study-specific caveats", 1)[1].strip()
     assert caveats in rendered["summary"]
     assert caveats in rendered["blog"]
-    # Templates that do not include limitations carry no caveat claims.
-    for template in ("leaderboard", "hypotheses"):
-        output = reports.generate_report(ctx, "_ci_smoke", template=template, run_id="run1")
-        assert "Study-specific caveats" not in output["content"]
-        assert not any(
-            str(row["claim"]).startswith("Study caveat") or row["status"] == "authored"
-            for row in output["fact_check"]
-        )
+    # The summary includes the hypotheses section too, but carries the caveats only once.
+    assert rendered["summary"].count("## Study-specific caveats") == 1
+    assert rendered["summary"].count("chosen after viewing results") == 1
+    # The standalone hypotheses report qualifies its verdicts with the same caveats.
+    hypotheses = reports.generate_report(ctx, "_ci_smoke", template="hypotheses", run_id="run1")
+    standalone = Path(hypotheses["path"]).read_text(encoding="utf-8")
+    assert standalone.count("## Study-specific caveats") == 1
+    assert "These caveats qualify the verdicts below" in standalone
+    assert "chosen after viewing results; unfiltered ratio about 0.86." in standalone
+    assert standalone.index("## Study-specific caveats") < standalone.index("**Verdict:**")
+    assert [
+        r["status"] for r in hypotheses["fact_check"] if r["claim"] == "Study-specific caveats"
+    ] == ["applied"]
+    assert all(r["status"] != "mismatch" for r in hypotheses["fact_check"])
+    # The leaderboard carries no caveat claims.
+    output = reports.generate_report(ctx, "_ci_smoke", template="leaderboard", run_id="run1")
+    assert "Study-specific caveats" not in output["content"]
+    assert not any(
+        str(row["claim"]).startswith("Study caveat") or row["status"] == "authored"
+        for row in output["fact_check"]
+    )
 
 
 def test_study_without_caveats_file_renders_no_caveats_section(
@@ -618,7 +632,14 @@ def test_quantduel_caveats_state_the_post_hoc_filter_and_known_gaps() -> None:
     assert "was selected after viewing the results" in flat
     assert "not selected after" not in flat.lower()
     assert "about 0.86× and H2 was rejected" in flat
-    assert "paired estimate is 2.54× and H2 is supported" in flat
+    assert (
+        "pooled paired estimate (both thinking modes and both seed sets of this analysis "
+        "snapshot) is 2.54× and H2 is supported"
+    ) in flat
+    # Two tasks give degenerate, not wide, M1-versus-M3 intervals; say so accurately.
+    assert "intervals are degenerate (`[0.0, 0.0]`)" in flat
+    assert "not certainty that the models are equal" in flat
+    assert "wide intervals" not in flat
     assert "all thinking-off S6 speed rows (8 per model)" in flat
     assert "`s1_coding` has only 2 distinct tasks (16 graded results per model)" in flat
     assert "`s2_tools` only 2 (16 graded results per model)" in flat
@@ -737,6 +758,11 @@ def test_unbound_or_other_snapshot_caveats_are_omitted_but_report_exports(
         (other, f"describe the analysis snapshot with inputs fingerprint `{other}`"),
     ):
         _write_caveats(tmp_path, body, fingerprint=fingerprint)
+        hyp = reports.generate_report(ctx, "_ci_smoke", template="hypotheses", run_id="run1")
+        assert expected in hyp["content"]
+        assert "See the limitations report for the generic limitations." in hyp["content"]
+        assert "0.86" not in hyp["content"]
+        assert _caveat_status(hyp) == ["omitted"]
         for template in ("limitations", "summary", "blog"):
             output = reports.generate_report(ctx, "_ci_smoke", template=template, run_id="run1")
             content = output["content"]
@@ -919,6 +945,137 @@ def test_inputs_fingerprint_still_changes_with_data_or_scope(tmp_path: Path) -> 
     raw = tmp_path / "results/_ci_smoke/raw/run1/results.jsonl"
     raw.write_text(raw.read_text(encoding="utf-8").replace('"score":1.0', '"score":0.0'), "utf-8")
     assert _fingerprint_at(tmp_path) != original
+
+
+def test_cache_hit_after_a_move_records_the_new_source_paths(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    first = tmp_path / "checkout-a"
+    _fixture_root(first)
+    monkeypatch.chdir(first)
+    original = get_analysis(ServiceContext(root_dir=first), "_ci_smoke", run_id="run1")
+    assert all(str(first) in source for source in original["source_files"])
+    moved = tmp_path / "elsewhere" / "checkout-b"
+    shutil.copytree(first, moved)  # the summary and charts move with it
+    shutil.rmtree(first)
+    monkeypatch.chdir(moved)
+    summary_path = moved / "results/_ci_smoke/analysis/summary.json"
+    charts_before = sorted(p.name for p in (summary_path.parent / "charts").iterdir())
+    cached = analysis.analyze_study(
+        study="_ci_smoke",
+        run_id="run1",
+        results_dir=moved / "results",
+        studies_dir=moved / "studies",
+        models_dir=moved / "models",
+    )
+    expected = [str(moved / "results/_ci_smoke/raw/run1/results.jsonl")]
+    # A cache hit (same fingerprint, same statistics), with provenance at the new location,
+    # in memory and persisted.
+    assert cached["inputs_fingerprint"] == original["inputs_fingerprint"]
+    assert cached["leaderboard"] == original["leaderboard"]
+    assert cached["source_files"] == expected
+    on_disk = json.loads(summary_path.read_text(encoding="utf-8"))
+    assert on_disk["source_files"] == expected
+    assert {k: v for k, v in on_disk.items() if k != "source_files"} == {
+        k: v for k, v in original.items() if k != "source_files"
+    }
+    assert sorted(p.name for p in (summary_path.parent / "charts").iterdir()) == charts_before
+
+
+def test_raw_appended_after_parsing_never_lends_its_fingerprint_to_older_rows(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _fixture_root(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    raw = tmp_path / "results/_ci_smoke/raw/run1/results.jsonl"
+    parsed_bytes = raw.read_bytes()
+    late = result(label="A", score=0.0, seed=2).model_copy(update={"study": "_ci_smoke"})
+    real_load = analysis.load_dataset
+
+    def load_then_runner_appends(*args: Any, **kwargs: Any) -> Any:
+        dataset = real_load(*args, **kwargs)
+        # The runner appends a valid record after parsing, before fingerprinting.
+        with raw.open("a", encoding="utf-8") as handle:
+            handle.write(late.model_dump_json() + "\n")
+        return dataset
+
+    monkeypatch.setattr(analysis, "load_dataset", load_then_runner_appends)
+    kwargs: dict[str, Any] = {
+        "study": "_ci_smoke",
+        "run_id": "run1",
+        "results_dir": tmp_path / "results",
+        "studies_dir": tmp_path / "studies",
+        "models_dir": tmp_path / "models",
+    }
+    first = analysis.analyze_study(**kwargs)
+    monkeypatch.setattr(analysis, "load_dataset", real_load)
+    assert first["total_results"] == 2
+    # The fingerprint describes the bytes that were parsed, not the file after the append.
+    raw_now = raw.read_bytes()
+    raw.write_bytes(parsed_bytes)
+    assert first["inputs_fingerprint"] == _fingerprint_at(tmp_path)
+    raw.write_bytes(raw_now)
+    # So the next ordinary analysis is not a stale cache hit: it includes the late record.
+    second = analysis.analyze_study(**kwargs)
+    assert second["inputs_fingerprint"] != first["inputs_fingerprint"]
+    assert second["total_results"] == 3
+
+
+@pytest.mark.parametrize(
+    ("config", "old", "new"),
+    [
+        (
+            "studies/_ci_smoke/study.yaml",
+            'title: "CI Smoke Study (Mock Backend)"',
+            'title: "Edited Study Title"',
+        ),
+        (
+            "models/_mock-a.yaml",
+            'display_name: "Mock Model A (Thinking)"',
+            'display_name: "Edited Model Name"',
+        ),
+    ],
+)
+def test_config_edited_after_parsing_never_lends_its_fingerprint_to_older_analysis(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, config: str, old: str, new: str
+) -> None:
+    _fixture_root(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    path = tmp_path / config
+    parsed_bytes = path.read_bytes()
+    assert old in parsed_bytes.decode("utf-8")
+    real_load = analysis.load_dataset
+
+    def load_then_config_edited(*args: Any, **kwargs: Any) -> Any:
+        dataset = real_load(*args, **kwargs)
+        # The study or model YAML changes after it was parsed, before fingerprinting.
+        path.write_text(parsed_bytes.decode("utf-8").replace(old, new), encoding="utf-8")
+        return dataset
+
+    monkeypatch.setattr(analysis, "load_dataset", load_then_config_edited)
+    kwargs: dict[str, Any] = {
+        "study": "_ci_smoke",
+        "run_id": "run1",
+        "results_dir": tmp_path / "results",
+        "studies_dir": tmp_path / "studies",
+        "models_dir": tmp_path / "models",
+    }
+    first = analysis.analyze_study(**kwargs)
+    monkeypatch.setattr(analysis, "load_dataset", real_load)
+
+    def names(summary: dict[str, Any]) -> tuple[str, str]:
+        return summary["title"], summary["models"]["A"]["display_name"]
+
+    assert names(first) == ("CI Smoke Study (Mock Backend)", "Mock Model A (Thinking)")
+    # The fingerprint describes the config bytes that were parsed, not the edited file.
+    edited = path.read_bytes()
+    path.write_bytes(parsed_bytes)
+    assert first["inputs_fingerprint"] == _fingerprint_at(tmp_path)
+    path.write_bytes(edited)
+    # So the next ordinary analysis recomputes with the edited config, not a stale cache hit.
+    second = analysis.analyze_study(**kwargs)
+    assert second["inputs_fingerprint"] != first["inputs_fingerprint"]
+    assert new.split('"')[1] in names(second)
 
 
 def test_companion_charts_are_immutable_and_old_reports_keep_their_evidence(

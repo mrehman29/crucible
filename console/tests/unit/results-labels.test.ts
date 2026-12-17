@@ -81,5 +81,8 @@ describe('paired-difference captions', () => {
   });
   it('states that the Markdown export carries no chart files', () => {
     expect(REPORT_EXPORT_NOTE).toMatch(/Markdown only/);
+    // It points at the selected-report bundle, never at archiving the whole folder.
+    expect(REPORT_EXPORT_NOTE).toContain('report bundle tool');
+    expect(REPORT_EXPORT_NOTE).not.toMatch(/share the folder/);
   });
 });

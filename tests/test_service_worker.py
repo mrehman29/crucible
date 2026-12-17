@@ -215,3 +215,27 @@ def test_r3_multiprocess_sse_event_ids_unique(tmp_path: Path) -> None:
     ids = [int(e["id"]) for e in events]
     assert len(ids) == 80
     assert ids == list(range(1, 81))
+
+
+def test_preflight_refuses_unsupported_hypothesis_metric_before_any_run(tmp_path: Path) -> None:
+    import yaml
+    from crucible.service.runs import preflight_run
+
+    ctx = _setup_workspace(tmp_path)
+    study_file = ctx.resolved_studies_dir() / "_ci_smoke" / "study.yaml"
+    raw = yaml.safe_load(study_file.read_text(encoding="utf-8"))
+    labels = list(raw["models"])
+    raw["hypotheses"] = [
+        {
+            "id": "H9",
+            "text": "time to first token",
+            "check": {"metric": "ttft_s", "compare": labels[:2], "expect": "<="},
+        }
+    ]
+    study_file.write_text(yaml.safe_dump(raw), encoding="utf-8")
+    result = preflight_run(ctx, study="_ci_smoke")
+    assert result["ok"] is False
+    config = next(check for check in result["checks"] if check["name"] == "config_valid")
+    assert config["status"] == "fail"
+    assert "'ttft_s' is not supported by the analysis engine" in config["detail"]
+    assert not (ctx.resolved_results_dir() / "_ci_smoke").exists()

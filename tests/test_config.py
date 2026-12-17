@@ -163,3 +163,39 @@ def test_s6_unknown_backend_and_toggle_validated() -> None:
     codes = {e.code for e in res.errors}
     assert "unknown_backend" in codes
     assert "unknown_toggle" in codes
+
+
+def _metric_study(metric: str) -> dict[str, object]:
+    return {
+        "name": "metrics",
+        "title": "Metrics",
+        "models": {"M1": "_mock-a", "M2": "_mock-b"},
+        "thinking_modes": ["off"],
+        "suites": ["_smoke_math"],
+        "seeds": {"public": [1, 2, 3]},
+        "hypotheses": [
+            {
+                "id": "H1",
+                "text": "metric check",
+                "check": {"metric": metric, "compare": ["M1", "M2"], "expect": ">="},
+            }
+        ],
+    }
+
+
+def test_validate_study_accepts_only_metrics_the_analysis_engine_evaluates() -> None:
+    for metric in ("crucible_score", "gen_tok_per_s", "_smoke_math"):
+        _, res = validate_study_data(_metric_study(metric), models_dir=REPO_ROOT / "models")
+        assert res.valid, (metric, res.errors)
+    # Recorded per result but with no hypothesis value mapping; a registered suite that the
+    # study does not run has no data either.
+    for metric in ("ttft_s", "peak_vram_gb", "s1_coding"):
+        _, res = validate_study_data(
+            _metric_study(metric),
+            models_dir=REPO_ROOT / "models",
+            known_suites={"_smoke_math", "s1_coding"},
+        )
+        assert not res.valid
+        issue = next(e for e in res.errors if e.code == "unknown_metric")
+        assert "not supported by the analysis engine" in issue.message
+        assert issue.path.endswith("hypotheses[0].check.metric")

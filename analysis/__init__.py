@@ -5,10 +5,12 @@ import json
 from pathlib import Path
 from typing import Any
 
+from crucible.runner import atomic_write_json
+
 from .load import load_dataset
 from .stats import analyze_dataset
 
-ANALYSIS_VERSION = "wp6-analysis-v9"
+ANALYSIS_VERSION = "wp6-analysis-v10"
 
 
 def _inputs_fingerprint(dataset: Any, *, studies_dir: Path, models_dir: Path) -> str:
@@ -18,6 +20,10 @@ def _inputs_fingerprint(dataset: Any, *, studies_dir: Path, models_dir: Path) ->
     models directory) plus its bytes, together with the analysis scope (run id or pooled)
     and ``ANALYSIS_VERSION``. Identical inputs therefore hash the same in any checkout,
     while different raw files, specs, scope or engine version change the digest.
+
+    Raw files and the study/model configs are hashed from the exact bytes the loader parsed
+    (``dataset.source_contents`` and ``dataset.config_contents``), never re-read, so the
+    digest always describes the rows and configuration the summary was computed from.
     """
     digest = hashlib.sha256()
 
@@ -38,14 +44,20 @@ def _inputs_fingerprint(dataset: Any, *, studies_dir: Path, models_dir: Path) ->
 
     results_root = Path(dataset.analysis_dir).parent.parent
     add("SCOPE", ("pooled" if dataset.run_id is None else f"run:{dataset.run_id}").encode())
+    if len(dataset.source_contents) != len(dataset.source_files):
+        raise ValueError("dataset.source_contents must hold the parsed bytes of every source file")
+    contents = dict(zip(dataset.source_files, dataset.source_contents, strict=True))
     for source in sorted(dataset.source_files, key=lambda item: relative(Path(item), results_root)):
-        source_path = Path(source)
-        add(f"results/{relative(source_path, results_root)}", source_path.read_bytes())
-    study_path = studies_dir / dataset.study_name / "study.yaml"
-    add(f"studies/{dataset.study_name}/study.yaml", study_path.read_bytes())
-    for model_id in sorted(set(dataset.study.models.values())):
-        model_path = models_dir / f"{model_id}.yaml"
-        add(f"models/{model_id}.yaml", model_path.read_bytes())
+        add(f"results/{relative(Path(source), results_root)}", contents[source])
+    # Study and model configs: the exact bytes the loader parsed, never a later read.
+    config_keys = [f"studies/{dataset.study_name}/study.yaml"] + [
+        f"models/{model_id}.yaml" for model_id in sorted(set(dataset.study.models.values()))
+    ]
+    missing = [key for key in config_keys if key not in dataset.config_contents]
+    if missing:
+        raise ValueError(f"dataset.config_contents lacks the parsed bytes of {missing}")
+    for key in config_keys:
+        add(key, dataset.config_contents[key])
     add("ANALYSIS_VERSION", ANALYSIS_VERSION.encode("ascii"))
     return digest.hexdigest()
 
@@ -101,6 +113,13 @@ def analyze_study(
             and cached.get("inputs_fingerprint") == fingerprint
             and _charts_are_complete(dataset.analysis_dir)
         ):
+            fresh_sources = list(dataset.source_files)
+            if cached.get("source_files") != fresh_sources:
+                # Same inputs found at new paths (a moved checkout or a different results
+                # root): keep the cached statistics but record where the inputs are now, so
+                # the summary's provenance stays valid. Written atomically.
+                cached["source_files"] = fresh_sources
+                atomic_write_json(summary_path, cached)
             return cached
     return analyze_dataset(dataset, inputs_fingerprint=fingerprint)
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { analysisCharts, analysisComparisons, analysisEfficiency, efficiencyCsvName, efficiencyScope, mergeProbedEnv, analysisErrors, analysisHypotheses, analysisModes, analysisRows, isStub, progressMatrix, toHost, toStudy, type Analysis } from '../../src/api/adapters';
+import { analysisCharts, analysisComparisons, analysisEfficiency, acceptProbe, efficiencyCsvName, efficiencyScope, mergeProbedEnv, analysisErrors, analysisHypotheses, analysisModes, analysisRows, isStub, progressMatrix, toHost, toStudy, type Analysis } from '../../src/api/adapters';
 import { ApiError, describeBody, isValidationResult } from '../../src/api/client';
-import { rowVerdict } from '../../src/features/comparisons/Comparisons';
+import { rowVerdict, unpairedMeanNote, UNPAIRED_MEAN_TITLE } from '../../src/features/comparisons/Comparisons';
 import { exportBlocked } from '../../src/features/reports/Reports';
 import { checkStatus } from '../../src/features/models/ModelsList';
 
@@ -229,6 +229,25 @@ describe('host probe retention', () => {
     ]);
     expect(hosts.filter((h) => h.state === 'unknown')).toHaveLength(1);
   });
+  it('keeps fresh configuration and overlays only measured fields', () => {
+    const fresh = env({ ...host('gpu', 'unknown'), configured_models: ['m1', 'm2'], engine_history: ['engine 2'], latency_ms: null, models: [] } as never);
+    const probe = env({ ...host('gpu', 'up'), configured_models: ['m1'], engine_history: ['engine 1'], latency_ms: 12, models: ['loaded'] } as never);
+    const [h] = (mergeProbedEnv(fresh, probe)!.hosts ?? []).map(toHost);
+    expect(h.state).toBe('up');
+    expect(h.latencyMs).toBe(12);
+    expect(h.loadedModels).toEqual(['loaded']);
+    // Saved after the check: the fresh row's configuration wins.
+    expect(h.configuredModels).toEqual(['m1', 'm2']);
+    expect(h.engineHistory).toEqual(['engine 2']);
+  });
+  it('ignores a host-check completion older than the result already applied', () => {
+    const up = env(host('gpu', 'up'));
+    const down = env(host('gpu', 'down'));
+    const newer = acceptProbe(null, 2, up);
+    // Check 1 started first but finished last: it must not overwrite check 2.
+    expect(acceptProbe(newer, 1, down)).toBe(newer);
+    expect(acceptProbe(newer, 3, down)).toEqual({ seq: 3, result: down });
+  });
   it('prefers checked fresh data and never invents hosts', () => {
     const merged = mergeProbedEnv(env(host('gpu', 'down')), env(host('gpu', 'up'), host('gone', 'up')))!;
     expect((merged.hosts ?? []).map((h) => [h.name, h.status])).toEqual([['gpu', 'down']]);
@@ -242,6 +261,32 @@ describe('single-task overall rows', () => {
   it('shows insufficient data instead of a winner when no CI exists', () => {
     const v = rowVerdict({ metric: 'crucible_score', diff: 50, ci: null, p: null, pHolm: null, verdict: 'insufficient_data', reason: null }, 'A', 'B');
     expect(v.status).toBe('unknown');
-    expect(v.text).toContain('fewer than two tasks');
+    expect(v.text).toBe('insufficient data: no CI');
+  });
+  it('never names a suite winner without a CI, however low the Holm p', () => {
+    // Ten discordant repeats of one task: the engine withholds the CI and marks it insufficient.
+    const row = { metric: 'quality', diff: 100, ci: null, p: 0.002, pHolm: 0.004, verdict: 'insufficient_data', reason: null };
+    expect(rowVerdict(row, 'A', 'B')).toEqual({ status: 'unknown', text: 'insufficient data: no CI' });
+  });
+  it('treats a non-finite CI endpoint as no CI, for every metric', () => {
+    for (const metric of ['quality', 'crucible_score']) {
+      for (const ci of [[NaN, 5], [1, Infinity], [-Infinity, 2]] as [number, number][]) {
+        const v = rowVerdict({ metric, diff: 10, ci, p: 0.001, pHolm: 0.001, verdict: 'a_higher', reason: null }, 'A', 'B');
+        expect(v.status).toBe('unknown');
+      }
+    }
+  });
+  it('still needs Holm p < 0.05 for a suite winner when the CI excludes 0', () => {
+    const base = { metric: 'quality', diff: 10, ci: [2, 18] as [number, number], p: 0.01, verdict: 'a_higher', reason: null };
+    expect(rowVerdict({ ...base, pHolm: 0.2 }, 'A', 'B').text).toBe('no significant difference');
+    expect(rowVerdict({ ...base, pHolm: null }, 'A', 'B').text).toBe('no Holm-adjusted p in payload');
+    expect(rowVerdict({ ...base, pHolm: 0.01 }, 'A', 'B')).toEqual({ status: 'pass', text: 'A better' });
+  });
+});
+
+describe('comparison table labels', () => {
+  it('labels the model columns as unpaired means beside the paired delta', () => {
+    expect(unpairedMeanNote('M1', 'M3')).toBe('M1, M3 columns: unpaired means · Δ, CI: matched pairs');
+    expect(UNPAIRED_MEAN_TITLE).toContain('need not equal');
   });
 });

@@ -39,7 +39,7 @@ its aggregates must not be submitted.
 `scripts/public_snapshot.py` reads `results/<study>/analysis/summary.json` once, under the
 study's shared analysis lock (a concurrent `analyze` cannot rewrite it mid-read), and refuses
 unless that payload is for `<run_id>` and covers only the `public` seed set. It writes one
-read-only file, `results/<study>/submissions/public-<run_id>-<fingerprint prefix>.md`, holding
+read-only file, `results/<study>/submissions/public-<run_id>-<fingerprint prefix>-<summary SHA-256 prefix>.md`, holding
 the provenance (study, run id, seed sets, inputs fingerprint, summary SHA-256) and the
 aggregate leaderboard rows from that same payload. It never reads `leaderboard.md`, raw
 records, outputs or seeds, and it never overwrites an existing snapshot.

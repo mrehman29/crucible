@@ -56,10 +56,22 @@ analysis changes adds new files instead of rewriting the ones an earlier report 
 Every link resolves in a freshly generated report folder.
 
 The Console's **Export .md** downloads only the Markdown file, not its companion charts.
-To share a report with working chart links, generate it locally and keep the folder
-together, for example:
+To share a report with working chart links, generate it locally and bundle that one report:
 
 ```bash
 uv run crucible report --study studies/<study> --template summary
-tar -czf <study>-report.tgz -C report/<study> latest   # or the run id folder
+uv run python scripts/report_bundle.py --report report/<study>/latest/summary.md --out <study>-report.tgz
 ```
+
+Do not archive the whole report folder. Because charts are never overwritten, the folder
+keeps the companion charts of every earlier report generated there, and those can show
+other runs' aggregates (for example a pooled analysis that included private-seed runs).
+`scripts/report_bundle.py` parses the selected report and packs only that file, the local
+files it links to, its own section of `fact_check.md` and a `MANIFEST.json` of SHA-256
+digests. It refuses links that are symlinks, leave the report folder, are missing, or do not
+match their content hash, and it never replaces an existing archive.
+
+A companion file that already exists with different bytes blocks generation with HTTP 409
+instead of being overwritten: inspect or move that file; do not delete evidence that an
+earlier report links to. There is no Markdown-only generation mode yet (follow-up
+FU-REPORT-MARKDOWN-ONLY); a template other than `summary` writes no companion charts.
