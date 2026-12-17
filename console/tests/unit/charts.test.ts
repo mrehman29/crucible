@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { chartLinkLabel, PERSISTED_CHART_NOTE } from '../../src/features/common/ChartLinks';
-import { chartModes, forestAxis, scoreDomain, scoreTicks, signedAxis, SUITE_SCORE_CAPTION } from '../../src/features/charts/Charts';
+import { chartModes, forestAxis, scoreDomain, scoreTicks, signedAxis, SUITE_SCORE_CAPTION, THINKING_UNPAIRED_NOTE } from '../../src/features/charts/Charts';
 
 describe('analysis chart scales', () => {
   it('offers explicit modes only and describes partial-credit mean scores accurately', () => {
@@ -76,5 +76,13 @@ describe('persisted chart download labels', () => {
     expect(PERSISTED_CHART_NOTE).toMatch(/do not follow the run or thinking-mode selection/);
     // A persisted analysis may be run-specific, so no blanket pooled-across-runs claim.
     expect(PERSISTED_CHART_NOTE).not.toMatch(/pooled/);
+  });
+});
+
+describe('thinking card disclosure', () => {
+  it('describes an unpaired difference of mode means, not a matched effect', () => {
+    expect(THINKING_UNPAIRED_NOTE).toContain('thinking-on suite mean minus the thinking-off suite mean');
+    expect(THINKING_UNPAIRED_NOTE).toContain('not a matched-pair effect');
+    expect(THINKING_UNPAIRED_NOTE).not.toMatch(/helps/);
   });
 });

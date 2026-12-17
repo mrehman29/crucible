@@ -43,6 +43,10 @@ export const chartModes = (modes: string[]) => (['on', 'off'] as const).filter((
  * S14: the study's charts drawn from the analysis payload; each card links the engine-rendered
  * PNG/SVG/1080² files (A8), the same files the report embeds.
  */
+/** Full disclosure for the thinking card (tooltip; the chart's accessible label says the same). */
+export const THINKING_UNPAIRED_NOTE =
+  'Each bar is the thinking-on suite mean minus the thinking-off suite mean, each over the tasks that mode has; not a matched-pair effect.';
+
 export function Charts() {
   const { study = '' } = useParams();
   usePageMeta([{ label: study, to: `/studies/${encodeURIComponent(study)}/edit` }, { label: 'Charts' }]);
@@ -115,7 +119,7 @@ export function Charts() {
       </Card>
     );
   };
-  const foot = (t: ReactNode) => <p className="t-small t-secondary" style={{ margin: 0 }}>{t}</p>;
+  const foot = (t: ReactNode, title?: string) => <p className="t-small t-secondary" style={{ margin: 0 }} title={title}>{t}</p>;
   const { min } = (() => {
     const pts = rows.filter((r) => r.crucible.score !== null);
     return pts.length ? scoreAxis(Math.min(...pts.map((r) => r.crucible.ci?.[0] ?? r.crucible.score!)), Math.max(...pts.map((r) => r.crucible.ci?.[1] ?? r.crucible.score!))) : { min: 0 };
@@ -188,7 +192,7 @@ export function Charts() {
       ? card(
           /thinking/,
           `Thinking on ${MINUS} off`,
-          `mean score difference per suite · bars ${order.join(', ')}`,
+          `mean difference · bars ${order.join(', ')}`,
           <GroupedBars
             rows={rows}
             suites={suites}
@@ -207,7 +211,7 @@ export function Charts() {
             }}
             label={`Unpaired difference of mean suite scores, thinking on minus off, for ${order.join(', ')}`}
           />,
-          foot('Positive = higher mean with thinking on · unpaired: each mode\u2019s mean over its own tasks'),
+          foot('Positive = higher mean with thinking on · unpaired means', THINKING_UNPAIRED_NOTE),
         )
       : null,
   );
