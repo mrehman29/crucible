@@ -567,6 +567,33 @@ def _generate_report(
 
     raw_content = render(template)
     content = raw_content.replace(prose_sentinel, "")
+    # Producer-owned provenance, whatever the template displays: every section checks the
+    # inputs fingerprint, and the run id when the summary records one, so the bundle
+    # manifest (built from these checked rows) always names the exact analysis snapshot.
+    # They are fact rows, so the generation marker covers them.
+    if not isinstance(summary.get("inputs_fingerprint"), str):
+        raise ServiceError(
+            "This analysis records no inputs fingerprint, so a report cannot name the "
+            f"analysis it describes; re-run `{analyze_command}` and regenerate the report",
+            status_code=409,
+        )
+    checked = {claim["source"] for claim in claims}
+    if "/inputs_fingerprint" not in checked:
+        claims.append(
+            {
+                "claim": "Inputs fingerprint (report provenance)",
+                "source": "/inputs_fingerprint",
+                "value": summary["inputs_fingerprint"],
+            }
+        )
+    if summary.get("run_id") is not None and "/run_id" not in checked:
+        claims.append(
+            {
+                "claim": "Run id (report provenance)",
+                "source": "/run_id",
+                "value": summary["run_id"],
+            }
+        )
     facts = _fact_rows(summary, claims)
     facts.extend(caveat_rows)
     if authored_numbers:

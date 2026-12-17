@@ -18,4 +18,4 @@
 - **Unverified licenses:** exact derivative model licenses were not verified; consult each model card and upstream terms before reuse.
 - **Observed failures:** one public M3 logic-grid record returned an empty completion (0 tokens after 15.47 seconds) and received a format-miss score of 0. One M2 tool trace asked for an ID without making a tool call, incorrectly assuming `find_user` needs one; that tool requires a `name`.
 - **TTFT scope:** pooled all-suite mean TTFT mixes reasoning modes and suites; it is not a per-mode estimate.
-<!-- crucible-generation-sha256: 233a47ababbf13a2e15bededb2b87c30a4a79e0d54e0a76d5b72799606be42e3 -->
+<!-- crucible-generation-sha256: 38c2b9b5c8d2ba4db9d9fad3a4d3a1f32bc77b908ca7e5369463cfadb9d161b7 -->

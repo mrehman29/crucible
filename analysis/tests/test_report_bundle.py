@@ -15,7 +15,7 @@ from types import ModuleType
 from typing import Any
 
 import pytest
-from crucible.service import ServiceContext, reports
+from crucible.service import ServiceContext, ServiceError, reports
 from crucible.service.analysis import get_analysis
 
 from .conftest import result, write_jsonl
@@ -102,9 +102,13 @@ def test_bundle_holds_only_the_report_its_links_and_its_own_provenance(
     assert fact.startswith("# Fact Check\n\n## summary\n") and "## leaderboard" not in fact
     manifest = json.loads(members[prefix + "MANIFEST.json"])
     assert manifest["report"] == "_ci_smoke/run1/summary.md"
-    # A run-scoped summary states its run id; provenance comes from the report's own facts.
+    # Provenance comes from the checked provenance rows the generator adds to every
+    # section, not from whichever facts the template displays: the full fingerprint even
+    # though the run-scoped summary template shows only the run id.
     assert manifest["run_id"] == summary["run_id"] == "run1"
-    assert manifest["inputs_fingerprint"] is None
+    assert manifest["inputs_fingerprint"] == summary["inputs_fingerprint"]
+    assert len(manifest["inputs_fingerprint"]) == 64
+    assert set(manifest) == {"report", "template", "run_id", "inputs_fingerprint", "files"}
     assert manifest["files"] == {
         name[len(prefix) :]: hashlib.sha256(data).hexdigest()
         for name, data in members.items()
@@ -330,6 +334,147 @@ def test_report_without_a_generation_marker_is_refused(
     with pytest.raises(bundle_tool.BundleError, match="no generation marker"):
         _bundle(tmp_path, str(report), tmp_path / "old.tgz")
     assert not (tmp_path / "old.tgz").exists()
+
+
+TEMPLATES = ("summary", "leaderboard", "hypotheses", "limitations", "blog")
+
+
+def _manifest_of(archive_path: Path) -> dict[str, Any]:
+    with tarfile.open(archive_path, "r:gz") as archive:
+        for member in archive.getmembers():
+            if member.name.endswith("MANIFEST.json"):
+                handle = archive.extractfile(member)
+                assert handle is not None
+                manifest: dict[str, Any] = json.loads(handle.read())
+                return manifest
+    raise AssertionError("no MANIFEST.json")
+
+
+@pytest.mark.parametrize("scope", ["run", "pooled"])
+def test_every_template_binds_its_analysis_provenance_into_the_manifest(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, scope: str
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    _summary_report(tmp_path)
+    ctx = ServiceContext(root_dir=tmp_path)
+    run_id = "run1" if scope == "run" else None
+    summary = get_analysis(ctx, "_ci_smoke", run_id=run_id)
+    folder = tmp_path / "report/_ci_smoke" / ("run1" if run_id else "latest")
+    for template in TEMPLATES:
+        reports.generate_report(ctx, "_ci_smoke", template=template, run_id=run_id)
+    fact = (folder / "fact_check.md").read_text(encoding="utf-8")
+    fingerprint = summary["inputs_fingerprint"]
+    for template in TEMPLATES:
+        section = fact.split(f"## {template}\n\n", 1)[1].split("\n## ", 1)[0]
+        # Each section checks the fingerprint exactly once, and the run id once when the
+        # summary has one; never a textual None.
+        assert (
+            len(re.findall(rf"\| `/inputs_fingerprint` \| {fingerprint} \| match \|", section)) == 1
+        )
+        run_rows = re.findall(r"^\| [^|]* \| `/run_id` \| ([^|]*) \| (\w+) \|$", section, re.M)
+        if summary["run_id"] is None:
+            assert run_rows == [], template
+        else:
+            assert run_rows == [(summary["run_id"], "match")], template
+        report = folder / f"{template}.md"
+        manifest = _manifest_of(
+            _bundle(tmp_path, str(report), tmp_path / f"{scope}-{template}.tgz")
+        )
+        assert manifest["inputs_fingerprint"] == fingerprint, template
+        assert manifest["run_id"] == summary["run_id"], template
+        # The same capture path: the review copy carries the same manifest provenance.
+        review = tmp_path / f"review-{scope}-{template}"
+        _, report_sha, manifest_sha = bundle_tool.capture_review(tmp_path, str(report), review)
+        archive = bundle_tool.create_bundle_from_review(
+            review,
+            tmp_path / f"review-{scope}-{template}.tgz",
+            expected_report_sha256=report_sha,
+            expected_manifest_sha256=manifest_sha,
+        )
+        reviewed = _manifest_of(archive)
+        assert (reviewed["inputs_fingerprint"], reviewed["run_id"]) == (
+            fingerprint,
+            summary["run_id"],
+        ), template
+
+
+def test_same_evidence_regenerates_identically_and_a_stale_section_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    report, _ = _summary_report(tmp_path)
+    ctx = ServiceContext(root_dir=tmp_path)
+    first = report.read_bytes()
+    first_fact = (report.parent / "fact_check.md").read_text(encoding="utf-8")
+    reports.generate_report(ctx, "_ci_smoke", template="summary", run_id="run1")
+    assert report.read_bytes() == first
+    assert (report.parent / "fact_check.md").read_text(encoding="utf-8") == first_fact
+    # Another analysis snapshot (only its fingerprint differs; the summary template does
+    # not display it): the provenance row changes the marker, so the old section is stale.
+    summary_path = tmp_path / "results/_ci_smoke/analysis/summary.json"
+    summary = json.loads(summary_path.read_text(encoding="utf-8"))
+    summary["inputs_fingerprint"] = "e" * 64
+    summary_path.write_text(json.dumps(summary), encoding="utf-8")
+    reports.generate_report(ctx, "_ci_smoke", template="summary", run_id="run1")
+    assert report.read_bytes() != first
+    (report.parent / "fact_check.md").write_text(first_fact, encoding="utf-8")
+    with pytest.raises(bundle_tool.BundleError, match="different generation"):
+        _bundle(tmp_path, str(report), tmp_path / "stale.tgz")
+    assert not (tmp_path / "stale.tgz").exists()
+
+
+@pytest.mark.parametrize(
+    ("edit", "message"),
+    [
+        ("drop", "exactly one checked inputs fingerprint"),
+        ("conflict", "exactly one checked inputs fingerprint"),
+        ("run", "more than one run id"),
+    ],
+)
+def test_sections_without_one_checked_fingerprint_are_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, edit: str, message: str
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    report, _ = _summary_report(tmp_path)
+    fact_path = report.parent / "fact_check.md"
+    fact = fact_path.read_text(encoding="utf-8")
+    row = re.search(
+        r"^\| [^|]* \| `/inputs_fingerprint` \| ([0-9a-f]{64}) \| match \|\n", fact, re.M
+    )
+    run_row = re.search(r"^\| [^|]* \| `/run_id` \| run1 \| match \|\n", fact, re.M)
+    assert row is not None and run_row is not None
+    if edit == "drop":
+        fact = fact.replace(row.group(0), "", 1)
+    elif edit == "conflict":
+        fact = fact.replace(
+            row.group(0), row.group(0) + row.group(0).replace(row.group(1), "f" * 64), 1
+        )
+    else:
+        fact = fact.replace(
+            run_row.group(0), run_row.group(0) + run_row.group(0).replace("run1", "run2"), 1
+        )
+    fact_path.write_text(fact, encoding="utf-8")
+    with pytest.raises(bundle_tool.BundleError, match=message):
+        _bundle(tmp_path, str(report), tmp_path / "bad.tgz")
+    assert not (tmp_path / "bad.tgz").exists()
+
+
+def test_summary_without_a_fingerprint_is_refused_with_a_rerun_command(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    report, _ = _summary_report(tmp_path)
+    before = report.read_bytes()
+    summary_path = tmp_path / "results/_ci_smoke/analysis/summary.json"
+    summary = json.loads(summary_path.read_text(encoding="utf-8"))
+    summary.pop("inputs_fingerprint")
+    summary_path.write_text(json.dumps(summary), encoding="utf-8")
+    ctx = ServiceContext(root_dir=tmp_path)
+    with pytest.raises(ServiceError, match="records no inputs fingerprint") as excinfo:
+        reports.generate_report(ctx, "_ci_smoke", template="summary", run_id="run1")
+    assert excinfo.value.status_code == 409
+    assert "crucible analyze --study _ci_smoke --run-id run1 --force" in str(excinfo.value)
+    assert report.read_bytes() == before
 
 
 def test_interrupted_regeneration_leaves_no_bundle(

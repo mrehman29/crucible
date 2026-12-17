@@ -1763,3 +1763,20 @@ def test_generation_marker_covers_statuses_caveat_source_and_chart_inventory() -
     ]
     for change in variants:
         assert reports._generation_marker(**{**base, **change}) != marker, change
+
+
+def test_summary_states_the_direction_reason_only_after_both_gates(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _fixture_root(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    ctx = ServiceContext(root_dir=tmp_path)
+    get_analysis(ctx, "_ci_smoke", run_id="run1")
+    content = reports.generate_report(ctx, "_ci_smoke", template="summary", run_id="run1")[
+        "content"
+    ]
+    assert (
+        "when a row passes both the CI and Holm gates but the two favor different models, the "
+        "direction is withheld and the verdict cell gives that reason, while a row that fails "
+        "either gate is reported as no significant difference with no reason."
+    ) in content
