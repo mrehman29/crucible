@@ -110,7 +110,7 @@ Preview and export vector (`SVG`), high-DPI (`PNG`), and social-square (`1080×1
 ### 7. Pointer Fact-Checked Reports (`/reports/:study`)
 Generate `summary`, `leaderboard`, `hypotheses`, `limitations`, and `blog` Markdown artifacts. Key numeric claims are validated via JSON Pointer against `summary.json`—any mismatch blocks export (`HTTP 409`).
 
-> **Export .md is Markdown only:** a generated `summary` links companion chart files (`charts/<id>-<hash>.png`, content-addressed and never overwritten) that are written next to the report on the server but are not part of the Console download. To share a report with working chart links, generate it with the CLI and pack just that report with `uv run python scripts/report_bundle.py --report report/<study>/latest/summary.md --out <study>-report.tgz`, which includes only the files the report links to. Do not archive the whole report folder: it keeps earlier reports' charts. See [`report/templates/README.md`](report/templates/README.md#chart-links).
+> **Export .md is Markdown only:** a generated `summary` links companion chart files (`charts/<id>-<hash>.png`, content-addressed and never overwritten) that are written next to the report on the server but are not part of the Console download. To share a report with working chart links, generate it with the CLI and pack just that report with `uv run python scripts/report_bundle.py --report report/<study>/latest/summary.md --out <study>-report.tgz`, which includes only the files the report links to and refuses a report whose fact-check digest does not match it (regenerate reports made by an older Crucible first). Do not archive the whole report folder: it keeps earlier reports' charts. See [`report/templates/README.md`](report/templates/README.md#chart-links).
 
 ![Fact-Checked Reports](docs/screenshots/06-fact-checked-reports.png)
 
@@ -201,7 +201,7 @@ Full developer & CLI reference: [`crucible/README.md`](crucible/README.md).
 | Study | Question | Date | Models | Records | Report |
 |---|---|---|---|---:|---|
 | **[`quantduel`](studies/quantduel/README.md)** | Qwen4-35B-A3B (`Official Q4_K_M` vs `Unsloth UD-Q5_K_XL`) vs Qwen3.8-27B (`Official Q4_K_M`) | 2026-12 | `M1`, `M2`, `M3` | 20,592 | [`report/quantduel/latest/summary.md`](report/quantduel/latest/summary.md) |
-| **[`_ci_smoke`](studies/_ci_smoke/README.md)** | Deterministic mock-backend end-to-end regression smoke study | Continuous (CI) | `_mock-a`, `_mock-b` | 16 | Verified in GitHub Actions CI |
+| **[`_ci_smoke`](studies/_ci_smoke/README.md)** | Deterministic mock-backend end-to-end regression smoke study | Continuous (CI) | `_mock-a`, `_mock-b` | 12 | Verified in GitHub Actions CI |
 
 ---
 

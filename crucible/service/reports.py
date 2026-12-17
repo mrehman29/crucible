@@ -75,13 +75,20 @@ def _fact_rows(
     return rows
 
 
+# First line of each template's fact-check section: the SHA-256 of that generation's report.
+REPORT_DIGEST_LABEL = "Report file:"
+
 # Optional study-authored caveats, kept next to study.yaml but outside its frozen schema.
 STUDY_CAVEATS_FILENAME = "limitations.md"
 _STUDY_CAVEATS_MAX_BYTES = 64 * 1024
 # ``{{fact:/json/pointer}}`` or ``{{fact:/json/pointer|.2f}}``: a value read from summary.json
 # and recorded in the fact check like any template fact. Only simple numeric specs are allowed.
 _CAVEAT_FACT = re.compile(r"\{\{\s*fact:(/[^\s{}|]+)(?:\|(,?(?:\.[0-9]{1,2})?[fd%]))?\s*\}\}")
-_NUMBER = re.compile(r"(?<![A-Za-z0-9,.])(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.[0-9]+)?")
+# A leading minus (ASCII or U+2212) or plus belongs to the number, so the fact check lists
+# -0.86 as the author wrote it; a hyphen between two numbers ("2-3") is not a sign.
+_NUMBER = re.compile(
+    r"(?<![A-Za-z0-9,.])[-\u2212+]?(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.[0-9]+)?"
+)
 # Front matter binding the caveats to one persisted analysis snapshot. The only key is the
 # analysis ``inputs_fingerprint`` (sha256 over the exact raw sources, study and model specs
 # and analysis version), so a different run, scope or engine version never matches.
@@ -328,15 +335,22 @@ def _generate_report(
         loader=FileSystemLoader(_template_dir(ctx)), undefined=StrictUndefined, autoescape=False
     )
     env.filters["text"] = text
+    # Text inside a Markdown table cell: pipes escaped and line breaks flattened, so a label
+    # such as ``A|B`` cannot add a column. Display only; fact pointers keep the raw values.
+    env.filters["cell"] = lambda value: text(_table_cell(value))
 
-    caveats_source = read_study_caveats(study_dir)
     caveats_rel = f"studies/{study_dir.name}/{STUDY_CAVEATS_FILENAME}"
     authored_numbers: list[str] = []
     caveat_rows: list[dict[str, Any]] = []
+    caveats_read: list[str | None] = []
 
     def study_caveats(after_limitations: bool = True) -> str:
         # Rendered only where a template asks for it, so its facts land in that
-        # template's fact check and nowhere else.
+        # template's fact check and nowhere else. The file is also read (and validated)
+        # only then, so a broken limitations.md cannot block a template without caveats.
+        if not caveats_read:
+            caveats_read.append(read_study_caveats(study_dir))
+        caveats_source = caveats_read[0]
         if caveats_source is None:
             return ""
         bound, body = split_caveats_binding(caveats_source)
@@ -495,13 +509,22 @@ def _generate_report(
         )
     except PathContainmentError as exc:
         raise ServiceError("Invalid report output path", status_code=403) from exc
-    from analysis._io import atomic_write_text
+    from analysis._io import atomic_write_bytes, atomic_write_text
 
     if linked_charts:
         # Confine the folder and every destination to this report's own folder (out_path
         # was already validated against the reports root) before any write: a `charts` or
         # chart-file symlink leading anywhere else, a sibling report included, is refused.
         report_dir = out_path.parent
+        # First, before anything is resolved: no symlink at the chart folder or at any chart
+        # file, even one pointing at an identical file inside the folder. Resolution would
+        # hide the link, and the shareable bundle refuses linked paths, so a report written
+        # through one could never be bundled.
+        lexical_dir = report_dir / REPORT_CHART_DIR
+        if lexical_dir.is_symlink() or any(
+            (lexical_dir / name).is_symlink() for name in linked_charts
+        ):
+            raise ServiceError("Report chart paths must not be symlinks", status_code=403)
         try:
             chart_dir = resolve_contained_path(report_dir, REPORT_CHART_DIR)
             chart_paths = {
@@ -515,10 +538,18 @@ def _generate_report(
         chart_dir.mkdir(parents=True, exist_ok=True)
         for name, data in linked_charts.items():
             _write_once(chart_paths[name], data)
-    atomic_write_text(out_path, content if content.endswith("\n") else content + "\n")
+    report_bytes = (content if content.endswith("\n") else content + "\n").encode("utf-8")
+    atomic_write_bytes(out_path, report_bytes)
     fact_path = out_path.parent / "fact_check.md"
     existing = fact_path.read_text(encoding="utf-8") if fact_path.exists() else "# Fact Check\n"
-    section = "| Claim | Source | Value | Status |\n|---|---|---:|---|\n"
+    # Bind this section to the exact report bytes just written (the report does not contain
+    # the fact check, so there is no circular digest). A section left from an earlier or
+    # interrupted generation then names a different digest, and the bundle refuses it.
+    section = (
+        f"{REPORT_DIGEST_LABEL} `{out_path.name}` "
+        f"sha256 `{hashlib.sha256(report_bytes).hexdigest()}`\n\n"
+    )
+    section += "| Claim | Source | Value | Status |\n|---|---|---:|---|\n"
     section += (
         "\n".join(
             f"| {_table_cell(row['claim'])} | `{_table_cell(row['source'])}` | "

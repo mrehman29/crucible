@@ -9,7 +9,11 @@ from collections import Counter, defaultdict
 from collections.abc import Callable
 from typing import Any, cast
 
-from crucible.metrics import is_supported_hypothesis_metric, unsupported_metric_message
+from crucible.metrics import (
+    SUPPORTED_HYPOTHESIS_METRICS,
+    is_supported_hypothesis_metric,
+    unsupported_metric_message,
+)
 from crucible.runner import atomic_write_json
 
 from ._io import atomic_write_text
@@ -46,7 +50,8 @@ def _finite_float(value: Any) -> float | None:
 
 def _is_valid_speed_row(row: dict[str, Any]) -> bool:
     """Exclude errored rows, missing, non-finite (NaN, inf) or non-positive throughput, and
-    sub-50ms single-packet decode bursts, so one bad record cannot poison a speed mean."""
+    measured decode windows (``latency_s - ttft_s``) under 50 ms, zero-length included, so one
+    bad record cannot poison a speed mean. Legacy records without timing stay eligible."""
     if row.get("error") is not None:
         return False
     tok = _finite_float(row.get("tok_per_s"))
@@ -56,7 +61,16 @@ def _is_valid_speed_row(row: dict[str, Any]) -> bool:
     ttft = _finite_float(row.get("ttft_s", 0))
     if lat is None or ttft is None:
         return False
-    return not (lat > 0 and (lat - ttft) < MIN_DECODE_WINDOW_S)
+    recorded = row.get("timing_recorded")
+    if recorded is None:
+        # Rows not built by the loader: timing counts as present when either value is set.
+        recorded = lat > 0 or ttft > 0
+    if not recorded:
+        # Legacy record without timing fields: no decode window to check.
+        return True
+    # Measured timing, zero included: the decode window must be at least 50 ms. A zero or
+    # near-zero window gives an inflated throughput (the client divides by max(window, 1e-6)).
+    return (lat - ttft) >= MIN_DECODE_WINDOW_S
 
 
 def bootstrap_ci(
@@ -290,6 +304,35 @@ def _positive_score_suites(dataset: Dataset) -> set[str]:
 def _suite_bootstrap_varies(tasks_per_suite: list[int]) -> bool:
     """A suite-stratified bootstrap varies only if some suite has two or more task clusters."""
     return any(count >= 2 for count in tasks_per_suite)
+
+
+def _integer_length(value: Any) -> int | None:
+    """A context length as an int: integers, integral floats and integer strings only.
+
+    Fractional values (``4096.5``) and booleans are rejected instead of truncated by int().
+    """
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value
+    if isinstance(value, float):
+        return int(value) if math.isfinite(value) and value.is_integer() else None
+    if isinstance(value, str):
+        try:
+            return int(value.strip())
+        except ValueError:
+            return None
+    return None
+
+
+def _cluster_id(suite: Any, task_id: Any) -> str:
+    """Bootstrap cluster key: suite and task together (task ids may repeat across suites)."""
+    return f"{suite}\x00{task_id}"
+
+
+def _speed_rows(rows: list[dict[str, Any]] | tuple[dict[str, Any], ...]) -> list[dict[str, Any]]:
+    """The rows that contribute to speed means (the same rule as ``_efficiency``)."""
+    return [row for row in rows if _is_valid_speed_row(row)]
 
 
 def _task_clusters(pairs: list[tuple[dict[str, Any], dict[str, Any]]]) -> int:
@@ -602,8 +645,10 @@ def _fairness(
 ) -> dict[str, Any]:
     """Check the configured environment identity before speed comparisons.
 
-    ``records`` limits the check to the rows that supply the compared values (for example
-    one thinking mode); by default every record of the two models is checked.
+    ``records`` limits the check to the rows that supply the compared values: callers pass the
+    speed-eligible rows (of one thinking mode, or pooled), so an excluded timeout from another
+    engine does not withhold a comparison whose means never used it. By default every record
+    of the two models is checked.
     """
     source = dataset.records if records is None else records
     rows_a = [row for row in source if row["model_label"] == label_a]
@@ -614,9 +659,9 @@ def _fairness(
     identities = [
         {field: row.get("env", {}).get(field) for field in fields} for row in rows_a + rows_b
     ]
-    if not identities or any(
-        any(value is None for value in identity.values()) for identity in identities
-    ):
+    if not rows_a or not rows_b:
+        return {"comparable": False, "reason": "no speed-eligible records for both models"}
+    if any(any(value is None for value in identity.values()) for identity in identities):
         return {
             "comparable": False,
             "reason": "missing engine, engine_version, or backend_version identity",
@@ -646,7 +691,9 @@ def _hypotheses(dataset: Dataset) -> list[dict[str, Any]]:
             raise ValueError(f"hypothesis {hypothesis.id}: {exc}") from exc
         a, b = check.compare
         fairness = (
-            _fairness(dataset, a, b) if check.metric == "gen_tok_per_s" else {"comparable": True}
+            _fairness(dataset, a, b, _speed_rows(dataset.records))
+            if check.metric == "gen_tok_per_s"
+            else {"comparable": True}
         )
         mode_rows: list[dict[str, Any]] = []
         common_modes = [
@@ -677,7 +724,12 @@ def _hypotheses(dataset: Dataset) -> list[dict[str, Any]]:
             raise AnalysisError(unsupported_metric_message(hypothesis.id, metric))
         score_suites = _positive_score_suites(dataset)
         # A suite id as the metric restricts every input to that suite before pairing.
-        suite_metric = metric if metric in dataset.study.suites else None
+        # Built-in metrics win over a suite that happens to share their name.
+        suite_metric = (
+            metric
+            if metric in dataset.study.suites and metric not in SUPPORTED_HYPOTHESIS_METRICS
+            else None
+        )
         if metric == "crucible_score":
             pooled_left = [row for row in pooled_left if row["suite"] in score_suites]
             pooled_right = [row for row in pooled_right if row["suite"] in score_suites]
@@ -729,7 +781,9 @@ def _hypotheses(dataset: Dataset) -> list[dict[str, Any]]:
                 samples.append(
                     left_value / right_value if ratio_check else left_value - right_value
                 )
-                task_ids.append(str(key[1]))
+                # Cluster by suite and task, as the cluster count and ratio bootstrap do: two
+                # suites may share a task id.
+                task_ids.append(_cluster_id(key[0], key[1]))
             return samples, task_ids
 
         def pair_map(rows: list[dict[str, Any]]) -> dict[tuple[Any, ...], dict[str, Any]]:
@@ -827,7 +881,10 @@ def _hypotheses(dataset: Dataset) -> list[dict[str, Any]]:
                 else:
                     mode_values = [value(lrow) - value(rrow) for lrow, rrow in mode_pairs]
                     mode_diff = sum(mode_values) / len(mode_values) if mode_values else None
-                    task_ids = [str(left_row["task_id"]) for left_row, _ in mode_pairs]
+                    task_ids = [
+                        _cluster_id(left_row["suite"], left_row["task_id"])
+                        for left_row, _ in mode_pairs
+                    ]
                     mode_ci = cast(list[float | None], bootstrap_ci(mode_values, task_ids=task_ids))
                     if _task_clusters(mode_pairs) < 2:
                         mode_ci = [None, None]
@@ -1032,7 +1089,9 @@ def analyze_dataset(dataset: Dataset, *, inputs_fingerprint: str | None = None) 
                 "discordant": discordant,
                 "n": len(diffs),
                 "verdict": "no_significant_difference",
-                "fairness": _fairness(dataset, comparison.a, comparison.b),
+                "fairness": _fairness(
+                    dataset, comparison.a, comparison.b, _speed_rows(dataset.records)
+                ),
             }
             comparison_records.append(item)
         comparisons.extend(comparison_records)
@@ -1130,9 +1189,8 @@ def analyze_dataset(dataset: Dataset, *, inputs_fingerprint: str | None = None) 
         if raw_length is None:
             raw_length = row.get("meta", {}).get("bucket")
         if raw_length is not None:
-            try:
-                length = int(raw_length)
-            except (TypeError, ValueError):
+            length = _integer_length(raw_length)
+            if length is None:
                 warnings.append(
                     {
                         "code": "invalid_context_length",
@@ -1324,7 +1382,10 @@ def analyze_dataset(dataset: Dataset, *, inputs_fingerprint: str | None = None) 
                     "b": comparison.b,
                     "question": comparison.question,
                     "rows": c_rows,
-                    "fairness": _fairness(dataset, comparison.a, comparison.b, filtered),
+                    # Only the rows behind this mode's speed means, as _efficiency selects them.
+                    "fairness": _fairness(
+                        dataset, comparison.a, comparison.b, _speed_rows(filtered)
+                    ),
                 }
             )
         for (target_row, _), adj_p in zip(

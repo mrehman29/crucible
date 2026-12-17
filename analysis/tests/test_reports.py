@@ -500,7 +500,7 @@ def test_study_caveats_appear_in_summary_limitations_and_blog_with_checked_facts
     hypotheses = reports.generate_report(ctx, "_ci_smoke", template="hypotheses", run_id="run1")
     standalone = Path(hypotheses["path"]).read_text(encoding="utf-8")
     assert standalone.count("## Study-specific caveats") == 1
-    assert "These caveats qualify the verdicts below" in standalone
+    assert "gives the study-specific caveats bound to this analysis snapshot" in standalone
     assert "chosen after viewing results; unfiltered ratio about 0.86." in standalone
     assert standalone.index("## Study-specific caveats") < standalone.index("**Verdict:**")
     assert [
@@ -684,6 +684,9 @@ def test_fact_check_table_keeps_multiline_values_in_one_row(
     assert surprises["status"] == "match"
     table = (tmp_path / "report/_ci_smoke/run1/fact_check.md").read_text(encoding="utf-8")
     lines = [line for line in table.split("## blog", 1)[1].splitlines() if line.strip()]
+    # The section opens with the report digest line, then only table rows.
+    assert lines[0].startswith("Report file: `blog.md` sha256 `")
+    lines = lines[1:]
     assert all(line.startswith("|") and line.endswith("|") for line in lines)
     row = next(line for line in lines if line.startswith("| Surprises |"))
     assert "<br>" in row
@@ -761,6 +764,9 @@ def test_unbound_or_other_snapshot_caveats_are_omitted_but_report_exports(
         hyp = reports.generate_report(ctx, "_ci_smoke", template="hypotheses", run_id="run1")
         assert expected in hyp["content"]
         assert "See the limitations report for the generic limitations." in hyp["content"]
+        # The neutral introduction never tells readers to apply omitted caveats.
+        assert "qualify the verdicts" not in hyp["content"]
+        assert "or states why they are omitted" in hyp["content"]
         assert "0.86" not in hyp["content"]
         assert _caveat_status(hyp) == ["omitted"]
         for template in ("limitations", "summary", "blog"):
@@ -881,6 +887,111 @@ def test_companion_charts_refuse_symlinks_into_a_sibling_report(
     assert not (run_dir / "fact_check.md").exists()
 
 
+@pytest.mark.parametrize("link", ["charts-dir", "png-file"])
+def test_companion_charts_refuse_symlinks_even_to_identical_files_inside_the_folder(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, link: str
+) -> None:
+    _fixture_root(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    ctx = ServiceContext(root_dir=tmp_path)
+    summary = get_analysis(ctx, "_ci_smoke", run_id="run1")
+    name = _chart_file(tmp_path, summary)
+    run_dir = tmp_path / "report/_ci_smoke/run1"
+    real = run_dir / "real-charts"
+    real.mkdir(parents=True)
+    from analysis.charts import render_chart
+
+    data = render_chart(
+        study="_ci_smoke",
+        chart_id=summary["charts"][0],
+        ext="png",
+        results_dir=tmp_path / "results",
+        summary=summary,
+    )
+    if link == "charts-dir":
+        (real / name).write_bytes(data)
+        (run_dir / "charts").symlink_to(real, target_is_directory=True)
+    else:
+        (run_dir / "charts").mkdir()
+        (run_dir / "charts" / "identical.png").write_bytes(data)
+        (run_dir / "charts" / name).symlink_to(run_dir / "charts" / "identical.png")
+    with pytest.raises(ServiceError, match="must not be symlinks") as excinfo:
+        reports.generate_report(ctx, "_ci_smoke", template="summary", run_id="run1")
+    assert excinfo.value.status_code == 403
+    assert not (run_dir / "summary.md").exists()
+    assert not (run_dir / "fact_check.md").exists()
+
+
+def test_broken_caveats_file_does_not_block_templates_without_caveats(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _fixture_root(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    ctx = ServiceContext(root_dir=tmp_path)
+    get_analysis(ctx, "_ci_smoke", run_id="run1")
+    caveats = tmp_path / "studies/_ci_smoke/limitations.md"
+    caveats.symlink_to(tmp_path / "studies/_ci_smoke/study.yaml")
+    output = reports.generate_report(ctx, "_ci_smoke", template="leaderboard", run_id="run1")
+    assert Path(output["path"]).is_file()
+    for template in ("limitations", "hypotheses"):
+        with pytest.raises(ServiceError, match="symlink"):
+            reports.generate_report(ctx, "_ci_smoke", template=template, run_id="run1")
+
+
+def test_authored_caveat_numbers_keep_their_sign(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _fixture_root(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    ctx = ServiceContext(root_dir=tmp_path)
+    summary = get_analysis(ctx, "_ci_smoke", run_id="run1")
+    _write_caveats(
+        tmp_path,
+        "- The ratio changed by -0.86, then by \u22121.5 and +3; tasks 2-3.\n",
+        fingerprint=summary["inputs_fingerprint"],
+    )
+    output = reports.generate_report(ctx, "_ci_smoke", template="limitations", run_id="run1")
+    authored = next(r for r in output["fact_check"] if r["status"] == "authored")["value"]
+    assert authored.split(", ") == ["-0.86", "\u22121.5", "+3", "2", "3"]
+
+
+def test_table_text_cells_escape_pipes_and_line_breaks(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _fixture_root(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    ctx = ServiceContext(root_dir=tmp_path)
+    get_analysis(ctx, "_ci_smoke", run_id="run1")
+    summary_path = tmp_path / "results/_ci_smoke/analysis/summary.json"
+    payload = json.loads(summary_path.read_text(encoding="utf-8"))
+    # A legacy payload (no mode-grouped summaries) with a label holding a pipe and newline.
+    payload.pop("comparison_summaries", None)
+    payload["comparisons"] = [
+        {
+            "id": "C1",
+            "a": "A|B",
+            "b": "line\nbreak",
+            "suite": "quality",
+            "diff": 0.1,
+            "ci": [0.0, 0.2],
+            "n": 2,
+            "p_holm": 0.5,
+            "verdict": "no|verdict",
+        }
+    ]
+    payload["leaderboard"][0]["label"] = "A|B"
+    summary_path.write_text(json.dumps(payload), encoding="utf-8")
+    content = reports.generate_report(ctx, "_ci_smoke", template="summary", run_id="run1")[
+        "content"
+    ]
+    row = next(line for line in content.splitlines() if line.startswith("| C1 "))
+    assert "A\\|B" in row and "line<br>break" in row and "no\\|verdict" in row
+    # Exactly the 7 columns of the header: unescaped pipes only between cells.
+    assert len(re.findall(r"(?<!\\)\|", row)) == 8
+    leader = next(line for line in content.splitlines() if line.startswith("| A\\|B "))
+    assert len(re.findall(r"(?<!\\)\|", leader)) == 8
+
+
 def _fingerprint_at(root: Path, run_id: str | None = "run1") -> str:
     dataset = analysis.load_dataset(
         "_ci_smoke",
@@ -890,8 +1001,30 @@ def _fingerprint_at(root: Path, run_id: str | None = "run1") -> str:
         models_dir=root / "models",
     )
     return analysis._inputs_fingerprint(
-        dataset, studies_dir=root / "studies", models_dir=root / "models"
+        dataset, studies_dir=root / "studies", models_dir=root / "models", requested_run_id=run_id
     )
+
+
+def test_pooled_and_explicit_run_scopes_differ_on_a_one_run_study(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Only run1 exists, so both requests read the same files and infer the same run id.
+    _fixture_root(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    pooled = _fingerprint_at(tmp_path, run_id=None)
+    explicit = _fingerprint_at(tmp_path, run_id="run1")
+    assert pooled != explicit
+    ctx = ServiceContext(root_dir=tmp_path)
+    _write_caveats(tmp_path, "- Run-only caveat.\n", fingerprint=explicit)
+    # The pooled analysis is a different snapshot: caveats bound to run1 are omitted.
+    assert get_analysis(ctx, "_ci_smoke")["inputs_fingerprint"] == pooled
+    pooled_report = reports.generate_report(ctx, "_ci_smoke", template="limitations")
+    assert "Run-only caveat" not in pooled_report["content"]
+    assert "are omitted" in pooled_report["content"]
+    # The explicit run1 analysis matches the binding and applies them.
+    assert get_analysis(ctx, "_ci_smoke", run_id="run1")["inputs_fingerprint"] == explicit
+    run_report = reports.generate_report(ctx, "_ci_smoke", template="limitations", run_id="run1")
+    assert "Run-only caveat" in run_report["content"]
 
 
 def test_inputs_fingerprint_is_independent_of_checkout_location(
@@ -914,7 +1047,10 @@ def test_inputs_fingerprint_is_independent_of_checkout_location(
     )
     assert (
         analysis._inputs_fingerprint(
-            relative, studies_dir=Path("studies"), models_dir=Path("models")
+            relative,
+            studies_dir=Path("studies"),
+            models_dir=Path("models"),
+            requested_run_id="run1",
         )
         == original
     )

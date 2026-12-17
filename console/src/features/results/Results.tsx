@@ -15,6 +15,20 @@ import { ChartLinks } from '../common/ChartLinks';
 type Tab = 'leaderboard' | 'suites' | 'errors';
 
 /**
+ * The analysis reports error counts pooled over every thinking mode. When the study has more
+ * than one mode, the view shows one of them, so the error counts are labelled as pooled
+ * instead of reading as the selected mode's errors.
+ */
+export function errorsScope(modes: readonly string[]): { pooled: boolean; note: string | null; csvColumn: string } {
+  const pooled = modes.length > 1;
+  return {
+    pooled,
+    note: pooled ? 'Error counts pooled across thinking modes' : null,
+    csvColumn: pooled ? 'errors_all_thinking_modes' : 'errors',
+  };
+}
+
+/**
  * Run and seed-set coverage of the scores shown. Seed sets come from the analysis payload
  * (`seed_sets`), else from the selected run's own seed set; nothing is inferred from the
  * absence of a run selector, so an unknown scope reads "all available seed sets".
@@ -73,6 +87,7 @@ export function Results() {
   const shown = rows.filter((r) => matchesTags(r.tagsResolved, tagFilters)).sort((x, y) => (y.crucible.score ?? -1) - (x.crucible.score ?? -1));
   const suites = useMemo(() => [...new Set(rows.flatMap((r) => Object.keys(r.suites)))], [rows]);
   const errs = a ? analysisErrors(a) : { byModel: null, totals: {} };
+  const errScope = errorsScope(modes);
   const comps = a ? analysisComparisons(a, mode) : [];
   const charts = a ? analysisCharts(a) : [];
   const scoreChart = charts.find((c) => /score/.test(c.id));
@@ -106,7 +121,7 @@ export function Results() {
       ].filter(Boolean).join(' · ');
 
   const exportCsv = () => {
-    const head = ['label', 'model_id', 'display_name', 'crucible_score', 'ci_lo', 'ci_hi', ...suites.flatMap((s) => [s, `${s}_ci_lo`, `${s}_ci_hi`, `${s}_n`]), 'tok_per_s', 'errors'];
+    const head = ['label', 'model_id', 'display_name', 'crucible_score', 'ci_lo', 'ci_hi', ...suites.flatMap((s) => [s, `${s}_ci_lo`, `${s}_ci_hi`, `${s}_n`]), 'tok_per_s', errScope.csvColumn];
     const body = shown.map((r) => [
       r.label,
       r.modelId,
@@ -247,8 +262,9 @@ export function Results() {
                       </th>
                     ) : null}
                     {errs.byModel ? (
-                      <th scope="col" className="num">
+                      <th scope="col" className="num" title={errScope.note ?? undefined}>
                         Errors
+                        {errScope.note ? <span className="sr-only"> ({errScope.note})</span> : null}
                       </th>
                     ) : null}
                   </tr>
@@ -331,7 +347,7 @@ export function Results() {
                 <SuiteChart rows={rows.filter((r) => shown.includes(r))} suites={suites} order={order} />
               </Card>
             ) : (
-              <ErrorsCard rows={rows.filter((r) => shown.includes(r))} errs={errs} />
+              <ErrorsCard rows={rows.filter((r) => shown.includes(r))} errs={errs} scopeNote={errScope.note} />
             )}
           </div>
           {wide ? (
@@ -350,7 +366,7 @@ export function Results() {
       ) : null}
       {tab === 'errors' ? (
         <TabPanel id="errors">
-          <ErrorsCard rows={shown} errs={errs} study={study} runId={runId} />
+          <ErrorsCard rows={shown} errs={errs} study={study} runId={runId} scopeNote={errScope.note} />
         </TabPanel>
       ) : null}
     </>
@@ -497,16 +513,21 @@ function ErrorsCard({
   errs,
   study,
   runId,
+  scopeNote,
 }: {
   rows: ModelRow[];
   errs: { byModel: Record<string, Record<string, number>> | null; totals: Record<string, number> };
   study?: string;
   runId?: string;
+  scopeNote?: string | null;
 }) {
   const types = Object.keys(errs.totals).filter((t) => !['failures', 'tasks'].includes(t));
   const tasks = errs.byModel ? Object.values(errs.byModel).map((m) => m.tasks).find((n) => typeof n === 'number') : undefined;
   return (
-    <Card title="Error breakdown" sub={`Errors score 0 and are counted here, not hidden${tasks ? ` · of ${fmtInt(tasks)} tasks per model` : ''}`}>
+    <Card
+      title="Error breakdown"
+      sub={`Errors score 0 and are counted here, not hidden${tasks ? ` · of ${fmtInt(tasks)} tasks per model` : ''}${scopeNote ? ` · ${scopeNote.replace(/^Error counts /, '')}` : ''}`}
+    >
       {types.length === 0 ? (
         <p className="t-secondary" style={{ margin: 0 }}>
           No errors recorded.

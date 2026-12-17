@@ -3,7 +3,7 @@
 ## QuantDuel: Qwen4-35B-A3B (official Q4 vs Unsloth Q5_K_XL) vs Qwen3.8-27B
 
 **Question:** QuantDuel: Qwen4-35B-A3B (official Q4 vs Unsloth Q5_K_XL) vs Qwen3.8-27B
-**Inputs fingerprint:** `24a5818490c875569d836e4e1b3b99f0b0c597e101255087e74f0476d2da984a`
+**Inputs fingerprint:** `e5bde09a82a9db091c675ba3d8548985aa82f749c895384c4a1bb505e845bdb4`
 **Results:** 20592
 
 ## Findings
@@ -225,10 +225,10 @@ manual hypothesis
 ## Study-specific caveats
 
 - **H2 post-hoc speed filter:** the decode-window filter (`latency_s - ttft_s < 0.05s`, i.e. 50ms) was selected after viewing the results, so H2 depends on a results-seen analysis choice. Without the filter the pooled M1/M3 speed ratio was about 0.86× and H2 was rejected; with it the pooled paired estimate (both thinking modes and both seed sets of this analysis snapshot) is 2.54× and H2 is supported. The rule excludes all thinking-off S6 speed rows (8 per model).
-- **H1 inference:** overall-score differences are CI-only and have null p-values. Suite rows use exact McNemar tests with Holm adjustment within each mode's suite-row family.
+- **H1 inference:** overall-score differences are CI-only and have null p-values. Suite rows use exact McNemar tests with Holm adjustment in three separate families, each spanning all comparisons: the thinking-on suite rows, the thinking-off suite rows, and the pooled suite rows.
 - **Small coding and tool-use samples:** `s1_coding` has only 2 distinct tasks (16 graded results per model) and `s2_tools` only 2 (16 graded results per model), counted across seed sets, thinking modes and repeats. Two tasks cannot establish general coding or tool-use ability. The M1-versus-M3 coding and tool-use intervals are degenerate (`[0.0, 0.0]`): every paired outcome was identical, so the zero width reflects the two tasks, not certainty that the models are equal. The other pairs' intervals on these suites reach 0.
 - **Long-context scope:** the 65,536-token bucket combines needle retrieval, multi-hop, and aggregation tasks; do not interpret it as needle-only accuracy.
 - **Missing VRAM telemetry:** the serving backend exposed no VRAM or offload telemetry (`peak_vram_gb` is null for every model), so this study establishes no memory budget.
 - **Unverified licenses:** exact derivative model licenses were not verified; consult each model card and upstream terms before reuse.
-- **Observed failures:** one public M3 logic-grid record returned an empty completion (0 tokens after 15.47 seconds) and received a format-miss score of 0. One M2 tool trace requested an ID required by `find_user` without making a tool call.
+- **Observed failures:** one public M3 logic-grid record returned an empty completion (0 tokens after 15.47 seconds) and received a format-miss score of 0. One M2 tool trace asked for an ID without making a tool call, incorrectly assuming `find_user` needs one; that tool requires a `name`.
 - **TTFT scope:** pooled all-suite mean TTFT mixes reasoning modes and suites; it is not a per-mode estimate.

@@ -86,3 +86,18 @@ describe('paired-difference captions', () => {
     expect(REPORT_EXPORT_NOTE).not.toMatch(/share the folder/);
   });
 });
+
+describe('Results error scope', () => {
+  it('labels error counts as pooled when the view shows one of several thinking modes', async () => {
+    const { errorsScope } = await import('../../src/features/results/Results');
+    expect(errorsScope(['on', 'off'])).toEqual({
+      pooled: true,
+      note: 'Error counts pooled across thinking modes',
+      csvColumn: 'errors_all_thinking_modes',
+    });
+    // One mode (or none): the pooled counts are that mode's counts; no label needed.
+    for (const modes of [['off'], []]) {
+      expect(errorsScope(modes)).toEqual({ pooled: false, note: null, csvColumn: 'errors' });
+    }
+  });
+});

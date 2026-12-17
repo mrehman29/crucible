@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 type Env = { hosts: { name: string; endpoint: string; backend: string; remote: boolean; status: string }[] };
@@ -30,7 +30,8 @@ describe('shell host checks', () => {
         <Probe />
       </ShellDataProvider>,
     );
-    expect(await screen.findByTestId('state')).toHaveTextContent('unknown');
+    // The span renders 'none' first; wait for the initial GET to mark the host unchecked.
+    await waitFor(() => expect(screen.getByTestId('state')).toHaveTextContent('unknown'));
     let outcome: { latest: boolean } | undefined;
     await act(async () => {
       const check = shell!.checkHosts();
@@ -48,7 +49,8 @@ describe('shell host checks', () => {
         <Probe />
       </ShellDataProvider>,
     );
-    expect(await screen.findByTestId('state')).toHaveTextContent('unknown');
+    // The span renders 'none' first; wait for the initial GET to mark the host unchecked.
+    await waitFor(() => expect(screen.getByTestId('state')).toHaveTextContent('unknown'));
     const outcomes: boolean[] = [];
     await act(async () => {
       const first = shell!.checkHosts(); // the host was down when this started

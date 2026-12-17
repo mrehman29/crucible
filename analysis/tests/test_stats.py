@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from crucible.schema import ErrorType, StudySpec
+from crucible.schema import ErrorType, Result, StudySpec
 
 from analysis.load import AnalysisError
 from analysis.stats import (
@@ -321,7 +321,7 @@ def test_errors_and_missing_telemetry_are_separate(tmp_path: Path) -> None:
     records = [
         result(label="A", score=0.2, seed=1, error="timeout"),
         result(label="A", score=0.0, seed=2, error="parse_error"),
-        result(label="A", score=1.0, seed=3, tok_per_s=12, ttft_s=0.2),
+        _timed(result(label="A", score=1.0, seed=3, tok_per_s=12), latency=1.2, ttft=0.2),
     ]
     summary = analyze_dataset(make_dataset(tmp_path, records=records))
     assert summary["errors"] == {"parse_error": 1, "timeout": 1}
@@ -1000,8 +1000,16 @@ def test_mode_comparison_fairness_uses_that_modes_records(tmp_path: Path) -> Non
     for thinking, env in ((False, v1), (True, v2)):
         for seed in (1, 2):
             records += [
-                result(label="A", score=1.0, seed=seed, thinking=thinking, env=env),
-                result(label="B", score=0.5, seed=seed, thinking=thinking, env=env),
+                _timed(
+                    result(
+                        label="A", score=1.0, seed=seed, thinking=thinking, env=env, tok_per_s=20.0
+                    )
+                ),
+                _timed(
+                    result(
+                        label="B", score=0.5, seed=seed, thinking=thinking, env=env, tok_per_s=10.0
+                    )
+                ),
             ]
     summary = analyze_dataset(make_dataset(tmp_path, records=records))
     by_scope = {
@@ -1013,9 +1021,9 @@ def test_mode_comparison_fairness_uses_that_modes_records(tmp_path: Path) -> Non
     # Pooled across modes the engines differ, so the pooled check still withholds it.
     assert by_scope["all"]["comparable"] is False
 
-    mixed = [result(label="A", score=1.0, seed=seed, env=v1) for seed in (1, 2)] + [
-        result(label="B", score=0.5, seed=seed, env=v2) for seed in (1, 2)
-    ]
+    mixed = [
+        _timed(result(label="A", score=1.0, seed=seed, env=v1, tok_per_s=20.0)) for seed in (1, 2)
+    ] + [_timed(result(label="B", score=0.5, seed=seed, env=v2, tok_per_s=10.0)) for seed in (1, 2)]
     mixed_summary = analyze_dataset(make_dataset(tmp_path, records=mixed))
     assert mixed_summary["comparison_summaries"]["off"][0]["fairness"]["comparable"] is False
 
@@ -1222,3 +1230,152 @@ def test_ratio_without_undefined_draws_keeps_its_interval(tmp_path: Path, metric
     assert hypothesis["observed"] == pytest.approx(2.0 / 1.5)
     assert None not in hypothesis["ci"]
     assert hypothesis["verdict"] == "rejected"
+
+
+def test_measured_zero_length_decode_window_is_excluded_but_legacy_rows_stay() -> None:
+    from analysis.load import _safe_record
+    from analysis.stats import _is_valid_speed_row
+
+    base = result(label="A", score=1.0, tok_per_s=500.0).model_dump(mode="json")
+    legacy = {k: v for k, v in base.items() if k not in {"latency_s", "ttft_s"}}
+    zero = {**legacy, "latency_s": 0.0, "ttft_s": 0.0}
+    burst = {**legacy, "latency_s": 0.3, "ttft_s": 0.298}
+    good = {**legacy, "latency_s": 2.0, "ttft_s": 0.1}
+    rows = {
+        name: _safe_record(Result.model_validate(raw))
+        for name, raw in (("legacy", legacy), ("zero", zero), ("burst", burst), ("good", good))
+    }
+    assert rows["legacy"]["timing_recorded"] is False
+    assert all(rows[name]["timing_recorded"] for name in ("zero", "burst", "good"))
+    # A measured zero (or 2 ms) window inflates throughput: excluded. No timing: eligible.
+    assert {name: _is_valid_speed_row(row) for name, row in rows.items()} == {
+        "legacy": True,
+        "zero": False,
+        "burst": False,
+        "good": True,
+    }
+
+
+def _timed(record: Result, *, latency: float = 2.0, ttft: float = 0.1) -> Result:
+    return record.model_copy(update={"latency_s": latency, "ttft_s": ttft})
+
+
+def test_builtin_speed_metric_wins_over_a_suite_of_the_same_name(tmp_path: Path) -> None:
+    study = make_study(
+        suites=["gen_tok_per_s", "quality", "s6_efficiency"],
+        hypotheses=[
+            {
+                "id": "H1",
+                "text": "speed",
+                "check": {"metric": "gen_tok_per_s", "compare": ["A", "B"], "expect": "ratio>=1"},
+            }
+        ],
+    )
+    records = []
+    for seed in (1, 2):
+        records += [
+            _timed(result(label="A", score=1.0, seed=seed, suite="gen_tok_per_s", tok_per_s=20.0)),
+            _timed(result(label="B", score=1.0, seed=seed, suite="gen_tok_per_s", tok_per_s=10.0)),
+            _timed(result(label="A", score=1.0, seed=seed, suite="quality", tok_per_s=10.0)),
+            _timed(result(label="B", score=1.0, seed=seed, suite="quality", tok_per_s=30.0)),
+        ]
+    hypothesis = analyze_dataset(make_dataset(tmp_path, records=records, study=study))[
+        "hypotheses"
+    ][0]
+    # All speed rows: (2*20 + 2*10) / (2*10 + 2*30) = 0.75, not the suite-only 2.0.
+    assert hypothesis["observed"] == pytest.approx(0.75)
+
+
+def test_mode_speed_fairness_uses_only_speed_eligible_rows(tmp_path: Path) -> None:
+    v1 = {"engine": "e", "engine_version": "1", "backend_version": "b"}
+    v2 = {"engine": "e", "engine_version": "2", "backend_version": "b"}
+    records = [
+        _timed(result(label=label, score=1.0, seed=seed, tok_per_s=speed, env=v1))
+        for seed in (1, 2)
+        for label, speed in (("A", 40.0), ("B", 20.0))
+    ]
+    # A timeout on another engine: excluded from the speed means, so it must not
+    # withhold the comparison.
+    records.append(
+        _timed(result(label="A", score=0.0, seed=3, error="timeout", tok_per_s=0.0, env=v2))
+    )
+    records.append(_timed(result(label="B", score=1.0, seed=3, tok_per_s=20.0, env=v1)))
+    summary = analyze_dataset(make_dataset(tmp_path, records=records))
+    off = summary["comparison_summaries"]["off"][0]
+    assert off["fairness"]["comparable"] is True
+    # Without any speed-eligible row there is nothing to check, and the reason says so.
+    no_speed = [result(label=label, score=1.0, seed=seed) for seed in (1, 2) for label in "AB"]
+    fairness = analyze_dataset(make_dataset(tmp_path, records=no_speed))["comparison_summaries"][
+        "off"
+    ][0]["fairness"]
+    assert fairness == {
+        "comparable": False,
+        "reason": "no speed-eligible records for both models",
+    }
+    assert summary["comparison_summaries"]["all"][0]["fairness"]["comparable"] is True
+    # A contributing row on another engine still withholds it.
+    records.append(_timed(result(label="A", score=1.0, seed=4, tok_per_s=40.0, env=v2)))
+    records.append(_timed(result(label="B", score=1.0, seed=4, tok_per_s=20.0, env=v1)))
+    summary = analyze_dataset(make_dataset(tmp_path, records=records))
+    assert summary["comparison_summaries"]["off"][0]["fairness"]["comparable"] is False
+
+
+def test_difference_bootstrap_clusters_by_suite_and_task(tmp_path: Path) -> None:
+    study = make_study(
+        suites=["q1", "q2", "s6_efficiency"],
+        hypotheses=[
+            {
+                "id": "H1",
+                "text": "speed difference",
+                "check": {"metric": "gen_tok_per_s", "compare": ["A", "B"], "expect": ">=0"},
+            }
+        ],
+    )
+    records = []
+    for suite, delta in (("q1", 10.0), ("q2", 12.0)):
+        for label, speed in (("A", 30.0 + delta), ("B", 30.0)):
+            records.append(
+                _timed(
+                    result(label=label, score=1.0, suite=suite, tok_per_s=speed).model_copy(
+                        update={"task_id": "shared"}
+                    )
+                )
+            )
+    hypothesis = analyze_dataset(make_dataset(tmp_path, records=records, study=study))[
+        "hypotheses"
+    ][0]
+    # Two suite-task clusters share the task id "shared": they are still two clusters.
+    assert hypothesis["observed"] == pytest.approx(11.0)
+    assert None not in hypothesis["ci"]
+    off = next(item for item in hypothesis["evidence"] if item["label"] == "off")
+    assert None not in off["ci"]
+
+
+@pytest.mark.parametrize(
+    ("bucket", "accepted"),
+    [
+        (4096, True),
+        ("4096", True),
+        (4096.0, True),
+        (4096.5, False),
+        ("4096.5", False),
+        (True, False),
+    ],
+)
+def test_context_length_buckets_must_be_integers(
+    tmp_path: Path, bucket: Any, accepted: bool
+) -> None:
+    study = make_study(suites=["s3_longctx", "s6_efficiency"])
+    records = [
+        result(label=label, score=1.0, suite="s3_longctx").model_copy(
+            update={"meta": {"bucket": bucket}}
+        )
+        for label in ("A", "B")
+    ]
+    summary = analyze_dataset(make_dataset(tmp_path, records=records, study=study))
+    lengths = {point["length"] for point in summary["long_context"]}
+    warned = [w for w in summary["warnings"] if w["code"] == "invalid_context_length"]
+    if accepted:
+        assert lengths == {4096} and not warned
+    else:
+        assert lengths == set() and len(warned) == 2

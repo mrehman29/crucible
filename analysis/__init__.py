@@ -10,10 +10,12 @@ from crucible.runner import atomic_write_json
 from .load import load_dataset
 from .stats import analyze_dataset
 
-ANALYSIS_VERSION = "wp6-analysis-v10"
+ANALYSIS_VERSION = "wp6-analysis-v11"
 
 
-def _inputs_fingerprint(dataset: Any, *, studies_dir: Path, models_dir: Path) -> str:
+def _inputs_fingerprint(
+    dataset: Any, *, studies_dir: Path, models_dir: Path, requested_run_id: str | None = None
+) -> str:
     """Digest of the analysis inputs, independent of where the checkout lives.
 
     Each input is identified by a path relative to its own root (results, studies or
@@ -43,7 +45,11 @@ def _inputs_fingerprint(dataset: Any, *, studies_dir: Path, models_dir: Path) ->
             return resolved.name
 
     results_root = Path(dataset.analysis_dir).parent.parent
-    add("SCOPE", ("pooled" if dataset.run_id is None else f"run:{dataset.run_id}").encode())
+    # The requested scope, not the run id the loader infers: a pooled request on a study with
+    # a single run reads the same files as an explicit request for that run, but they are
+    # different scopes (caveats bound to the run must not apply to the pooled report).
+    scope = "pooled" if requested_run_id is None else f"run:{requested_run_id}"
+    add("SCOPE", scope.encode())
     if len(dataset.source_contents) != len(dataset.source_files):
         raise ValueError("dataset.source_contents must hold the parsed bytes of every source file")
     contents = dict(zip(dataset.source_files, dataset.source_contents, strict=True))
@@ -100,6 +106,7 @@ def analyze_study(
         dataset,
         studies_dir=studies_dir or Path("studies"),
         models_dir=models_dir or Path("models"),
+        requested_run_id=run_id,
     )
     summary_path = dataset.analysis_dir / "summary.json"
     if not force and summary_path.is_file():

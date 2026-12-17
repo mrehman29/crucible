@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from crucible.config import model_spec_from_text, study_spec_from_text
+from crucible.config import ConfigError, model_spec_from_text, study_spec_from_text
 from crucible.runner import validate_run_id
 from crucible.schema import Result, StudySpec
 from crucible.security import resolve_contained_path
@@ -45,6 +45,10 @@ def _safe_record(result: Result) -> dict[str, Any]:
     if isinstance(meta, dict):
         meta.pop("seed_key", None)
         meta.pop("private_seed", None)
+    # Whether the raw record carried timing at all. The frozen schema defaults both fields to
+    # 0.0, so a measured zero-length decode window and a legacy record without timing look
+    # alike after validation; only the fields present in the raw JSON tell them apart.
+    record["timing_recorded"] = bool({"latency_s", "ttft_s"} & result.model_fields_set)
     if result.seed_set == "private":
         record["private_seed_masked"] = True
     else:
@@ -96,12 +100,17 @@ def load_dataset(
             raise AnalysisError(f"Configuration file is not UTF-8: {path}") from exc
 
     study_file = study_dir / "study.yaml"
-    study = study_spec_from_text(
-        read_config(study_file, f"studies/{study_name}/study.yaml"),
-        study_file,
-        models_dir=resolved_models,
-        strict_suites=False,
-    )
+    try:
+        study = study_spec_from_text(
+            read_config(study_file, f"studies/{study_name}/study.yaml"),
+            study_file,
+            models_dir=resolved_models,
+            strict_suites=False,
+        )
+    except ConfigError as exc:
+        # An invalid study (for example an older one with an unsupported hypothesis metric)
+        # is an analysis input error, reported as such (HTTP 422), not a server failure.
+        raise AnalysisError(f"Invalid study configuration: {exc}") from exc
     if study.name != study_name:
         raise AnalysisError(f"Study name mismatch: expected {study_name!r}")
 

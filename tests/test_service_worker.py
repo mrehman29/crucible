@@ -239,3 +239,27 @@ def test_preflight_refuses_unsupported_hypothesis_metric_before_any_run(tmp_path
     assert config["status"] == "fail"
     assert "'ttft_s' is not supported by the analysis engine" in config["detail"]
     assert not (ctx.resolved_results_dir() / "_ci_smoke").exists()
+
+
+def test_analysis_of_a_study_with_an_unsupported_metric_is_a_422(tmp_path: Path) -> None:
+    import pytest
+    import yaml
+    from crucible.service import ServiceError
+    from crucible.service.analysis import get_analysis
+
+    ctx = _setup_workspace(tmp_path)
+    study_file = ctx.resolved_studies_dir() / "_ci_smoke" / "study.yaml"
+    raw = yaml.safe_load(study_file.read_text(encoding="utf-8"))
+    labels = list(raw["models"])
+    raw["hypotheses"] = [
+        {
+            "id": "H9",
+            "text": "older study saved before the metric check",
+            "check": {"metric": "ttft_s", "compare": labels[:2], "expect": "<="},
+        }
+    ]
+    study_file.write_text(yaml.safe_dump(raw), encoding="utf-8")
+    with pytest.raises(ServiceError) as caught:
+        get_analysis(ctx, "_ci_smoke")
+    assert caught.value.status_code == 422
+    assert "'ttft_s' is not supported by the analysis engine" in str(caught.value)
