@@ -15,7 +15,9 @@ const hasFiniteCi = (ci: ComparisonRow['ci']): ci is [number, number] =>
  * Row verdict. Every directional verdict needs a finite CI on both ends, for every metric;
  * suite rows also need Holm p < 0.05. A low p-value alone never names a winner.
  */
-export function rowVerdict(r: ComparisonRow, a: string, b: string): { status: string; text: string } {
+const DIRECTIONAL_VERDICTS = new Set(['a_higher', 'b_higher']);
+
+export function rowVerdict(r: ComparisonRow, a: string, b: string): { status: string; text: string; title?: string } {
   if (r.diff === null) return { status: 'unknown', text: r.reason ? `— (${r.reason})` : '— (not in analysis payload)' };
   if (!hasFiniteCi(r.ci)) {
     // The engine withholds a CI when resampling cannot vary (for example one task cluster).
@@ -31,11 +33,22 @@ export function rowVerdict(r: ComparisonRow, a: string, b: string): { status: st
   }
   if (isNotSignificant(r.ci, r.pHolm)) return { status: 'inconclusive', text: 'no significant difference' };
   if (r.pHolm === null) return { status: 'unknown', text: 'no Holm-adjusted p in payload' };
+  // The server names a direction only when the mean score and the exact-pass net
+  // discordance agree; never re-create a winner it withheld.
+  if (r.verdict !== null && !DIRECTIONAL_VERDICTS.has(r.verdict)) {
+    return r.reason
+      ? { status: 'inconclusive', text: 'direction withheld: score and pass/fail disagree', title: r.reason }
+      : { status: 'inconclusive', text: 'no significant difference' };
+  }
   return { status: 'pass', text: `${r.diff > 0 ? a : b} better` };
 }
 
 /** Visible note under the comparison table. */
 export const unpairedMeanNote = (a: string, b: string) => `${a}, ${b} columns: unpaired means · Δ, CI: matched pairs`;
+
+/** What the "Cluster p" column is (header tooltip and screen-reader description). */
+export const CLUSTER_P_NOTE =
+  'Cluster p: unadjusted p from an exact task-cluster sign-flip test of net pass/fail discordance; each task (all its seeds and pooled modes) is one unit; equals exact McNemar with one pair per task.';
 
 /** Header title for the A and B columns: unpaired means, unlike the paired Δ beside them. */
 export const UNPAIRED_MEAN_TITLE =
@@ -174,7 +187,8 @@ function ComparisonView({ c, study, rows: models, nameOf }: { c: ComparisonView;
             <div className="table-wrap clip-x">
               <table className="data fixed rows-41 compare-table">
                 <caption className="sr-only">
-                  Paired differences {c.a} {MINUS} {c.b}
+                  Paired differences {c.a} {MINUS} {c.b}.{' '}
+                  <span id={`cluster-p-note-${c.id}`}>{CLUSTER_P_NOTE}</span>
                 </caption>
                 <colgroup>
                   <col style={{ width: 85 }} />
@@ -205,7 +219,8 @@ function ComparisonView({ c, study, rows: models, nameOf }: { c: ComparisonView;
                       scope="col"
                       className="num"
                       style={{ whiteSpace: 'normal' }}
-                      title="Unadjusted p from an exact task-cluster sign-flip test of net pass/fail discordance: each task (all its seeds and pooled modes) is one unit; equals exact McNemar with one pair per task"
+                      title={CLUSTER_P_NOTE}
+                      aria-describedby={`cluster-p-note-${c.id}`}
                     >
                       Cluster<br />p
                     </th>
@@ -234,6 +249,10 @@ function ComparisonView({ c, study, rows: models, nameOf }: { c: ComparisonView;
                             <span className="t-small t-secondary">{v.text}</span>
                           ) : v.status === 'pass' ? (
                             <StatusBadge status="pass" label={v.text} />
+                          ) : v.title ? (
+                            <span className="t-small t-secondary" title={v.title}>
+                              {v.text}
+                            </span>
                           ) : (
                             <StatusBadge status="inconclusive" tone="neutral" icon="clock" label="n.s." />
                           )}

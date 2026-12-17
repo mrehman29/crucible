@@ -10,7 +10,11 @@ from crucible.runner import atomic_write_json
 from .load import load_dataset
 from .stats import analyze_dataset
 
-ANALYSIS_VERSION = "wp6-analysis-v12"
+ANALYSIS_VERSION = "wp6-analysis-v13"
+# Analysis versions whose suite-row p-values use the task-cluster sign-flip test and whose
+# directional verdicts require the mean-score and exact-pass directions to agree. Reports
+# describe that method only for summaries that record one of these versions.
+CURRENT_METHOD_VERSIONS = frozenset({ANALYSIS_VERSION})
 
 
 def _inputs_fingerprint(
@@ -118,6 +122,7 @@ def analyze_study(
             isinstance(cached, dict)
             and cached.get("run_id") == dataset.run_id
             and cached.get("inputs_fingerprint") == fingerprint
+            and cached.get("analysis_version") == ANALYSIS_VERSION
             and _charts_are_complete(dataset.analysis_dir)
         ):
             fresh_sources = list(dataset.source_files)
@@ -128,7 +133,18 @@ def analyze_study(
                 cached["source_files"] = fresh_sources
                 atomic_write_json(summary_path, cached)
             return cached
-    return analyze_dataset(dataset, inputs_fingerprint=fingerprint)
+    return analyze_dataset(
+        dataset,
+        inputs_fingerprint=fingerprint,
+        analysis_version=ANALYSIS_VERSION,
+        requested_run_id=run_id,
+    )
 
 
-__all__ = ["ANALYSIS_VERSION", "analyze_dataset", "analyze_study", "load_dataset"]
+__all__ = [
+    "ANALYSIS_VERSION",
+    "CURRENT_METHOD_VERSIONS",
+    "analyze_dataset",
+    "analyze_study",
+    "load_dataset",
+]

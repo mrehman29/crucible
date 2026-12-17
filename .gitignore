@@ -225,9 +225,9 @@ __marimo__/
 # Crucible runtime outputs
 /results/
 # Every report folder is live output (charts accumulate there across generations and can
-# show private-seed aggregates). The reviewed release files already in Git stay tracked and
-# their updates show in `git status`; nothing new under report/ is picked up by broad
-# staging. Add a reviewed release file explicitly with `git add -f <path>`.
+# show private-seed aggregates); nothing under report/ except the templates is tracked.
+# Reviewed releases are copied to docs/publications/<study>/<generation>/ instead, so a
+# routine `crucible report` can never modify a curated file.
 report/*/
 !report/templates/
 

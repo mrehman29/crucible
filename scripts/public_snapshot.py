@@ -18,6 +18,7 @@ import hashlib
 import json
 import os
 import re
+import stat
 import sys
 import tempfile
 from pathlib import Path
@@ -158,6 +159,29 @@ def build_snapshot(raw: bytes, *, study: str, run_id: str) -> tuple[dict[str, An
     return snapshot, "\n".join(lines)
 
 
+def _accept_identical_existing(target: Path, data: bytes) -> None:
+    """Accept an existing snapshot only if it is a regular file (not a symlink) with
+    exactly ``data``; make it read-only through the same open descriptor."""
+    try:
+        fd = os.open(target, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+    except OSError as exc:  # ELOOP: a symlink at the final component
+        raise SnapshotError(f"{target} exists but is not a regular file; refusing it") from exc
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode):
+            raise SnapshotError(f"{target} exists but is not a regular file; refusing it")
+        with os.fdopen(os.dup(fd), "rb") as handle:
+            existing = handle.read()
+        if existing != data:
+            raise SnapshotError(
+                f"{target} already exists with different content; snapshots are immutable"
+            )
+        if info.st_mode & 0o222:
+            os.fchmod(fd, stat.S_IMODE(info.st_mode) & ~0o222)
+    finally:
+        os.close(fd)
+
+
 def write_immutable(directory: Path, name: str, content: str) -> Path:
     """Create ``directory/name`` exactly once; an identical existing file is accepted."""
     directory.mkdir(parents=True, exist_ok=True)
@@ -174,10 +198,7 @@ def write_immutable(directory: Path, name: str, content: str) -> Path:
         try:
             os.link(tmp, target)  # atomic, and fails instead of replacing an existing file
         except FileExistsError:
-            if target.read_bytes() != data:
-                raise SnapshotError(
-                    f"{target} already exists with different content; snapshots are immutable"
-                ) from None
+            _accept_identical_existing(target, data)
     finally:
         tmp.unlink(missing_ok=True)
     return target

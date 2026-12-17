@@ -16,7 +16,9 @@ from crucible.schema import ErrorType, Result, StudySpec
 from analysis.load import AnalysisError
 from analysis.stats import (
     BOOTSTRAP_RESAMPLES,
+    DIRECTION_CONFLICT_REASON,
     _cluster_mcnemar_p,
+    _directional_verdict,
     _paired,
     _paired_with_clusters,
     analyze_dataset,
@@ -1636,6 +1638,83 @@ def test_swapping_models_and_permuting_tasks_keep_p_and_mirror_verdicts(tmp_path
     assert [i["p_holm"] for i in reordered["comparisons"]] == [
         i["p_holm"] for i in base["comparisons"]
     ]
+    # A fixture with a directional result: six independent tasks all favoring A.
+    aligned_plan = {("quality", f"t{task}", False): [(1.0, 0.0), (1.0, 0.0)] for task in range(6)}
+    aligned = _mixed_dataset(tmp_path / "aligned", aligned_plan)
+    _assert_swap_mirrors(tmp_path / "aligned-swap", aligned, "a_higher")
+
+
+def _swap(dataset: Any, analysis_dir: Path) -> Any:
+    records = []
+    for record in dataset.records:
+        row = dict(record)
+        row["model_label"] = {"A": "B", "B": "A"}[row["model_label"]]
+        row["model_id"] = {"model_a": "model_b", "model_b": "model_a"}[row["model_id"]]
+        records.append(row)
+    return dataclasses.replace(dataset, records=tuple(records), analysis_dir=analysis_dir)
+
+
+def _quality_rows(summary: dict[str, Any]) -> list[dict[str, Any]]:
+    rows = [i for i in summary["comparisons"] if i["suite"] == "quality"]
+    for family in summary["comparison_summaries"].values():
+        rows.extend(r for r in family[0]["rows"] if r["metric"] == "quality")
+    return rows
+
+
+def _assert_swap_mirrors(swap_dir: Path, dataset: Any, verdict: str) -> None:
+    before = _quality_rows(analyze_dataset(dataset))
+    after = _quality_rows(analyze_dataset(_swap(dataset, swap_dir)))
+    mirrored = {"a_higher": "b_higher", "b_higher": "a_higher"}.get(verdict, verdict)
+    assert [r["verdict"] for r in before] == [verdict] * len(before)
+    assert [r["verdict"] for r in after] == [mirrored] * len(after)
+    assert [r["p_holm"] for r in after] == pytest.approx([r["p_holm"] for r in before])
+
+
+# Eight tasks x three seeds: A wins the exact pass on one seed (1 vs 0) and loses it on
+# two (0.9 vs 1). Mean score favors A (+0.2667), exact-pass net discordance favors B (-8).
+_CONFLICT_PLAN = {
+    ("quality", f"t{task}", False): [(1.0, 0.0), (0.9, 1.0), (0.9, 1.0)] for task in range(8)
+}
+_AGREE_PLAN = {
+    ("quality", f"t{task}", False): [(1.0, 0.0), (1.0, 0.0), (0.9, 1.0)] for task in range(8)
+}
+
+
+def test_directional_verdict_needs_score_and_exact_pass_to_agree() -> None:
+    assert _directional_verdict(0.3, 4) == ("a_higher", None)
+    assert _directional_verdict(-0.3, -4) == ("b_higher", None)
+    assert _directional_verdict(0.3, -4) == ("no_significant_difference", DIRECTION_CONFLICT_REASON)
+    assert _directional_verdict(-0.3, 4) == ("no_significant_difference", DIRECTION_CONFLICT_REASON)
+    # Zero net discordance is not directional evidence.
+    assert _directional_verdict(0.3, 0) == ("no_significant_difference", DIRECTION_CONFLICT_REASON)
+
+
+def test_opposite_score_and_exact_pass_directions_withhold_the_winner(tmp_path: Path) -> None:
+    summary = analyze_dataset(_mixed_dataset(tmp_path, _CONFLICT_PLAN))
+    rows = _quality_rows(summary)
+    assert len(rows) == 3  # legacy, all, off
+    legacy = rows[0]
+    assert legacy["diff"] == pytest.approx(0.8 / 3)
+    assert legacy["ci"][0] > 0  # the mean-score CI excludes 0 in A's favor
+    assert legacy["p"] == pytest.approx(2 / 2**8)  # the exact-pass test favors B
+    assert legacy["discordant"] == {"a_pass_b_fail": 8, "a_fail_b_pass": 16}
+    for row in rows:
+        assert row["p_holm"] < 0.05
+        assert row["verdict"] == "no_significant_difference"
+        assert row["reason"] == DIRECTION_CONFLICT_REASON
+    # Both orientations: swapping the models withholds the direction too.
+    swapped = _quality_rows(
+        analyze_dataset(_swap(_mixed_dataset(tmp_path / "c", _CONFLICT_PLAN), tmp_path / "cs"))
+    )
+    assert [r["verdict"] for r in swapped] == ["no_significant_difference"] * 3
+    assert all(r["reason"] == DIRECTION_CONFLICT_REASON for r in swapped)
+
+
+def test_agreeing_score_and_exact_pass_directions_keep_the_winner(tmp_path: Path) -> None:
+    rows = _quality_rows(analyze_dataset(_mixed_dataset(tmp_path, _AGREE_PLAN)))
+    assert rows[0]["p"] == pytest.approx(2 / 2**8)
+    assert all("reason" not in r for r in rows)
+    _assert_swap_mirrors(tmp_path / "swap", _mixed_dataset(tmp_path / "a", _AGREE_PLAN), "a_higher")
 
 
 def _holm_reference(p_values: list[float]) -> list[float]:
@@ -1678,3 +1757,7 @@ def test_holm_family_uses_cluster_p_values_and_gates_verdicts(tmp_path: Path) ->
     }
     assert mode_rows["strong"]["p_holm"] == pytest.approx(4 / 64)
     assert mode_rows["weak"]["p_holm"] == pytest.approx(0.5)
+    # The mode verdict uses the adjusted p (raw 2/64 < 0.05 would have named a winner).
+    assert mode_rows["strong"]["ci"][0] > 0
+    assert mode_rows["strong"]["verdict"] == "no_significant_difference"
+    assert mode_rows["weak"]["verdict"] == "no_significant_difference"

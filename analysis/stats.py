@@ -206,6 +206,24 @@ def _paired_with_clusters(
     return diffs, discordant, task_ids, dict(cluster_net)
 
 
+DIRECTION_CONFLICT_REASON = (
+    "direction withheld: the mean-score difference and the exact-pass net discordance "
+    "favor different models (or the net discordance is zero)"
+)
+
+
+def _directional_verdict(diff: float, binary_net: int) -> tuple[str, str | None]:
+    """Combined direction for a row that passed the CI and Holm gates.
+
+    The CI describes the mean (partial-credit) score difference; the p-value tests net
+    exact-pass discordance. A winner is named only when both point to the same model
+    (``diff * binary_net > 0``); otherwise the direction is withheld with a reason.
+    """
+    if diff * binary_net > 0:
+        return ("a_higher" if diff > 0 else "b_higher"), None
+    return "no_significant_difference", DIRECTION_CONFLICT_REASON
+
+
 def _cluster_mcnemar_p(cluster_net: dict[str, int]) -> float:
     """Exact two-sided task-cluster sign-flip test of net binary discordance.
 
@@ -1024,8 +1042,20 @@ def _hypotheses(dataset: Dataset) -> list[dict[str, Any]]:
     return output
 
 
-def analyze_dataset(dataset: Dataset, *, inputs_fingerprint: str | None = None) -> dict[str, Any]:
-    """Compute and persist the complete deterministic summary and Markdown artifacts."""
+def analyze_dataset(
+    dataset: Dataset,
+    *,
+    inputs_fingerprint: str | None = None,
+    analysis_version: str | None = None,
+    requested_run_id: str | None = None,
+) -> dict[str, Any]:
+    """Compute and persist the complete deterministic summary and Markdown artifacts.
+
+    With ``analysis_version`` (as ``analyze_study`` passes it) the summary also records the
+    engine version and the requested scope (``{"kind": "pooled"}`` or ``{"kind": "run",
+    "run_id": ...}``), additive metadata written in the same atomic publication. The scope is
+    what was asked for; ``run_id`` stays the run that supplied the data.
+    """
     records = list(dataset.records)
     groups: dict[tuple[str, bool, str], list[dict[str, Any]]] = defaultdict(list)
     for row in records:
@@ -1095,6 +1125,8 @@ def analyze_dataset(dataset: Dataset, *, inputs_fingerprint: str | None = None) 
         )
     comparisons: list[dict[str, Any]] = []
     raw_ps: list[float] = []
+    # Exact-pass net discordance (A passes and B fails, minus the reverse) of each row.
+    legacy_nets: dict[int, int] = {}
     for comparison in dataset.study.comparisons:
         comparison_records: list[dict[str, Any]] = []
         for suite in dataset.study.suites:
@@ -1121,6 +1153,9 @@ def analyze_dataset(dataset: Dataset, *, inputs_fingerprint: str | None = None) 
                 "diff": sum(diffs) / len(diffs) if diffs else None,
                 "ci": ci,
                 "p": p,
+                # Field name kept for compatibility: since analysis v12 (wp6-analysis-v12) it
+                # holds the task-cluster sign-flip p (== exact McNemar only with one pair per
+                # task), the same value as "p"; before v12 it was a pair-level McNemar p.
                 "mcnemar_p": p,
                 "discordant": discordant,
                 "n": len(diffs),
@@ -1129,6 +1164,7 @@ def analyze_dataset(dataset: Dataset, *, inputs_fingerprint: str | None = None) 
                     dataset, comparison.a, comparison.b, _speed_rows(dataset.records)
                 ),
             }
+            legacy_nets[id(item)] = sum(cluster_net.values())
             comparison_records.append(item)
         comparisons.extend(comparison_records)
         eligible = [item for item in comparison_records if item["n"] > 0]
@@ -1146,7 +1182,12 @@ def analyze_dataset(dataset: Dataset, *, inputs_fingerprint: str | None = None) 
             and not (comp_record["ci"][0] <= 0 <= comp_record["ci"][1])
             and p_holm < 0.05
         ):
-            comp_record["verdict"] = "a_higher" if comp_record["diff"] > 0 else "b_higher"
+            verdict, reason = _directional_verdict(
+                comp_record["diff"], legacy_nets[id(comp_record)]
+            )
+            comp_record["verdict"] = verdict
+            if reason is not None:
+                comp_record["reason"] = reason
         else:
             comp_record["verdict"] = "no_significant_difference"
     for comp_record in comparisons:
@@ -1347,7 +1388,7 @@ def analyze_dataset(dataset: Dataset, *, inputs_fingerprint: str | None = None) 
             if filter_mode is None
             else [row for row in records if bool(row["thinking"]) == filter_mode]
         )
-        raw_rows: list[tuple[dict[str, Any], float]] = []
+        raw_rows: list[tuple[dict[str, Any], float, int]] = []
         grouped_out: list[dict[str, Any]] = []
         for comparison in dataset.study.comparisons:
             left_qual = [
@@ -1411,7 +1452,7 @@ def analyze_dataset(dataset: Dataset, *, inputs_fingerprint: str | None = None) 
                     else "insufficient_data",
                 }
                 if s_diffs:
-                    raw_rows.append((s_row, s_p))
+                    raw_rows.append((s_row, s_p, sum(s_nets.values())))
                 c_rows.append(s_row)
             grouped_out.append(
                 {
@@ -1426,8 +1467,8 @@ def analyze_dataset(dataset: Dataset, *, inputs_fingerprint: str | None = None) 
                     ),
                 }
             )
-        for (target_row, _), adj_p in zip(
-            raw_rows, _holm([p_val for _, p_val in raw_rows]), strict=True
+        for (target_row, _, binary_net), adj_p in zip(
+            raw_rows, _holm([p_val for _, p_val, _ in raw_rows]), strict=True
         ):
             target_row["p_holm"] = adj_p
             ci_lo, ci_hi = target_row["ci"][0], target_row["ci"][1]
@@ -1438,7 +1479,10 @@ def analyze_dataset(dataset: Dataset, *, inputs_fingerprint: str | None = None) 
                 and not (ci_lo <= 0 <= ci_hi)
                 and adj_p < 0.05
             ):
-                target_row["verdict"] = "a_higher" if target_row["diff"] > 0 else "b_higher"
+                verdict, reason = _directional_verdict(target_row["diff"], binary_net)
+                target_row["verdict"] = verdict
+                if reason is not None:
+                    target_row["reason"] = reason
         return grouped_out
 
     comparison_summaries: dict[str, list[dict[str, Any]]] = {"all": _build_comp_summary(None)}
@@ -1484,6 +1528,13 @@ def analyze_dataset(dataset: Dataset, *, inputs_fingerprint: str | None = None) 
     }
     if inputs_fingerprint is not None:
         summary["inputs_fingerprint"] = inputs_fingerprint
+    if analysis_version is not None:
+        summary["analysis_version"] = analysis_version
+        summary["requested_scope"] = (
+            {"kind": "pooled"}
+            if requested_run_id is None
+            else {"kind": "run", "run_id": requested_run_id}
+        )
     summary["hypotheses"] = _hypotheses(dataset)
     directory = dataset.analysis_dir
     directory.mkdir(parents=True, exist_ok=True)

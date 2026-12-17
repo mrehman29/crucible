@@ -246,6 +246,14 @@ def _table_cell(value: Any) -> str:
     return text.replace("|", "\\|").replace("\n", "<br>")
 
 
+def _scope_text(scope: Any) -> str:
+    if isinstance(scope, dict) and scope.get("kind") == "pooled":
+        return "all runs pooled"
+    if isinstance(scope, dict) and scope.get("kind") == "run":
+        return f"run {scope.get('run_id')!r}"
+    return "an unrecognized scope"
+
+
 def generate_report(
     ctx: ServiceContext,
     study: str,
@@ -314,6 +322,28 @@ def _generate_report(
             "Requested run_id does not match persisted analysis; re-analyse with --run-id",
             status_code=409,
         )
+    if run_id is not None:
+        # The run id above is the run that supplied the data: a pooled analysis of a study
+        # with one run has it too. A run-scoped export also needs the analysis to have been
+        # requested for that run (checked before any caveat bound to it is applied).
+        scope = summary.get("requested_scope")
+        if scope is None:
+            raise ServiceError(
+                "The persisted analysis does not record its requested scope (it predates "
+                f"this Crucible); re-analyse with `crucible analyze --study {study_dir.name} "
+                f"--run-id {effective_run} --force` before a run-scoped report",
+                status_code=409,
+            )
+        if scope != {"kind": "run", "run_id": effective_run}:
+            raise ServiceError(
+                f"The persisted analysis was requested for {_scope_text(scope)}, not run "
+                f"{effective_run!r}; re-analyse with --run-id {effective_run}",
+                status_code=409,
+            )
+    from analysis import CURRENT_METHOD_VERSIONS
+
+    # Describe the current inference method only for an analysis that records it.
+    method_current = summary.get("analysis_version") in CURRENT_METHOD_VERSIONS
     _, study_yaml = load_raw_yaml(study_dir / "study.yaml")
     claims: list[dict[str, Any]] = []
     wording_terms = re.compile(r"\b(better|wins|outperforms|faster)\b", re.I)
@@ -448,6 +478,7 @@ def _generate_report(
             text=text,
             study_caveats=study_caveats,
             chart_link=chart_link,
+            method_current=method_current,
         )
 
     def include_file(identifier: str) -> str:

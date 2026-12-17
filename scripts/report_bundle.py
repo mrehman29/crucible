@@ -24,28 +24,36 @@ an existing file.
 The publisher bundles the generation they reviewed, never whatever ``latest`` holds later.
 First capture it: ``--capture-review DIR`` reads the report once, verifies the whole
 generation, writes exactly the bundle contents to the new folder ``DIR`` (no-overwrite,
-read-only files) and prints the report's SHA-256. Review the files in ``DIR``, then bundle
-that folder with ``--review DIR --expected-report-sha256 <printed digest>``: the folder is
-re-verified in full and its bytes are archived. A report replaced at ``latest`` after the
-capture cannot reach the archive.
+read-only files) and prints two digests of that captured copy: the report's SHA-256 and
+the SHA-256 of its ``MANIFEST.json``, which lists the digest of every file in the folder
+(report, ``FACT_CHECK.md`` and charts) and the provenance. Record both, review the files in
+``DIR``, then bundle that folder with ``--review DIR --expected-report-sha256 <report digest>
+--expected-manifest-sha256 <manifest digest>``. The manifest bytes are checked against the
+pinned digest before anything in the folder is trusted, so any change to any captured file
+(including the fact check and the provenance it states) is refused, and a report replaced at
+``latest`` after the capture cannot reach the archive. If a capture fails, the files it
+wrote are removed; if it was killed, delete ``DIR`` and capture again (a partial folder is
+always refused by ``--review``).
 
 Usage (from the repository root, after ``crucible report``)::
 
     uv run python scripts/report_bundle.py --report report/<study>/latest/summary.md \
         --capture-review review/<study>-summary
-    # review the files in review/<study>-summary, then:
+    # record both printed digests, review the files in review/<study>-summary, then:
     uv run python scripts/report_bundle.py --review review/<study>-summary \
-        --expected-report-sha256 <printed digest> --out <study>-report.tgz
+        --expected-report-sha256 <report digest> \
+        --expected-manifest-sha256 <manifest digest> --out <study>-report.tgz
 
 ``--report R --expected-report-sha256 D --out X`` bundles straight from the report folder
-and refuses any report whose SHA-256 is not ``D``; take ``D`` only from a captured copy you
-reviewed, never by hashing ``latest`` after reviewing it (a writer could replace it between
-the review and the hash).
+and refuses any report whose SHA-256 is not ``D``. It pins the report bytes only (the fact
+check is re-verified against them but not pinned), so it is not the reviewed workflow; take
+``D`` only from a captured copy you reviewed, never by hashing ``latest`` after reviewing it.
 """
 
 from __future__ import annotations
 
 import argparse
+import contextlib
 import gzip
 import hashlib
 import io
@@ -149,13 +157,29 @@ def _srcset_urls(value: str) -> list[str]:
 
 
 class _HtmlReferences(HTMLParser):
-    """URL-valued attributes of raw HTML tags: ``href``, ``src``, ``srcset`` and similar.
+    """URL-valued attributes of raw HTML tags.
 
-    This finds references for the bundle's link rules; it is not an HTML sanitizer (CSS
-    ``url()``, scripts and inline styles are not inspected).
+    Checked as links: ``href``, ``xlink:href``, ``src``, ``poster``, ``data``, ``action``,
+    ``formaction``, ``background``, ``cite``, ``longdesc``, ``usemap``, ``ping`` (a
+    space-separated list) and ``srcset``/``imagesrcset`` candidates. This finds references
+    for the bundle's link rules; it is not an HTML sanitizer: CSS ``url()`` (in ``style``
+    attributes or elements), ``<meta http-equiv="refresh">`` targets and scripts are not
+    inspected. Such references can only dangle; the bundle still holds inventory files only.
     """
 
-    _ATTRIBUTES = {"href", "src", "poster", "data", "action", "formaction", "background"}
+    _ATTRIBUTES = {
+        "href",
+        "xlink:href",
+        "src",
+        "poster",
+        "data",
+        "action",
+        "formaction",
+        "background",
+        "cite",
+        "longdesc",
+        "usemap",
+    }
     _SRCSET = {"srcset", "imagesrcset"}
 
     def __init__(self) -> None:
@@ -168,6 +192,8 @@ class _HtmlReferences(HTMLParser):
                 continue
             if name in self._SRCSET:
                 self.targets.extend(_srcset_urls(value))
+            elif name == "ping":
+                self.targets.extend(value.split())
             elif name in self._ATTRIBUTES:
                 self.targets.append(value.strip(_HTML_SPACE))
 
@@ -397,56 +423,88 @@ def _collect(
 _SAFE_PART = re.compile(r"\A[A-Za-z0-9._-]+\Z")
 
 
-def capture_review(root: Path, report: str, review_dir: Path) -> tuple[Path, str]:
-    """Write the exact bytes that would be bundled to a new review folder; return it and
-    the report's SHA-256.
+def capture_review(root: Path, report: str, review_dir: Path) -> tuple[Path, str, str]:
+    """Write the exact bytes that would be bundled to a new review folder; return it, the
+    report's SHA-256 and the SHA-256 of the folder's MANIFEST.json.
 
     The report is read once and the whole generation is verified (as for a bundle) before
     anything is written. ``review_dir`` must not exist; every file is created exclusively
-    (never replacing one) and read-only. Review that folder, then bundle it with
-    ``--review``: later writes to ``report/<study>/latest`` cannot change what was reviewed.
+    (never replacing one) and read-only. If writing fails, the files written so far and the
+    folder are removed, so a failed capture leaves nothing behind. Review that folder, then
+    bundle it with ``--review`` and both digests: later writes to ``report/<study>/latest``
+    or to the review folder cannot change what is bundled.
     """
     _, files = _collect(root, report, None)
     manifest = json.loads(files["MANIFEST.json"])
     digest = str(manifest["files"][f"{manifest['template']}.md"])
+    manifest_digest = hashlib.sha256(files["MANIFEST.json"]).hexdigest()
     review_dir = review_dir.absolute()
     review_dir.parent.mkdir(parents=True, exist_ok=True)
     try:
         review_dir.mkdir()
     except FileExistsError as exc:
         raise BundleError(f"{review_dir} already exists; choose a new review folder") from exc
-    for name in sorted(files):
-        target = review_dir / name
-        target.parent.mkdir(exist_ok=True)
-        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
-        fd = os.open(target, flags, 0o444)
-        with os.fdopen(fd, "wb") as handle:
-            handle.write(files[name])
-            handle.flush()
-            os.fsync(handle.fileno())
-    return review_dir, digest
+    created: list[Path] = [review_dir]
+    try:
+        for name in sorted(files):
+            target = review_dir / name
+            if not target.parent.exists():
+                target.parent.mkdir()
+                created.append(target.parent)
+            flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+            fd = os.open(target, flags, 0o444)
+            created.append(target)
+            with os.fdopen(fd, "wb") as handle:
+                handle.write(files[name])
+                handle.flush()
+                os.fsync(handle.fileno())
+    except BaseException as exc:
+        # Only what this call created is removed (files first, then folders).
+        for path in reversed(created):
+            with contextlib.suppress(OSError):
+                if path.is_dir() and not path.is_symlink():
+                    path.rmdir()
+                else:
+                    path.unlink()
+        if isinstance(exc, OSError):
+            raise BundleError(
+                f"capture into {review_dir} failed ({exc}); nothing was kept, capture again"
+            ) from exc
+        raise
+    return review_dir, digest, manifest_digest
 
 
 def collect_review(
-    review_dir: Path, *, expected_report_sha256: str
+    review_dir: Path, *, expected_report_sha256: str, expected_manifest_sha256: str
 ) -> tuple[str, dict[str, bytes]]:
     """Return the archive folder name and files of a captured review folder, re-verified.
 
-    The folder must hold exactly the files its MANIFEST.json lists (regular, not symlinked,
-    with those digests), the report must have ``expected_report_sha256``, FACT_CHECK.md must
-    be bound to that report, its inventory must equal the report's local links, and the
-    manifest must be the one the bundler would write for those files.
+    MANIFEST.json must have ``expected_manifest_sha256`` (checked first, before anything it
+    lists is trusted); since it records every file's digest, that pins the whole captured
+    copy, the fact check and its provenance included. The folder must then hold exactly the
+    files it lists (regular, not symlinked, with those digests), the report must have
+    ``expected_report_sha256``, FACT_CHECK.md must be bound to that report, its inventory
+    must equal the report's local links, and the manifest must be the one the bundler would
+    write for those files.
     """
     folder = review_dir.absolute()
     if folder.is_symlink() or not folder.is_dir():
         raise BundleError(f"{review_dir} is not a review folder")
     try:
         manifest_bytes = _regular_file_inside(folder, "MANIFEST.json").read_bytes()
+    except BundleError as exc:
+        raise BundleError(f"{review_dir} has no MANIFEST.json") from exc
+    if hashlib.sha256(manifest_bytes).hexdigest() != expected_manifest_sha256.strip().lower():
+        raise BundleError(
+            "the review folder's MANIFEST.json is not the captured one (its SHA-256 differs "
+            "from --expected-manifest-sha256); a file in the folder was changed after capture"
+        )
+    try:
         manifest = json.loads(manifest_bytes)
         listed = manifest["files"]
         template = manifest["template"]
         report_parts = tuple(str(manifest["report"]).split("/"))
-    except (BundleError, ValueError, KeyError, TypeError) as exc:
+    except (ValueError, KeyError, TypeError) as exc:
         raise BundleError(f"{review_dir} has no valid MANIFEST.json") from exc
     if (
         not isinstance(listed, dict)
@@ -513,9 +571,9 @@ def collect_review(
     return _archive_root(report_parts, template), files
 
 
-def _require_digest(expected_report_sha256: str) -> None:
-    if not _SHA256.fullmatch(expected_report_sha256.strip().lower()):
-        raise BundleError("--expected-report-sha256 must be a 64-character hex SHA-256")
+def _require_digest(value: str, flag: str = "--expected-report-sha256") -> None:
+    if not isinstance(value, str) or not _SHA256.fullmatch(value.strip().lower()):
+        raise BundleError(f"{flag} must be a 64-character hex SHA-256")
 
 
 def create_bundle(root: Path, report: str, out: Path, *, expected_report_sha256: str) -> Path:
@@ -524,10 +582,17 @@ def create_bundle(root: Path, report: str, out: Path, *, expected_report_sha256:
     return _write_archive(archive_root, files, out)
 
 
-def create_bundle_from_review(review_dir: Path, out: Path, *, expected_report_sha256: str) -> Path:
+def create_bundle_from_review(
+    review_dir: Path, out: Path, *, expected_report_sha256: str, expected_manifest_sha256: str
+) -> Path:
     """Bundle exactly the bytes of a captured, reviewed folder (see ``capture_review``)."""
     _require_digest(expected_report_sha256)
-    archive_root, files = collect_review(review_dir, expected_report_sha256=expected_report_sha256)
+    _require_digest(expected_manifest_sha256, "--expected-manifest-sha256")
+    archive_root, files = collect_review(
+        review_dir,
+        expected_report_sha256=expected_report_sha256,
+        expected_manifest_sha256=expected_manifest_sha256,
+    )
     return _write_archive(archive_root, files, out)
 
 
@@ -583,23 +648,43 @@ def main(argv: list[str] | None = None) -> int:
         help="SHA-256 printed by --capture-review for the copy you reviewed; a different "
         "report is refused",
     )
+    parser.add_argument(
+        "--expected-manifest-sha256",
+        help="with --review: the MANIFEST.json SHA-256 printed by --capture-review; any file "
+        "changed in the review folder after capture is refused",
+    )
     parser.add_argument("--root", type=Path, default=Path.cwd(), help="repository root")
     args = parser.parse_args(argv)
     if args.capture_review is not None:
-        if args.report is None or args.out is not None or args.expected_report_sha256:
+        if (
+            args.report is None
+            or args.out is not None
+            or args.expected_report_sha256
+            or args.expected_manifest_sha256
+        ):
             parser.error("--capture-review takes only --report (and --root)")
     elif args.out is None or not args.expected_report_sha256:
         parser.error("bundling needs --out and --expected-report-sha256")
+    elif args.review is not None and not args.expected_manifest_sha256:
+        parser.error("--review needs --expected-manifest-sha256 (printed by --capture-review)")
+    elif args.review is None and args.expected_manifest_sha256:
+        parser.error("--expected-manifest-sha256 applies only to --review")
     out = Path(args.out) if args.out is not None else Path()
     try:
         if args.capture_review is not None:
-            folder, digest = capture_review(args.root.resolve(), args.report, args.capture_review)
+            folder, digest, manifest_digest = capture_review(
+                args.root.resolve(), args.report, args.capture_review
+            )
             print(f"review folder: {folder}")
             print(f"report sha256: {digest}")
+            print(f"manifest sha256: {manifest_digest}")
             return 0
         if args.review is not None:
             path = create_bundle_from_review(
-                args.review, out, expected_report_sha256=args.expected_report_sha256
+                args.review,
+                out,
+                expected_report_sha256=args.expected_report_sha256,
+                expected_manifest_sha256=args.expected_manifest_sha256,
             )
         else:
             path = create_bundle(

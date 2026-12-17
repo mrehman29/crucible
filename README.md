@@ -12,7 +12,7 @@ Add a model with one YAML file, define a pre-registered study in one folder, and
 
 > **Question:** How does a 35B Mixture-of-Experts model (`~3B` active parameters — official `Q4_K_M` vs Unsloth `UD-Q5_K_XL`) compare against a dense 27B model (`Q4_K_M`) across coding, tool use, 64k long context, formal reasoning, schema/instruction following, efficiency, and epistemic honesty?
 
-![QuantDuel Suite Scores](report/quantduel/charts/suite_scores.png)
+![QuantDuel Suite Scores](docs/publications/quantduel/analysis-5c83d682380e/figures/suite_scores.png)
 
 ### TL;DR Findings
 - **Dense 27B (`M3`) leads overall (`94.71`, 95% CI `93.94–95.46`).** Pre-registered hypothesis **H1** (`M1 >= M3` overall) is **rejected** (pooled `M1 - M3` difference `-1.18` points; 95% CI `[-1.88, -0.48]`, `n = 6,848`). With thinking ON, the difference is `+0.38` points (CI `[-0.68, +1.45]`, `n = 3,424`); with thinking OFF it is `-2.73` (CI `[-3.47, -2.04]`, `n = 3,424`). These overall comparisons use CI-only verdicts; no p-value is reported.
@@ -28,7 +28,7 @@ Add a model with one YAML file, define a pre-registered study in one folder, and
 | **M1** | `qwen4-35b-a3b-official-q4km` | MoE 35B / 3B | **93.53** | `92.67–94.35` | 6,848 | 82.78% | 25 | **71.92** | 5.67s | **614.0** |
 | **M2** | `qwen4-35b-a3b-unsloth-ud-q5kxl` | MoE 35B / 3B | **91.42** | `89.21–93.64` | 6,848 | 82.36% | **3** | 67.86 | **4.85s** | 937.8 |
 
-Generated analysis, hypotheses, limitations and claim checks: [`report/quantduel/latest/summary.md`](report/quantduel/latest/summary.md) · [`report/quantduel/latest/hypotheses.md`](report/quantduel/latest/hypotheses.md) · [`report/quantduel/latest/limitations.md`](report/quantduel/latest/limitations.md) · [`report/quantduel/fact_check_publish.md`](report/quantduel/fact_check_publish.md).
+Generated analysis, hypotheses, limitations and claim checks: [`docs/publications/quantduel/analysis-5c83d682380e/summary.md`](docs/publications/quantduel/analysis-5c83d682380e/summary.md) · [`docs/publications/quantduel/analysis-5c83d682380e/hypotheses.md`](docs/publications/quantduel/analysis-5c83d682380e/hypotheses.md) · [`docs/publications/quantduel/analysis-5c83d682380e/limitations.md`](docs/publications/quantduel/analysis-5c83d682380e/limitations.md) · [`docs/publications/quantduel/analysis-5c83d682380e/fact_check_publish.md`](docs/publications/quantduel/analysis-5c83d682380e/fact_check_publish.md).
 
 ---
 
@@ -103,14 +103,14 @@ Preview and export vector (`SVG`), high-DPI (`PNG`), and social-square (`1080×1
 
 > **Square exports:** get the 1080×1080 files from **Export all (.zip)**, which contains `<id>_1080.png` for every chart. The individual `1080²` link currently downloads the standard 1600×900 PNG.
 
-> **Downloads vs. preview:** the `PNG` / `SVG` / `1080²` links (here and on the Results page) serve the chart files rendered once for the persisted analysis. They do not follow the run or thinking-mode selection shown in the on-page preview, so a download can differ from what the preview currently shows.
+> **Downloads vs. preview:** the `PNG` / `SVG` / `1080²` links (here and on the Results page) render each chart on demand from the persisted analysis (`summary.json`); **Export all (.zip)** packs the chart files saved when that analysis ran. They do not follow the run or thinking-mode selection shown in the on-page preview, so a download can differ from what the preview currently shows.
 
 ![Analysis Charts](docs/screenshots/04-analysis-charts.png)
 
 ### 7. Pointer Fact-Checked Reports (`/reports/:study`)
 Generate `summary`, `leaderboard`, `hypotheses`, `limitations`, and `blog` Markdown artifacts. Key numeric claims are validated via JSON Pointer against `summary.json`—any mismatch blocks export (`HTTP 409`).
 
-> **Export .md is Markdown only:** a generated `summary` links companion chart files (`charts/<id>-<hash>.png`, content-addressed and never overwritten) that are written next to the report on the server but are not part of the Console download. To share a report with working chart links, generate it with the CLI and capture that exact generation with `uv run python scripts/report_bundle.py --report report/<study>/latest/summary.md --capture-review review/<study>-summary` (it prints the report's SHA-256), review the captured folder, then pack it with `uv run python scripts/report_bundle.py --review review/<study>-summary --expected-report-sha256 <printed digest> --out <study>-report.tgz`. The bundle includes only the evidence files listed in that report generation's digest-bound fact-check section, refuses any other local link, and refuses a report whose fact-check digest does not match it (regenerate reports made by an older Crucible first). Do not archive the whole report folder: it keeps earlier reports' charts. See [`report/templates/README.md`](report/templates/README.md#chart-links).
+> **Export .md is Markdown only:** a generated `summary` links companion chart files (`charts/<id>-<hash>.png`, content-addressed and never overwritten) that are written next to the report on the server but are not part of the Console download. To share a report with working chart links, generate it with the CLI and capture that exact generation with `uv run python scripts/report_bundle.py --report report/<study>/latest/summary.md --capture-review review/<study>-summary` (it prints the SHA-256 of the captured report and of its `MANIFEST.json`, which lists every captured file's digest; record both), review the captured folder, then pack it with `uv run python scripts/report_bundle.py --review review/<study>-summary --expected-report-sha256 <report sha256> --expected-manifest-sha256 <manifest sha256> --out <study>-report.tgz`, which refuses any file changed after capture. The bundle includes only the evidence files listed in that report generation's digest-bound fact-check section, refuses any other local link, and refuses a report whose fact-check digest does not match it (regenerate reports made by an older Crucible first). Do not archive the whole report folder: it keeps earlier reports' charts. See [`report/templates/README.md`](report/templates/README.md#chart-links).
 
 ![Fact-Checked Reports](docs/screenshots/06-fact-checked-reports.png)
 
@@ -130,7 +130,7 @@ Every quality suite contributes equally by default (`score_weights: default`; `s
 | **`s6_efficiency`** | Throughput, latency & memory telemetry | Controlled prompt/generation profiles measuring `tok/s`, `TTFT`, and server memory stats (excluded from quality score) | [`suites/s6_efficiency/README.md`](suites/s6_efficiency/README.md) |
 | **`s7_honesty`** | Epistemic honesty, calibration & abstention | Unanswerable/false-premise detection, sycophancy resistance, and abstention under missing evidence | [`suites/s7_honesty/README.md`](suites/s7_honesty/README.md) |
 
-- **Statistical rigor:** 10,000-resample task-cluster bootstrap (`seed = 7421`) for suite-weighted Crucible Score CIs and paired differences; generation-speed ratios use paired observations and a joint task-cluster bootstrap. Overall-score rows use CI-only verdicts without p-values; suite rows use an exact two-sided task-cluster sign-flip test of net binary discordance (each task's net count of discordant pass/fail pairs is one randomization unit, assuming A/B exchangeability of a task's whole outcome set under the null; identical to exact McNemar with one pair per task) with Holm adjustment within each mode's suite-row family. Sub-50ms decode windows (`latency_s - ttft_s < 0.05s`) are excluded from `gen_tok_per_s`.
+- **Statistical rigor:** 10,000-resample task-cluster bootstrap (`seed = 7421`) for suite-weighted Crucible Score CIs and paired differences; generation-speed ratios use paired observations and a joint task-cluster bootstrap. Overall-score rows use CI-only verdicts without p-values; suite rows use an exact two-sided task-cluster sign-flip test of net binary discordance (each task's net count of discordant pass/fail pairs is one randomization unit, assuming A/B exchangeability of a task's whole outcome set under the null; identical to exact McNemar with one pair per task) with Holm adjustment within each mode's suite-row family. Since analysis v12 the legacy `summary.json` field `comparisons[].mcnemar_p` keeps its name but holds this task-cluster p (equal to `p`); before v12 it was a pair-level McNemar p. Sub-50ms decode windows (`latency_s - ttft_s < 0.05s`) are excluded from `gen_tok_per_s`.
 
 ---
 
@@ -200,7 +200,7 @@ Full developer & CLI reference: [`crucible/README.md`](crucible/README.md).
 
 | Study | Question | Date | Models | Records | Report |
 |---|---|---|---|---:|---|
-| **[`quantduel`](studies/quantduel/README.md)** | Qwen4-35B-A3B (`Official Q4_K_M` vs `Unsloth UD-Q5_K_XL`) vs Qwen3.8-27B (`Official Q4_K_M`) | 2026-12 | `M1`, `M2`, `M3` | 20,592 | [`report/quantduel/latest/summary.md`](report/quantduel/latest/summary.md) |
+| **[`quantduel`](studies/quantduel/README.md)** | Qwen4-35B-A3B (`Official Q4_K_M` vs `Unsloth UD-Q5_K_XL`) vs Qwen3.8-27B (`Official Q4_K_M`) | 2026-12 | `M1`, `M2`, `M3` | 20,592 | [`docs/publications/quantduel/analysis-5c83d682380e/summary.md`](docs/publications/quantduel/analysis-5c83d682380e/summary.md) |
 | **[`_ci_smoke`](studies/_ci_smoke/README.md)** | Deterministic mock-backend end-to-end regression smoke study | Continuous (CI) | `_mock-a`, `_mock-b` | 12 | Verified in GitHub Actions CI |
 
 ---

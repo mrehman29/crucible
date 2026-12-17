@@ -180,8 +180,17 @@ def load_raw_yaml(path: Path) -> tuple[str, dict[str, Any]]:
 
 
 def parse_raw_yaml(raw_text: str, path: Path | str) -> dict[str, Any]:
-    """Parse YAML text already read from ``path`` into a top-level mapping."""
-    parsed = yaml.safe_load(raw_text)
+    """Parse YAML text already read from ``path`` into a top-level mapping.
+
+    A syntax error is a ``ConfigError`` naming the file and position only: the parser's own
+    message quotes the offending source lines, which may hold secrets, so it is not kept.
+    """
+    try:
+        parsed = yaml.safe_load(raw_text)
+    except yaml.YAMLError as exc:
+        mark = getattr(exc, "problem_mark", None)
+        where = f" at line {mark.line + 1}, column {mark.column + 1}" if mark is not None else ""
+        raise ConfigError(f"{path}: invalid YAML syntax{where}") from None
     if parsed is None:
         parsed = {}
     if not isinstance(parsed, dict):

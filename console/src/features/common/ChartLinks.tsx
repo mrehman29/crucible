@@ -2,12 +2,13 @@ import { useId } from 'react';
 import { apiUrl } from '../../api/client';
 
 /**
- * Why the downloads can differ from the preview: the engine renders chart files once per
- * persisted analysis, whatever run scope that analysis was computed for. The chart endpoint
- * takes no run or mode parameter, so the files do not follow the page's run/thinking selection.
+ * Why the downloads can differ from the preview: each chart download is rendered on demand
+ * from the persisted analysis summary (the ZIP packs the files saved with that analysis),
+ * whatever run scope it was computed for. The chart endpoint takes no run or mode parameter,
+ * so downloads do not follow the page's run/thinking selection.
  */
 export const PERSISTED_CHART_NOTE =
-  'Downloads are the chart files of the persisted analysis; they do not follow the run or thinking-mode selection shown in the preview.';
+  'Downloads are rendered on demand from the persisted analysis (the ZIP holds the chart files saved with it); they do not follow the run or thinking-mode selection shown in the preview.';
 
 /** Accessible name for one download link; it starts with the visible format label. */
 export function chartLinkLabel(format: string, subject = 'analysis chart'): string {

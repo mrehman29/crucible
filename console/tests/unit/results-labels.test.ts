@@ -1,5 +1,5 @@
 import { pairedDifferencesCaption, SUITE_COMPARISON_DOWNLOAD } from '../../src/features/charts/Charts';
-import { comparisonForestSub } from '../../src/features/comparisons/Comparisons';
+import { comparisonForestSub, rowVerdict } from '../../src/features/comparisons/Comparisons';
 import { chartLinkLabel } from '../../src/features/common/ChartLinks';
 import { REPORT_EXPORT_NOTE } from '../../src/features/reports/Reports';
 import { describe, expect, it } from 'vitest';
@@ -99,5 +99,23 @@ describe('Results error scope', () => {
     for (const modes of [['off'], []]) {
       expect(errorsScope(modes)).toEqual({ pooled: false, note: null, csvColumn: 'errors' });
     }
+  });
+});
+
+describe('comparison row verdicts', () => {
+  const row = { metric: 's5_ifeval', diff: 2.0, ci: [1.0, 3.0] as [number, number], p: 0.001, pHolm: 0.004 };
+  it('names the server direction when it agrees', () => {
+    expect(rowVerdict({ ...row, verdict: 'a_higher', reason: null }, 'M1', 'M3')).toEqual({ status: 'pass', text: 'M1 better' });
+  });
+  it('never re-creates a winner the server withheld', () => {
+    const v = rowVerdict({ ...row, verdict: 'no_significant_difference', reason: 'direction withheld: disagree' }, 'M1', 'M3');
+    expect(v.status).toBe('inconclusive');
+    expect(v.text).toContain('direction withheld');
+    expect(v.title).toBe('direction withheld: disagree');
+    expect(rowVerdict({ ...row, verdict: 'no_significant_difference', reason: null }, 'M1', 'M3').status).toBe('inconclusive');
+  });
+  it('keeps the conservative client gates for payloads without a verdict', () => {
+    expect(rowVerdict({ ...row, verdict: null, reason: null }, 'M1', 'M3').text).toBe('M1 better');
+    expect(rowVerdict({ ...row, ci: [-1, 3], verdict: null, reason: null }, 'M1', 'M3').status).toBe('inconclusive');
   });
 });

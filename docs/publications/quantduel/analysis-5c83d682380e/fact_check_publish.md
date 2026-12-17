@@ -1,6 +1,6 @@
 # QuantDuel Key Claims: Source Check
 
-Source: `results/quantduel/analysis/summary.json` (fingerprint `b3d6bf397d44d46738a24c321e92b293ab2bc58024520354759ab46d935fdaeb`, analysis `wp6-analysis-v12`, 20,592 records). This table covers the headline publication claims; it is not a claim that every sentence in external drafts is mechanically validated.
+Source: `results/quantduel/analysis/summary.json` (fingerprint `5c83d682380eec427a3d2a0a17d1ae2a7d8504ad46fa8b0c6bdcaccace1cf1e1`, analysis `wp6-analysis-v13`, 20,592 records). This table covers the headline publication claims; it is not a claim that every sentence in external drafts is mechanically validated.
 
 | Claim | JSON source | Persisted value |
 |---|---|---|
@@ -25,6 +25,7 @@ Source: `results/quantduel/analysis/summary.json` (fingerprint `b3d6bf397d44d467
 
 - H1 is rejected on the pooled estimate. Overall-score rows use bootstrap CIs only; their `p` and `p_holm` fields are null. Suite-level rows use an exact task-cluster sign-flip test of net binary discordance (each task, with its seeds and, pooled, both modes, is one randomization unit; it assumes A/B exchangeability of a task's outcomes under the null) and Holm adjustment within each mode's family of suite rows.
 - Post-hoc test change (v11 to v12): after the results were seen, the suite-row test changed from a pair-level exact McNemar test, which treated every seed and mode repeat as independent, to the task-cluster test. Scores, differences, CIs, n and hypothesis verdicts are unchanged; suite-row p-values changed. Two thinking-on `s5_ifeval` verdicts changed: C1 (M1 vs M3) from `a_higher` (Holm p 0.000917) to `no_significant_difference` (Holm p 0.174), and C2 (M2 vs M1) from `no_significant_difference` (Holm p 0.0736) to `a_higher` (Holm p 0.0490). The C2 verdict is borderline (just below 0.05); do not present it as a robust finding. Other cited Holm p-values changed without changing direction (C2 s4 8.1e-08 to 1.18e-06, C2 s7 6.19e-05 to 8.01e-04).
+- Analysis v13 (no change to any value in this table): a suite row now names a direction only when the mean-score difference and the exact-pass net discordance favor the same model, and `summary.json` records `analysis_version` and `requested_scope`. In this analysis seven suite rows have opposite directions and one has zero net discordance; all eight were already `no_significant_difference`, so no verdict changed. The fingerprint changed only because the analysis version is part of it.
 - H2's filter is post-hoc. The unfiltered pooled speed ratio was about 0.86× (H2 rejected); the result after excluding decode windows under 50ms is 2.54× (H2 supported). All thinking-off S6 speed rows (8 per model) are filtered out.
 - Speed exclusions also include invalid/error records and zero-token completions. The excluded count is not solely the 50ms filter. A raw audit found 14 short-completion rows above 10,000 tok/s (2–19 completion tokens); all 116 window-excluded rows contained 2–47 tokens (median 7).
 - The 64k long-context bucket combines needle retrieval, multi-hop and aggregation tasks. Do not describe its aggregate as needle-only accuracy.

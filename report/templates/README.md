@@ -63,9 +63,11 @@ generation into a new review folder, review that folder, and bundle it:
 uv run crucible report --study studies/<study> --template summary
 uv run python scripts/report_bundle.py --report report/<study>/latest/summary.md \
   --capture-review review/<study>-summary
-# prints the report's sha256; review the files in review/<study>-summary, then:
+# prints "report sha256" and "manifest sha256" for that captured copy: record both now,
+# then review the files in review/<study>-summary and bundle the same folder:
 uv run python scripts/report_bundle.py --review review/<study>-summary \
-  --expected-report-sha256 <printed digest> --out <study>-report.tgz
+  --expected-report-sha256 <report sha256> \
+  --expected-manifest-sha256 <manifest sha256> --out <study>-report.tgz
 ```
 
 The capture reads the report once, verifies the whole generation (as below) and writes
@@ -73,11 +75,21 @@ exactly the files the archive will hold to a folder that must not exist yet, eac
 exclusively and read-only, so what you review is what is shipped. Do not review
 `latest/summary.md` and hash it afterwards: another writer (for example a pooled analysis
 that includes private-seed runs) can complete a different, internally consistent report at
-that path between your review and the hash. Bundling the review folder re-verifies it in
-full (exact file set, digests, the report digest you pass, the fact-check binding, the
-inventory and the manifest) and refuses any change. `--report ... --expected-report-sha256`
-still bundles straight from the report folder, refusing any other report; take its digest
-only from a captured copy you reviewed.
+that path between your review and the hash. Both digests describe the captured copy, and
+both are required by `--review` (there is no fallback without the manifest digest).
+`MANIFEST.json` lists the SHA-256 of every file in the folder (the report, `FACT_CHECK.md`
+and each chart) and the provenance (run id, inputs fingerprint) read from the fact check,
+so pinning its digest pins the whole captured copy. Bundling checks the manifest against
+that digest first, before trusting anything it lists, then re-verifies the folder in full
+(exact file set, file digests, the report digest, the fact-check binding, the inventory and
+the manifest being the one the bundler would write). Any change made in the review folder
+after capture is refused, including an edit to `FACT_CHECK.md` with a recomputed,
+self-consistent manifest. If a capture fails, the files it wrote are removed; if it was
+killed part-way, delete the folder and capture again (`--review` always refuses a partial
+folder). `--report ... --expected-report-sha256` still bundles straight from the report
+folder: it pins the report bytes only (the fact-check section is re-verified against the
+report, not pinned), so it is not the reviewed workflow; take its digest only from a
+captured copy you reviewed.
 
 Do not archive the whole report folder. Because charts are never overwritten, the folder
 keeps the companion charts of every earlier report generated there, and those can show
@@ -114,10 +126,14 @@ listed: there is no way to register other evidence files, so link supporting mat
 URL instead of shipping it in the bundle. Links are found with a CommonMark parser (inline
 and reference-style links and images; code spans and code blocks are ignored). Raw HTML,
 which Markdown and study caveats pass through, is read with Python's HTML parser: local
-`href`, `src` and `srcset`/`imagesrcset` candidates (parsed per the HTML candidate grammar:
-any HTML whitespace separates descriptors, and a `data:` URL stays whole) count as links
-under the same rule. This is a reference check, not an HTML sanitizer: CSS `url()` and
-scripts are not inspected. The archive is
+`href`, `xlink:href`, `src`, `poster`, `data`, `action`, `formaction`, `background`,
+`cite`, `longdesc`, `usemap`, each URL of `ping`, and `srcset`/`imagesrcset` candidates
+(parsed per the HTML candidate grammar: any HTML whitespace separates descriptors, and a
+`data:` URL stays whole) count as links under the same rule. This is a reference check, not
+an HTML sanitizer: CSS `url()` (in `style` attributes or elements), `<meta
+http-equiv="refresh">` targets and scripts are not inspected. Such a reference can only
+dangle in the bundle; it cannot add a file, because the archive holds inventory files
+only. The archive is
 deterministic (sorted members, zero timestamps).
 
 Report writers publish one at a time per study (a separate exclusive publication lock,
@@ -134,3 +150,17 @@ A companion file that already exists with different bytes blocks generation with
 instead of being overwritten: inspect or move that file; do not delete evidence that an
 earlier report links to. There is no Markdown-only generation mode yet (follow-up
 FU-REPORT-MARKDOWN-ONLY); a template other than `summary` writes no companion charts.
+
+## Publishing a reviewed generation
+
+`report/<study>/<run>/` (including the default `latest`) is runtime output: every
+`crucible report` may replace it, and Git ignores it. Nothing under `report/` except these
+templates is tracked. A reviewed release lives outside the runtime root, in
+`docs/publications/<study>/<generation>/`, with `<generation>` named after the analysis it
+describes (QuantDuel: `analysis-<first 12 hex of the inputs fingerprint>`). Copy the
+reviewed reports, their `fact_check.md` and the content-addressed `charts/` they link into
+that new folder unchanged (relative chart links keep working), check that each report's
+SHA-256 equals the digest its `fact_check.md` section records, and add the folder
+explicitly. A later regeneration writes only to `report/`, so it can never modify a
+published copy. To share one report as an archive, use the capture and bundle workflow
+above on the runtime generation, not on the published folder.

@@ -604,7 +604,7 @@ def test_quantduel_caveats_state_the_post_hoc_filter_and_known_gaps() -> None:
         )
     )
     # Bound to the exact analysis snapshot of the tracked published report.
-    published = (REPO_ROOT / "report/quantduel/latest/summary.md").read_text(encoding="utf-8")
+    published = (_published_quantduel() / "summary.md").read_text(encoding="utf-8")
     match = re.search(r"\*\*Inputs fingerprint:\*\* `([0-9a-f]{64})`", published)
     assert match is not None
     assert bound == match.group(1)
@@ -1141,6 +1141,11 @@ def test_cache_hit_after_a_move_records_the_new_source_paths(
     monkeypatch.chdir(moved)
     summary_path = moved / "results/_ci_smoke/analysis/summary.json"
     charts_before = sorted(p.name for p in (summary_path.parent / "charts").iterdir())
+
+    def no_recompute(*args: Any, **kwargs: Any) -> Any:
+        raise AssertionError("a moved checkout with unchanged inputs must hit the cache")
+
+    monkeypatch.setattr(analysis, "analyze_dataset", no_recompute)
     cached = analysis.analyze_study(
         study="_ci_smoke",
         run_id="run1",
@@ -1487,3 +1492,146 @@ def test_captured_too_small_ctx_len_fails_joint_validation_even_if_restored_on_d
     with pytest.raises(AnalysisError, match="exceeds min model ctx_len=4096"):
         load()
     assert model_file.read_text(encoding="utf-8") == valid  # the disk now says 8192
+
+
+def test_summary_records_its_version_and_requested_scope(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _fixture_root(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    ctx = ServiceContext(root_dir=tmp_path)
+    scoped = get_analysis(ctx, "_ci_smoke", run_id="run1")
+    assert scoped["analysis_version"] == analysis.ANALYSIS_VERSION
+    assert scoped["requested_scope"] == {"kind": "run", "run_id": "run1"}
+    # A pooled analysis of a one-run study: the data come from run1, the scope is pooled.
+    pooled = get_analysis(ctx, "_ci_smoke")
+    assert pooled["run_id"] == "run1"
+    assert pooled["requested_scope"] == {"kind": "pooled"}
+    on_disk = json.loads(
+        (tmp_path / "results/_ci_smoke/analysis/summary.json").read_text(encoding="utf-8")
+    )
+    assert on_disk["requested_scope"] == {"kind": "pooled"}
+    assert on_disk["analysis_version"] == analysis.ANALYSIS_VERSION
+
+
+def test_run_scoped_report_refuses_a_pooled_analysis_before_applying_caveats(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _fixture_root(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    ctx = ServiceContext(root_dir=tmp_path)
+    pooled = get_analysis(ctx, "_ci_smoke")
+    _write_caveats(tmp_path, "Pooled-only caveat.\n", fingerprint=pooled["inputs_fingerprint"])
+    # Same data, same inferred run id, but the export asks for run1: refused, nothing written.
+    with pytest.raises(ServiceError, match="requested for all runs pooled") as excinfo:
+        reports.generate_report(ctx, "_ci_smoke", template="limitations", run_id="run1")
+    assert excinfo.value.status_code == 409
+    assert not (tmp_path / "report/_ci_smoke/run1").exists()
+    # The pooled report applies the caveats bound to the pooled analysis.
+    pooled_report = reports.generate_report(ctx, "_ci_smoke", template="limitations")
+    assert "Pooled-only caveat." in pooled_report["content"]
+    # Explicit run -> its own scope and fingerprint: the pooled caveats are not applied.
+    scoped = get_analysis(ctx, "_ci_smoke", run_id="run1")
+    assert scoped["inputs_fingerprint"] != pooled["inputs_fingerprint"]
+    scoped_report = reports.generate_report(ctx, "_ci_smoke", template="limitations", run_id="run1")
+    assert "Pooled-only caveat." not in scoped_report["content"]
+
+
+@pytest.mark.parametrize("version", [None, "wp6-analysis-v11", "wp6-analysis-v12", "not-a-version"])
+def test_reports_do_not_claim_the_current_method_for_unknown_analysis_versions(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, version: str | None
+) -> None:
+    _fixture_root(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    ctx = ServiceContext(root_dir=tmp_path)
+    get_analysis(ctx, "_ci_smoke", run_id="run1")
+    current = reports.generate_report(ctx, "_ci_smoke", template="summary", run_id="run1")
+    assert "task-cluster sign-flip" in current["content"]
+    assert "Inference method not recorded" not in current["content"]
+    summary_path = tmp_path / "results/_ci_smoke/analysis/summary.json"
+    summary = json.loads(summary_path.read_text(encoding="utf-8"))
+    summary.pop("requested_scope")
+    summary.pop("analysis_version")
+    if version is not None:
+        summary["analysis_version"] = version
+    summary_path.write_text(json.dumps(summary), encoding="utf-8")
+    # Strict run-scoped export: the scope is unknown, so it is refused with a rerun command.
+    with pytest.raises(ServiceError, match="does not record its requested scope") as excinfo:
+        reports.generate_report(ctx, "_ci_smoke", template="summary", run_id="run1")
+    assert excinfo.value.status_code == 409
+    assert "crucible analyze --study _ci_smoke --run-id run1 --force" in str(excinfo.value)
+    for template in ("summary", "limitations"):
+        legacy = reports.generate_report(ctx, "_ci_smoke", template=template)
+        assert "task-cluster" not in legacy["content"], template
+        assert "not recorded" in legacy["content"], template
+
+
+PUBLICATIONS = REPO_ROOT / "docs/publications/quantduel"
+
+
+def _published_quantduel() -> Path:
+    """The single reviewed QuantDuel publication folder (outside the runtime report root)."""
+    folders = [p for p in PUBLICATIONS.iterdir() if p.is_dir()]
+    assert len(folders) == 1, folders
+    return folders[0]
+
+
+def test_runtime_report_root_tracks_only_templates() -> None:
+    import subprocess
+
+    try:
+        listed = subprocess.run(
+            ["git", "ls-files", "report"],
+            cwd=REPO_ROOT,
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.split()
+    except (OSError, subprocess.CalledProcessError):
+        pytest.skip("not a git checkout")
+    assert listed, "expected tracked report templates"
+    # Every report/<study>/<run>/ path (charts, latest, release ...) is a legal runtime
+    # destination, so no curated file may be tracked there.
+    assert [path for path in listed if not path.startswith("report/templates/")] == []
+
+
+def test_published_quantduel_generation_is_self_consistent() -> None:
+    folder = _published_quantduel()
+    summary = (folder / "summary.md").read_text(encoding="utf-8")
+    match = re.search(r"\*\*Inputs fingerprint:\*\* `([0-9a-f]{64})`", summary)
+    assert match is not None
+    assert folder.name == f"analysis-{match.group(1)[:12]}"
+    fact_check = (folder / "fact_check.md").read_text(encoding="utf-8")
+    recorded = dict(re.findall(r"Report file: `([^`]+)` sha256 `([0-9a-f]{64})`", fact_check))
+    for name in ("summary.md", "hypotheses.md", "limitations.md", "leaderboard.md"):
+        data = (folder / name).read_bytes()
+        assert hashlib.sha256(data).hexdigest() == recorded[name], name
+        for link in re.findall(r"\]\((charts/[^)\s]+)\)", data.decode("utf-8")):
+            assert (folder / link).is_file(), (name, link)
+    caveats_bound, _ = reports.split_caveats_binding(
+        (REPO_ROOT / "studies/quantduel" / reports.STUDY_CAVEATS_FILENAME).read_text(
+            encoding="utf-8"
+        )
+    )
+    assert caveats_bound == match.group(1)
+    readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
+    rel = folder.relative_to(REPO_ROOT).as_posix()
+    assert f"{rel}/summary.md" in readme and f"{rel}/figures/suite_scores.png" in readme
+    assert "report/quantduel/" not in readme
+
+
+def test_report_generation_never_writes_a_published_copy(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _fixture_root(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    published = tmp_path / "docs/publications/_ci_smoke/analysis-x"
+    published.mkdir(parents=True)
+    (published / "summary.md").write_text("reviewed\n", encoding="utf-8")
+    ctx = ServiceContext(root_dir=tmp_path)
+    get_analysis(ctx, "_ci_smoke", run_id="run1")
+    reports.generate_report(ctx, "_ci_smoke", template="summary", run_id="run1")
+    get_analysis(ctx, "_ci_smoke")
+    reports.generate_report(ctx, "_ci_smoke", template="summary")
+    assert (published / "summary.md").read_text(encoding="utf-8") == "reviewed\n"
+    assert sorted(p.name for p in published.iterdir()) == ["summary.md"]

@@ -263,3 +263,37 @@ def test_same_fingerprint_with_a_new_payload_gets_its_own_snapshot(
     assert second.name.startswith(first.name[: len("public-pub1-") + 16])
     # The earlier immutable snapshot is untouched.
     assert first.read_text(encoding="utf-8") == first_text
+
+
+def test_identical_existing_snapshot_is_made_read_only(tmp_path: Path) -> None:
+    target = tmp_path / "snap.json"
+    target.write_text("{}\n", encoding="utf-8")
+    target.chmod(0o644)
+    assert snapshot_tool.write_immutable(tmp_path, "snap.json", "{}\n") == target
+    mode = stat.S_IMODE(target.stat().st_mode)
+    assert mode & 0o222 == 0 and mode & stat.S_IRUSR
+    assert target.read_text(encoding="utf-8") == "{}\n"
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["snap.json"]  # no temp left
+
+
+def test_existing_snapshot_with_other_content_is_refused_unchanged(tmp_path: Path) -> None:
+    target = tmp_path / "snap.json"
+    target.write_text('{"a": 1}\n', encoding="utf-8")
+    target.chmod(0o644)
+    with pytest.raises(snapshot_tool.SnapshotError, match="different content"):
+        snapshot_tool.write_immutable(tmp_path, "snap.json", "{}\n")
+    assert target.read_text(encoding="utf-8") == '{"a": 1}\n'
+    assert stat.S_IMODE(target.stat().st_mode) == 0o644
+
+
+def test_existing_snapshot_symlink_is_refused_without_touching_its_target(tmp_path: Path) -> None:
+    elsewhere = tmp_path / "elsewhere.json"
+    elsewhere.write_text("{}\n", encoding="utf-8")
+    elsewhere.chmod(0o644)
+    out = tmp_path / "out"
+    out.mkdir()
+    (out / "snap.json").symlink_to(elsewhere)
+    with pytest.raises(snapshot_tool.SnapshotError, match="not a regular file"):
+        snapshot_tool.write_immutable(out, "snap.json", "{}\n")
+    assert stat.S_IMODE(elsewhere.stat().st_mode) == 0o644
+    assert (out / "snap.json").is_symlink()

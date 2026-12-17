@@ -129,8 +129,12 @@ def load_dataset(
             if not model_path.is_file():
                 continue  # likewise: an existing study with a missing model is a 422
             try:
+                # Read the contained target once, but validate its id against the logical
+                # name the study references (models/<id>.yaml), not the target's file name:
+                # an in-root alias A.yaml -> B.yaml must not pass as model A with id B.
                 model_specs[model_id] = model_spec_from_text(
-                    read_config(model_path, f"models/{model_id}.yaml"), model_path
+                    read_config(model_path, f"models/{model_id}.yaml"),
+                    resolved_models / f"{model_id}.yaml",
                 )
             except (ConfigError, ValueError) as exc:
                 raise AnalysisError(f"Invalid model configuration: {exc}") from exc

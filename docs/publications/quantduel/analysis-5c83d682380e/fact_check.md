@@ -1,67 +1,8 @@
 # Fact Check
 
-## blog
-
-Report file: `blog.md` sha256 `547bf1ff079a397e6bb20410de0d80be93397c43871ca0de225716830cf0b6bc`
-Evidence files: 0
-
-| Claim | Source | Value | Status |
-|---|---|---:|---|
-| Total results | `/total_results` | 20592 | match |
-| Inputs fingerprint | `/inputs_fingerprint` | b3d6bf397d44d46738a24c321e92b293ab2bc58024520354759ab46d935fdaeb | match |
-| M1 score | `/leaderboard/0/score` | 93.53131742063493 | match |
-| M1 CI low | `/leaderboard/0/ci/0` | 92.67218609126984 | match |
-| M1 CI high | `/leaderboard/0/ci/1` | 94.34606055555558 | match |
-| M1 graded results | `/leaderboard/0/n` | 6848 | match |
-| M1 pass rate | `/leaderboard/0/pass_rate` | 0.8278329439252337 | match |
-| M1 errors | `/leaderboard/0/error_total` | 25 | match |
-| M1 tok/s | `/leaderboard/0/efficiency/gen_tok_per_s` | 71.92004798943353 | match |
-| M2 score | `/leaderboard/1/score` | 91.41538774305555 | match |
-| M2 CI low | `/leaderboard/1/ci/0` | 89.2066444593254 | match |
-| M2 CI high | `/leaderboard/1/ci/1` | 93.63706993716933 | match |
-| M2 graded results | `/leaderboard/1/n` | 6848 | match |
-| M2 pass rate | `/leaderboard/1/pass_rate` | 0.8235981308411215 | match |
-| M2 errors | `/leaderboard/1/error_total` | 3 | match |
-| M2 tok/s | `/leaderboard/1/efficiency/gen_tok_per_s` | 67.85803126369626 | match |
-| M3 score | `/leaderboard/2/score` | 94.707990244709 | match |
-| M3 CI low | `/leaderboard/2/ci/0` | 93.93814484126983 | match |
-| M3 CI high | `/leaderboard/2/ci/1` | 95.45798197751321 | match |
-| M3 graded results | `/leaderboard/2/n` | 6848 | match |
-| M3 pass rate | `/leaderboard/2/pass_rate` | 0.9065420560747663 | match |
-| M3 errors | `/leaderboard/2/error_total` | 63 | match |
-| M3 tok/s | `/leaderboard/2/efficiency/gen_tok_per_s` | 28.305220172567598 | match |
-| H1 pooled n | `/hypotheses/0/evidence/0/n` | 6848 | match |
-| H1 pooled CI | `/hypotheses/0/evidence/0/ci` | [-1.8847193121693238, -0.47921044312168704] | match |
-| H1 on n | `/hypotheses/0/evidence/1/n` | 3424 | match |
-| H1 on CI | `/hypotheses/0/evidence/1/ci` | [-0.6767136772486708, 1.4454516534391786] | match |
-| H1 off n | `/hypotheses/0/evidence/2/n` | 3424 | match |
-| H1 off CI | `/hypotheses/0/evidence/2/ci` | [-3.465840462962973, -2.0405108862433963] | match |
-| H2 pooled n | `/hypotheses/1/evidence/0/n` | 6687 | match |
-| H2 pooled CI | `/hypotheses/1/evidence/0/ci` | [2.5020969312314385, 2.5686038319821507] | match |
-| H2 on n | `/hypotheses/1/evidence/1/n` | 3406 | match |
-| H2 on CI | `/hypotheses/1/evidence/1/ci` | [2.1688576020804655, 2.2381234516055812] | match |
-| H2 off n | `/hypotheses/1/evidence/2/n` | 3281 | match |
-| H2 off CI | `/hypotheses/1/evidence/2/ci` | [2.895906085490447, 3.0098372616940696] | match |
-| Errors | `/errors` | {'timeout': 91} | match |
-| Surprises | `/surprises` | - M1 / s3v1-aggregation-L4096-Duni-000: score=0.0; error=none; output=outputs/quantduel-m1-public/s3v1-aggregation-L4096-Duni-000__qwen4-35b-a3b-official-q4km__t0__s1.json<br>- M2 / s2-single-0000: score=0.0; error=none; output=outputs/quantduel-m2-public/s2-single-0000__qwen4-35b-a3b-unsloth-ud-q5kxl__t0__s2.json<br>- M3 / s3v1-aggregation-L4096-Duni-002: score=0.0; error=none; output=outputs/quantduel-m3-public/s3v1-aggregation-L4096-Duni-002__qwen3.8-27b-official-q4km__t0__s1.json<br>- M1 / s3v1-aggregation-L4096-Duni-003: score=0.0; error=none; output=outputs/quantduel-m1-public/s3v1-aggregation-L4096-Duni-003__qwen4-35b-a3b-official-q4km__t0__s1.json<br>- M2 / s3v1-aggregation-L16384-Duni-001: score=0.0; error=none; output=outputs/quantduel-m2-public/s3v1-aggregation-L16384-Duni-001__qwen4-35b-a3b-unsloth-ud-q5kxl__t0__s1.json<br>- M3 / s3v1-multi_hop-L4096-D50-002: score=0.0; error=none; output=outputs/quantduel-m3-public/s3v1-multi_hop-L4096-D50-002__qwen3.8-27b-official-q4km__t0__s1.json<br>- M1 / s3v1-aggregation-L4096-Duni-005: score=0.0; error=none; output=outputs/quantduel-m1-public/s3v1-aggregation-L4096-Duni-005__qwen4-35b-a3b-official-q4km__t0__s1.json<br>- M2 / s3v1-aggregation-L16384-Duni-006: score=0.0; error=none; output=outputs/quantduel-m2-public/s3v1-aggregation-L16384-Duni-006__qwen4-35b-a3b-unsloth-ud-q5kxl__t0__s1.json<br>- M3 / s4v1-logic_grid-l1-004: score=0.0; error=none; output=outputs/quantduel-m3-public/s4v1-logic_grid-l1-004__qwen3.8-27b-official-q4km__t1__s3.json<br>- M1 / s3v1-aggregation-L4096-Duni-005: score=0.0; error=none; output=outputs/quantduel-m1-public/s3v1-aggregation-L4096-Duni-005__qwen4-35b-a3b-official-q4km__t0__s2.json | match |
-| Total results covered by these limitations | `/total_results` | 20592 | match |
-| Study caveat /hypotheses/H2/observed | `/hypotheses/H2/observed` | 2.5352934494235946 | match |
-| Study caveat /hypotheses/H2/verdict | `/hypotheses/H2/verdict` | supported | match |
-| Study caveat /comparison_summaries/on/0/rows/5/verdict | `/comparison_summaries/on/0/rows/5/verdict` | no_significant_difference | match |
-| Study caveat /comparison_summaries/on/0/rows/5/p_holm | `/comparison_summaries/on/0/rows/5/p_holm` | 0.17424093668787577 | match |
-| Study caveat /comparison_summaries/on/1/rows/5/verdict | `/comparison_summaries/on/1/rows/5/verdict` | a_higher | match |
-| Study caveat /comparison_summaries/on/1/rows/5/p_holm | `/comparison_summaries/on/1/rows/5/p_holm` | 0.049005792685757665 | match |
-| Study caveat /modes_stats/all/M1/suites/s1_coding/tasks | `/modes_stats/all/M1/suites/s1_coding/tasks` | 2 | match |
-| Study caveat /modes_stats/all/M1/suites/s1_coding/n | `/modes_stats/all/M1/suites/s1_coding/n` | 16 | match |
-| Study caveat /modes_stats/all/M1/suites/s2_tools/tasks | `/modes_stats/all/M1/suites/s2_tools/tasks` | 2 | match |
-| Study caveat /modes_stats/all/M1/suites/s2_tools/n | `/modes_stats/all/M1/suites/s2_tools/n` | 16 | match |
-| Study-specific caveats | `studies/quantduel/limitations.md` | applied: bound to inputs fingerprint b3d6bf397d44d46738a24c321e92b293ab2bc58024520354759ab46d935fdaeb | applied |
-| Study-authored caveat numbers (not in summary.json) | `studies/quantduel/limitations.md` | 0.05, 50, 0.86, 8, 0.000917, 0.0736, 0.0, 0, 65,536, 15.47 | authored |
-| Comparative wording | `` |  | wording |
-
 ## hypotheses
 
-Report file: `hypotheses.md` sha256 `f66fa7baef9078a9952b2081f0000b6a88ccbe1f037ff3eda39d5907bc9352d9`
+Report file: `hypotheses.md` sha256 `d50bdcb7160f67c31b7ef807a16fc58dbc3d4abbf7367aa04b3f1e8801507350`
 Evidence files: 0
 
 | Claim | Source | Value | Status |
@@ -88,7 +29,7 @@ Evidence files: 0
 | H2 on CI | `/hypotheses/1/evidence/1/ci` | [2.1688576020804655, 2.2381234516055812] | match |
 | H2 off n | `/hypotheses/1/evidence/2/n` | 3281 | match |
 | H2 off CI | `/hypotheses/1/evidence/2/ci` | [2.895906085490447, 3.0098372616940696] | match |
-| Study-specific caveats | `studies/quantduel/limitations.md` | applied: bound to inputs fingerprint b3d6bf397d44d46738a24c321e92b293ab2bc58024520354759ab46d935fdaeb | applied |
+| Study-specific caveats | `studies/quantduel/limitations.md` | applied: bound to inputs fingerprint 5c83d682380eec427a3d2a0a17d1ae2a7d8504ad46fa8b0c6bdcaccace1cf1e1 | applied |
 | Study-authored caveat numbers (not in summary.json) | `studies/quantduel/limitations.md` | 0.05, 50, 0.86, 8, 0.000917, 0.0736, 0.0, 0, 65,536, 15.47 | authored |
 | Comparative wording | `` |  | wording |
 
@@ -123,7 +64,7 @@ Evidence files: 0
 
 ## limitations
 
-Report file: `limitations.md` sha256 `e35bc51ee2184167a3b64a63f7edf203ba838cfd35275a342c5ec337a167fb4a`
+Report file: `limitations.md` sha256 `030f9d1cb26f7301a48199271814d4a81530e912bc265709ecb7c6ac1915c800`
 Evidence files: 0
 
 | Claim | Source | Value | Status |
@@ -139,12 +80,12 @@ Evidence files: 0
 | Study caveat /modes_stats/all/M1/suites/s1_coding/n | `/modes_stats/all/M1/suites/s1_coding/n` | 16 | match |
 | Study caveat /modes_stats/all/M1/suites/s2_tools/tasks | `/modes_stats/all/M1/suites/s2_tools/tasks` | 2 | match |
 | Study caveat /modes_stats/all/M1/suites/s2_tools/n | `/modes_stats/all/M1/suites/s2_tools/n` | 16 | match |
-| Study-specific caveats | `studies/quantduel/limitations.md` | applied: bound to inputs fingerprint b3d6bf397d44d46738a24c321e92b293ab2bc58024520354759ab46d935fdaeb | applied |
+| Study-specific caveats | `studies/quantduel/limitations.md` | applied: bound to inputs fingerprint 5c83d682380eec427a3d2a0a17d1ae2a7d8504ad46fa8b0c6bdcaccace1cf1e1 | applied |
 | Study-authored caveat numbers (not in summary.json) | `studies/quantduel/limitations.md` | 0.05, 50, 0.86, 8, 0.000917, 0.0736, 0.0, 0, 65,536, 15.47 | authored |
 
 ## summary
 
-Report file: `summary.md` sha256 `58fdc65d5fbb89dd20f938fdc962b7787305e496c74876a961a4800ff79cfcc3`
+Report file: `summary.md` sha256 `32c86fd3cec0cbcfb7ad1f49b59898360ffb8596081f04b81b4be6ae00b76150`
 Evidence files: 7
 - `charts/comparisons-60a8acd1b5e42cbe.png` sha256 `60a8acd1b5e42cbe47c7d83150335e9aa21556d70f179697d71d51e9d3d7981b`
 - `charts/format_failures-c97c94f2d8753953.png` sha256 `c97c94f2d8753953b19ac4639f6bb40fe5dd402ecd752142c7c0f31e2ed7f6ac`
@@ -156,7 +97,7 @@ Evidence files: 7
 
 | Claim | Source | Value | Status |
 |---|---|---:|---|
-| Inputs fingerprint | `/inputs_fingerprint` | b3d6bf397d44d46738a24c321e92b293ab2bc58024520354759ab46d935fdaeb | match |
+| Inputs fingerprint | `/inputs_fingerprint` | 5c83d682380eec427a3d2a0a17d1ae2a7d8504ad46fa8b0c6bdcaccace1cf1e1 | match |
 | Total results | `/total_results` | 20592 | match |
 | M1 score | `/leaderboard/0/score` | 93.53131742063493 | match |
 | M1 CI low | `/leaderboard/0/ci/0` | 92.67218609126984 | match |
@@ -179,6 +120,7 @@ Evidence files: 7
 | M3 pass rate | `/leaderboard/2/pass_rate` | 0.9065420560747663 | match |
 | M3 errors | `/leaderboard/2/error_total` | 63 | match |
 | M3 tok/s | `/leaderboard/2/efficiency/gen_tok_per_s` | 28.305220172567598 | match |
+| Analysis version | `/analysis_version` | wp6-analysis-v13 | match |
 | C1 crucible_score difference | `/comparison_summaries/all/0/rows/0/diff` | -1.1766728240740605 | match |
 | C1 crucible_score CI | `/comparison_summaries/all/0/rows/0/ci` | [-1.8847193121693238, -0.47921044312168704] | match |
 | C1 crucible_score n | `/comparison_summaries/all/0/rows/0/n` | 6848 | match |
@@ -454,6 +396,6 @@ Evidence files: 7
 | Study caveat /modes_stats/all/M1/suites/s1_coding/n | `/modes_stats/all/M1/suites/s1_coding/n` | 16 | match |
 | Study caveat /modes_stats/all/M1/suites/s2_tools/tasks | `/modes_stats/all/M1/suites/s2_tools/tasks` | 2 | match |
 | Study caveat /modes_stats/all/M1/suites/s2_tools/n | `/modes_stats/all/M1/suites/s2_tools/n` | 16 | match |
-| Study-specific caveats | `studies/quantduel/limitations.md` | applied: bound to inputs fingerprint b3d6bf397d44d46738a24c321e92b293ab2bc58024520354759ab46d935fdaeb | applied |
+| Study-specific caveats | `studies/quantduel/limitations.md` | applied: bound to inputs fingerprint 5c83d682380eec427a3d2a0a17d1ae2a7d8504ad46fa8b0c6bdcaccace1cf1e1 | applied |
 | Study-authored caveat numbers (not in summary.json) | `studies/quantduel/limitations.md` | 0.05, 50, 0.86, 8, 0.000917, 0.0736, 0.0, 0, 65,536, 15.47 | authored |
 | Comparative wording | `` |  | wording |

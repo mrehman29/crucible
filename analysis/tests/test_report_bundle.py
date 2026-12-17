@@ -660,6 +660,10 @@ def test_external_html_and_html_code_examples_stay_valid(
         ("<img src = charts/bare.png>", ["charts/bare.png"]),
         ('<img srcset="a.png 1x, charts/b.png 2x">', ["a.png", "charts/b.png"]),
         ('<a href="/abs.md">a</a>', ["/abs.md"]),
+        ('<a href="#x" ping="fact_check.md other.md">p</a>', ["fact_check.md", "other.md"]),
+        ('<q cite="notes.md">q</q> <img src="#" longdesc="desc.md">', ["notes.md", "desc.md"]),
+        ('<svg><image xlink:href="charts/old.png"/></svg>', ["charts/old.png"]),
+        ('<img src="a.png" usemap="#m"> <img usemap="maps.html#m">', ["a.png", "maps.html"]),
         ('<img src="//cdn.example.com/a.png"> <a href="mailto:x@y">m</a>', []),
         ('<!-- <img src="commented.png"> -->', []),
         ('    <img src="indented-code.png">', []),
@@ -679,8 +683,9 @@ def test_capture_review_pins_the_reviewed_generation_against_a_later_successor(
     report, _ = _summary_report(tmp_path)
     reviewed_bytes = report.read_bytes()
     review = tmp_path / "review/summary"
-    folder, digest = bundle_tool.capture_review(tmp_path, str(report), review)
+    folder, digest, manifest_digest = bundle_tool.capture_review(tmp_path, str(report), review)
     assert digest == hashlib.sha256(reviewed_bytes).hexdigest()
+    assert manifest_digest == hashlib.sha256((folder / "MANIFEST.json").read_bytes()).hexdigest()
     # The review folder holds exactly the archive contents, read-only.
     direct = _members(_bundle(tmp_path, str(report), tmp_path / "direct.tgz"))
     prefix = "_ci_smoke-run1-summary/"
@@ -690,7 +695,9 @@ def test_capture_review_pins_the_reviewed_generation_against_a_later_successor(
         if path.is_file()
     }
     assert {prefix + name for name in captured} == set(direct)
-    assert all(stat_module.S_IMODE((folder / name).stat().st_mode) == 0o444 for name in captured)
+    # Read-only: owner-readable and no write bit (0444, or 0400 under a restrictive umask).
+    modes = [stat_module.S_IMODE((folder / name).stat().st_mode) for name in captured]
+    assert all(mode & stat_module.S_IRUSR and not mode & 0o222 for mode in modes)
     # Never overwritten.
     with pytest.raises(bundle_tool.BundleError, match="already exists"):
         bundle_tool.capture_review(tmp_path, str(report), review)
@@ -703,45 +710,72 @@ def test_capture_review_pins_the_reviewed_generation_against_a_later_successor(
     reports.generate_report(ctx, "_ci_smoke", template="summary", run_id="run1")
     assert report.read_bytes() != reviewed_bytes
     out = bundle_tool.create_bundle_from_review(
-        folder, tmp_path / "pinned.tgz", expected_report_sha256=digest
+        folder,
+        tmp_path / "pinned.tgz",
+        expected_report_sha256=digest,
+        expected_manifest_sha256=manifest_digest,
     )
     pinned = _members(out)
     assert pinned[prefix + "summary.md"] == reviewed_bytes
     # Byte-identical to the bundle of the reviewed generation taken before the successor.
     assert pinned == direct
     assert out.read_bytes() == (tmp_path / "direct.tgz").read_bytes()
-    # The CLI does the same, and refuses a wrong digest.
-    assert (
+
+    # The CLI does the same with both digests, and refuses a wrong one of either.
+    def cli(report_digest: str, manifest: str | None, out_name: str) -> int:
+        argv = ["--review", str(folder), "--expected-report-sha256", report_digest]
+        if manifest is not None:
+            argv += ["--expected-manifest-sha256", manifest]
+        return int(bundle_tool.main([*argv, "--out", str(tmp_path / out_name)]))
+
+    assert cli(digest, manifest_digest, "cli.tgz") == 0
+    assert cli("0" * 64, manifest_digest, "bad1.tgz") == 1
+    assert cli(digest, "0" * 64, "bad2.tgz") == 1
+    assert cli(digest, "not-a-digest", "bad3.tgz") == 1
+    # No insecure fallback: --review without the manifest digest is a usage error.
+    with pytest.raises(SystemExit):
+        cli(digest, None, "bad4.tgz")
+    # The manifest digest belongs to --review only.
+    with pytest.raises(SystemExit):
         bundle_tool.main(
             [
-                "--review",
-                str(folder),
+                "--report",
+                str(report),
                 "--expected-report-sha256",
                 digest,
+                "--expected-manifest-sha256",
+                manifest_digest,
                 "--out",
-                str(tmp_path / "cli.tgz"),
+                str(tmp_path / "bad5.tgz"),
             ]
         )
-        == 0
-    )
-    assert (
-        bundle_tool.main(
-            [
-                "--review",
-                str(folder),
-                "--expected-report-sha256",
-                "0" * 64,
-                "--out",
-                str(tmp_path / "bad.tgz"),
-            ]
+    assert not any((tmp_path / f"bad{i}.tgz").exists() for i in range(1, 6))
+    with pytest.raises(bundle_tool.BundleError, match="--expected-manifest-sha256 must be"):
+        bundle_tool.create_bundle_from_review(
+            folder,
+            tmp_path / "x.tgz",
+            expected_report_sha256=digest,
+            expected_manifest_sha256="abc",
         )
-        == 1
-    )
-    assert not (tmp_path / "bad.tgz").exists()
 
 
 def _writable(path: Path) -> None:
     path.chmod(0o644)
+
+
+def _recompute_manifest(folder: Path) -> str:
+    """Rewrite MANIFEST.json exactly as the bundler would for the folder's current files;
+    return its new SHA-256 (a self-consistent forgery)."""
+    old = json.loads((folder / "MANIFEST.json").read_text(encoding="utf-8"))
+    files = {
+        path.relative_to(folder).as_posix(): path.read_bytes()
+        for path in folder.rglob("*")
+        if path.is_file() and path.name != "MANIFEST.json"
+    }
+    data = bundle_tool._manifest(tuple(old["report"].split("/")), old["template"], files)
+    _writable(folder / "MANIFEST.json")
+    (folder / "MANIFEST.json").write_bytes(data)
+    return hashlib.sha256(data).hexdigest()
 
 
 @pytest.mark.parametrize(
@@ -749,11 +783,15 @@ def _writable(path: Path) -> None:
     [
         ("edit_report", "does not match its manifest digest"),
         ("edit_chart", "does not match its manifest digest"),
+        ("edit_fact_check", "does not match its manifest digest"),
+        ("fact_check_recomputed_manifest", "MANIFEST.json is not the captured one"),
         ("extra_file", "does not match its manifest"),
         ("remove_chart", "does not match its manifest"),
         ("symlink_chart", "symlink"),
-        ("rewrite_manifest", "not bound|not written by this tool|inventory"),
+        ("rewrite_manifest", "MANIFEST.json is not the captured one"),
+        ("remove_manifest", "has no MANIFEST.json"),
         ("wrong_digest", "not the reviewed report"),
+        ("wrong_manifest_digest", "MANIFEST.json is not the captured one"),
     ],
 )
 def test_tampered_review_folders_are_refused(
@@ -761,14 +799,33 @@ def test_tampered_review_folders_are_refused(
 ) -> None:
     monkeypatch.chdir(tmp_path)
     report, _ = _summary_report(tmp_path)
-    folder, digest = bundle_tool.capture_review(tmp_path, str(report), tmp_path / "rv")
+    folder, digest, manifest_digest = bundle_tool.capture_review(
+        tmp_path, str(report), tmp_path / "rv"
+    )
     chart = next((folder / "charts").iterdir())
+    fact = folder / "FACT_CHECK.md"
     if tamper == "edit_report":
         _writable(folder / "summary.md")
         (folder / "summary.md").write_bytes(b"# other\n")
     elif tamper == "edit_chart":
         _writable(chart)
         chart.write_bytes(b"x")
+    elif tamper in {"edit_fact_check", "fact_check_recomputed_manifest"}:
+        # Change the provenance the manifest is derived from (the run id row).
+        text = fact.read_text(encoding="utf-8")
+        edited = re.sub(r"(\| `/run_id` \| )[A-Za-z0-9._-]+( \| match \|)", r"\g<1>999999\2", text)
+        assert edited != text
+        _writable(fact)
+        fact.write_text(edited, encoding="utf-8")
+        if tamper == "fact_check_recomputed_manifest":
+            forged = _recompute_manifest(folder)
+            assert forged != manifest_digest
+            # The forgery is otherwise self-consistent: only the pinned manifest digest
+            # stops it (with its own digest it would be accepted, run id 999999 and all).
+            _, files = bundle_tool.collect_review(
+                folder, expected_report_sha256=digest, expected_manifest_sha256=forged
+            )
+            assert json.loads(files["MANIFEST.json"])["run_id"] == "999999"
     elif tamper == "extra_file":
         (folder / "notes.md").write_text("n\n", encoding="utf-8")
     elif tamper == "remove_chart":
@@ -787,13 +844,46 @@ def test_tampered_review_folders_are_refused(
         _writable(folder / "MANIFEST.json")
         (folder / "MANIFEST.json").write_text(json.dumps(manifest), encoding="utf-8")
         digest = manifest["files"]["summary.md"]
+    elif tamper == "remove_manifest":
+        (folder / "MANIFEST.json").unlink()
     elif tamper == "wrong_digest":
         digest = "f" * 64
+    elif tamper == "wrong_manifest_digest":
+        manifest_digest = "e" * 64
     with pytest.raises(bundle_tool.BundleError, match=message):
         bundle_tool.create_bundle_from_review(
-            folder, tmp_path / "x.tgz", expected_report_sha256=digest
+            folder,
+            tmp_path / "x.tgz",
+            expected_report_sha256=digest,
+            expected_manifest_sha256=manifest_digest,
         )
     assert not (tmp_path / "x.tgz").exists()
+
+
+def test_an_interrupted_capture_leaves_no_review_folder(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import os
+
+    monkeypatch.chdir(tmp_path)
+    report, _ = _summary_report(tmp_path)
+    real_fsync = os.fsync
+    calls = {"n": 0}
+
+    def failing_fsync(fd: int) -> None:
+        calls["n"] += 1
+        if calls["n"] == 3:  # after two files were written
+            raise OSError(28, "No space left on device")
+        real_fsync(fd)
+
+    monkeypatch.setattr(os, "fsync", failing_fsync)
+    with pytest.raises(bundle_tool.BundleError, match="nothing was kept, capture again"):
+        bundle_tool.capture_review(tmp_path, str(report), tmp_path / "rv")
+    monkeypatch.setattr(os, "fsync", real_fsync)
+    assert not (tmp_path / "rv").exists()
+    # Capturing again into the same folder then works.
+    folder, _, _ = bundle_tool.capture_review(tmp_path, str(report), tmp_path / "rv")
+    assert (folder / "MANIFEST.json").is_file()
 
 
 def test_capture_review_refuses_an_inconsistent_generation_and_writes_nothing(
