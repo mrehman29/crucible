@@ -7,3 +7,10 @@
 {% if summary.warnings %}
 - Analysis warnings: {% for warning in summary.warnings %}{{ warning | text }}{% if not loop.last %}; {% endif %}{% endfor %}.
 {% endif %}
+{%- set caveats = study_caveats() %}
+{%- if caveats %}
+
+## Study-specific caveats
+
+{{ caveats }}
+{% endif %}

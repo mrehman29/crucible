@@ -30,3 +30,7 @@ npm ci
 npm run lint
 npm test
 ```
+
+## Recovering analysis artifacts after an interrupted upgrade or rollback
+
+If an `analyze` was interrupted, or Crucible was upgraded or rolled back between analysing and publishing, follow [the recovery steps in the harness guide](crucible/README.md#6-recovering-analysis-artifacts-after-an-interrupted-upgrade-or-rollback) before generating reports or downloading charts.

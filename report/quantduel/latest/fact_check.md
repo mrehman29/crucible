@@ -5,25 +5,25 @@
 | Claim | Source | Value | Status |
 |---|---|---:|---|
 | Total results | `/total_results` | 20592 | match |
-| Inputs fingerprint | `/inputs_fingerprint` | 4bb09fbb47d5297eb3a135303cbbad1cd8f757fa3cafb0c42514d17ad68ed964 | match |
+| Inputs fingerprint | `/inputs_fingerprint` | 463fabaf992dc83f3883d607316d0d954446ca291299bb05375676009093b967 | match |
 | M1 score | `/leaderboard/0/score` | 93.53131742063493 | match |
 | M1 CI low | `/leaderboard/0/ci/0` | 92.67218609126984 | match |
 | M1 CI high | `/leaderboard/0/ci/1` | 94.34606055555558 | match |
-| M1 n | `/leaderboard/0/n` | 6848 | match |
+| M1 graded results | `/leaderboard/0/n` | 6848 | match |
 | M1 pass rate | `/leaderboard/0/pass_rate` | 0.8278329439252337 | match |
 | M1 errors | `/leaderboard/0/error_total` | 25 | match |
 | M1 tok/s | `/leaderboard/0/efficiency/gen_tok_per_s` | 71.92004798943353 | match |
 | M2 score | `/leaderboard/1/score` | 91.41538774305555 | match |
 | M2 CI low | `/leaderboard/1/ci/0` | 89.2066444593254 | match |
 | M2 CI high | `/leaderboard/1/ci/1` | 93.63706993716933 | match |
-| M2 n | `/leaderboard/1/n` | 6848 | match |
+| M2 graded results | `/leaderboard/1/n` | 6848 | match |
 | M2 pass rate | `/leaderboard/1/pass_rate` | 0.8235981308411215 | match |
 | M2 errors | `/leaderboard/1/error_total` | 3 | match |
 | M2 tok/s | `/leaderboard/1/efficiency/gen_tok_per_s` | 67.85803126369626 | match |
 | M3 score | `/leaderboard/2/score` | 94.707990244709 | match |
 | M3 CI low | `/leaderboard/2/ci/0` | 93.93814484126983 | match |
 | M3 CI high | `/leaderboard/2/ci/1` | 95.45798197751321 | match |
-| M3 n | `/leaderboard/2/n` | 6848 | match |
+| M3 graded results | `/leaderboard/2/n` | 6848 | match |
 | M3 pass rate | `/leaderboard/2/pass_rate` | 0.9065420560747663 | match |
 | M3 errors | `/leaderboard/2/error_total` | 63 | match |
 | M3 tok/s | `/leaderboard/2/efficiency/gen_tok_per_s` | 28.305220172567598 | match |
@@ -40,17 +40,15 @@
 | H2 off n | `/hypotheses/1/evidence/2/n` | 3281 | match |
 | H2 off CI | `/hypotheses/1/evidence/2/ci` | [2.895906085490447, 3.0098372616940696] | match |
 | Errors | `/errors` | {'timeout': 91} | match |
-| Surprises | `/surprises` | - M1 / s3v1-aggregation-L4096-Duni-000: score=0.0; error=none; output=outputs/quantduel-m1-public/s3v1-aggregation-L4096-Duni-000__qwen4-35b-a3b-official-q4km__t0__s1.json
-- M2 / s2-single-0000: score=0.0; error=none; output=outputs/quantduel-m2-public/s2-single-0000__qwen4-35b-a3b-unsloth-ud-q5kxl__t0__s2.json
-- M3 / s3v1-aggregation-L4096-Duni-002: score=0.0; error=none; output=outputs/quantduel-m3-public/s3v1-aggregation-L4096-Duni-002__qwen3.8-27b-official-q4km__t0__s1.json
-- M1 / s3v1-aggregation-L4096-Duni-003: score=0.0; error=none; output=outputs/quantduel-m1-public/s3v1-aggregation-L4096-Duni-003__qwen4-35b-a3b-official-q4km__t0__s1.json
-- M2 / s3v1-aggregation-L16384-Duni-001: score=0.0; error=none; output=outputs/quantduel-m2-public/s3v1-aggregation-L16384-Duni-001__qwen4-35b-a3b-unsloth-ud-q5kxl__t0__s1.json
-- M3 / s3v1-multi_hop-L4096-D50-002: score=0.0; error=none; output=outputs/quantduel-m3-public/s3v1-multi_hop-L4096-D50-002__qwen3.8-27b-official-q4km__t0__s1.json
-- M1 / s3v1-aggregation-L4096-Duni-005: score=0.0; error=none; output=outputs/quantduel-m1-public/s3v1-aggregation-L4096-Duni-005__qwen4-35b-a3b-official-q4km__t0__s1.json
-- M2 / s3v1-aggregation-L16384-Duni-006: score=0.0; error=none; output=outputs/quantduel-m2-public/s3v1-aggregation-L16384-Duni-006__qwen4-35b-a3b-unsloth-ud-q5kxl__t0__s1.json
-- M3 / s4v1-logic_grid-l1-004: score=0.0; error=none; output=outputs/quantduel-m3-public/s4v1-logic_grid-l1-004__qwen3.8-27b-official-q4km__t1__s3.json
-- M1 / s3v1-aggregation-L4096-Duni-005: score=0.0; error=none; output=outputs/quantduel-m1-public/s3v1-aggregation-L4096-Duni-005__qwen4-35b-a3b-official-q4km__t0__s2.json | match |
+| Surprises | `/surprises` | - M1 / s3v1-aggregation-L4096-Duni-000: score=0.0; error=none; output=outputs/quantduel-m1-public/s3v1-aggregation-L4096-Duni-000__qwen4-35b-a3b-official-q4km__t0__s1.json<br>- M2 / s2-single-0000: score=0.0; error=none; output=outputs/quantduel-m2-public/s2-single-0000__qwen4-35b-a3b-unsloth-ud-q5kxl__t0__s2.json<br>- M3 / s3v1-aggregation-L4096-Duni-002: score=0.0; error=none; output=outputs/quantduel-m3-public/s3v1-aggregation-L4096-Duni-002__qwen3.8-27b-official-q4km__t0__s1.json<br>- M1 / s3v1-aggregation-L4096-Duni-003: score=0.0; error=none; output=outputs/quantduel-m1-public/s3v1-aggregation-L4096-Duni-003__qwen4-35b-a3b-official-q4km__t0__s1.json<br>- M2 / s3v1-aggregation-L16384-Duni-001: score=0.0; error=none; output=outputs/quantduel-m2-public/s3v1-aggregation-L16384-Duni-001__qwen4-35b-a3b-unsloth-ud-q5kxl__t0__s1.json<br>- M3 / s3v1-multi_hop-L4096-D50-002: score=0.0; error=none; output=outputs/quantduel-m3-public/s3v1-multi_hop-L4096-D50-002__qwen3.8-27b-official-q4km__t0__s1.json<br>- M1 / s3v1-aggregation-L4096-Duni-005: score=0.0; error=none; output=outputs/quantduel-m1-public/s3v1-aggregation-L4096-Duni-005__qwen4-35b-a3b-official-q4km__t0__s1.json<br>- M2 / s3v1-aggregation-L16384-Duni-006: score=0.0; error=none; output=outputs/quantduel-m2-public/s3v1-aggregation-L16384-Duni-006__qwen4-35b-a3b-unsloth-ud-q5kxl__t0__s1.json<br>- M3 / s4v1-logic_grid-l1-004: score=0.0; error=none; output=outputs/quantduel-m3-public/s4v1-logic_grid-l1-004__qwen3.8-27b-official-q4km__t1__s3.json<br>- M1 / s3v1-aggregation-L4096-Duni-005: score=0.0; error=none; output=outputs/quantduel-m1-public/s3v1-aggregation-L4096-Duni-005__qwen4-35b-a3b-official-q4km__t0__s2.json | match |
 | Total results covered by these limitations | `/total_results` | 20592 | match |
+| Study caveat /hypotheses/H2/observed | `/hypotheses/H2/observed` | 2.5352934494235946 | match |
+| Study caveat /hypotheses/H2/verdict | `/hypotheses/H2/verdict` | supported | match |
+| Study caveat /modes_stats/all/M1/suites/s1_coding/tasks | `/modes_stats/all/M1/suites/s1_coding/tasks` | 2 | match |
+| Study caveat /modes_stats/all/M1/suites/s1_coding/n | `/modes_stats/all/M1/suites/s1_coding/n` | 16 | match |
+| Study caveat /modes_stats/all/M1/suites/s2_tools/tasks | `/modes_stats/all/M1/suites/s2_tools/tasks` | 2 | match |
+| Study caveat /modes_stats/all/M1/suites/s2_tools/n | `/modes_stats/all/M1/suites/s2_tools/n` | 16 | match |
+| Study-authored caveat numbers (not in summary.json) | `studies/quantduel/limitations.md` | 0.05, 50, 0.86, 8, 65,536, 0, 15.47 | authored |
 | Comparative wording | `` |  | wording |
 
 ## hypotheses
@@ -78,21 +76,21 @@
 | M1 score | `/leaderboard/0/score` | 93.53131742063493 | match |
 | M1 CI low | `/leaderboard/0/ci/0` | 92.67218609126984 | match |
 | M1 CI high | `/leaderboard/0/ci/1` | 94.34606055555558 | match |
-| M1 n | `/leaderboard/0/n` | 6848 | match |
+| M1 graded results | `/leaderboard/0/n` | 6848 | match |
 | M1 pass rate | `/leaderboard/0/pass_rate` | 0.8278329439252337 | match |
 | M1 errors | `/leaderboard/0/error_total` | 25 | match |
 | M1 tok/s | `/leaderboard/0/efficiency/gen_tok_per_s` | 71.92004798943353 | match |
 | M2 score | `/leaderboard/1/score` | 91.41538774305555 | match |
 | M2 CI low | `/leaderboard/1/ci/0` | 89.2066444593254 | match |
 | M2 CI high | `/leaderboard/1/ci/1` | 93.63706993716933 | match |
-| M2 n | `/leaderboard/1/n` | 6848 | match |
+| M2 graded results | `/leaderboard/1/n` | 6848 | match |
 | M2 pass rate | `/leaderboard/1/pass_rate` | 0.8235981308411215 | match |
 | M2 errors | `/leaderboard/1/error_total` | 3 | match |
 | M2 tok/s | `/leaderboard/1/efficiency/gen_tok_per_s` | 67.85803126369626 | match |
 | M3 score | `/leaderboard/2/score` | 94.707990244709 | match |
 | M3 CI low | `/leaderboard/2/ci/0` | 93.93814484126983 | match |
 | M3 CI high | `/leaderboard/2/ci/1` | 95.45798197751321 | match |
-| M3 n | `/leaderboard/2/n` | 6848 | match |
+| M3 graded results | `/leaderboard/2/n` | 6848 | match |
 | M3 pass rate | `/leaderboard/2/pass_rate` | 0.9065420560747663 | match |
 | M3 errors | `/leaderboard/2/error_total` | 63 | match |
 | M3 tok/s | `/leaderboard/2/efficiency/gen_tok_per_s` | 28.305220172567598 | match |
@@ -102,31 +100,38 @@
 | Claim | Source | Value | Status |
 |---|---|---:|---|
 | Total results covered by these limitations | `/total_results` | 20592 | match |
+| Study caveat /hypotheses/H2/observed | `/hypotheses/H2/observed` | 2.5352934494235946 | match |
+| Study caveat /hypotheses/H2/verdict | `/hypotheses/H2/verdict` | supported | match |
+| Study caveat /modes_stats/all/M1/suites/s1_coding/tasks | `/modes_stats/all/M1/suites/s1_coding/tasks` | 2 | match |
+| Study caveat /modes_stats/all/M1/suites/s1_coding/n | `/modes_stats/all/M1/suites/s1_coding/n` | 16 | match |
+| Study caveat /modes_stats/all/M1/suites/s2_tools/tasks | `/modes_stats/all/M1/suites/s2_tools/tasks` | 2 | match |
+| Study caveat /modes_stats/all/M1/suites/s2_tools/n | `/modes_stats/all/M1/suites/s2_tools/n` | 16 | match |
+| Study-authored caveat numbers (not in summary.json) | `studies/quantduel/limitations.md` | 0.05, 50, 0.86, 8, 65,536, 0, 15.47 | authored |
 
 ## summary
 
 | Claim | Source | Value | Status |
 |---|---|---:|---|
-| Inputs fingerprint | `/inputs_fingerprint` | 4bb09fbb47d5297eb3a135303cbbad1cd8f757fa3cafb0c42514d17ad68ed964 | match |
+| Inputs fingerprint | `/inputs_fingerprint` | 463fabaf992dc83f3883d607316d0d954446ca291299bb05375676009093b967 | match |
 | Total results | `/total_results` | 20592 | match |
 | M1 score | `/leaderboard/0/score` | 93.53131742063493 | match |
 | M1 CI low | `/leaderboard/0/ci/0` | 92.67218609126984 | match |
 | M1 CI high | `/leaderboard/0/ci/1` | 94.34606055555558 | match |
-| M1 n | `/leaderboard/0/n` | 6848 | match |
+| M1 graded results | `/leaderboard/0/n` | 6848 | match |
 | M1 pass rate | `/leaderboard/0/pass_rate` | 0.8278329439252337 | match |
 | M1 errors | `/leaderboard/0/error_total` | 25 | match |
 | M1 tok/s | `/leaderboard/0/efficiency/gen_tok_per_s` | 71.92004798943353 | match |
 | M2 score | `/leaderboard/1/score` | 91.41538774305555 | match |
 | M2 CI low | `/leaderboard/1/ci/0` | 89.2066444593254 | match |
 | M2 CI high | `/leaderboard/1/ci/1` | 93.63706993716933 | match |
-| M2 n | `/leaderboard/1/n` | 6848 | match |
+| M2 graded results | `/leaderboard/1/n` | 6848 | match |
 | M2 pass rate | `/leaderboard/1/pass_rate` | 0.8235981308411215 | match |
 | M2 errors | `/leaderboard/1/error_total` | 3 | match |
 | M2 tok/s | `/leaderboard/1/efficiency/gen_tok_per_s` | 67.85803126369626 | match |
 | M3 score | `/leaderboard/2/score` | 94.707990244709 | match |
 | M3 CI low | `/leaderboard/2/ci/0` | 93.93814484126983 | match |
 | M3 CI high | `/leaderboard/2/ci/1` | 95.45798197751321 | match |
-| M3 n | `/leaderboard/2/n` | 6848 | match |
+| M3 graded results | `/leaderboard/2/n` | 6848 | match |
 | M3 pass rate | `/leaderboard/2/pass_rate` | 0.9065420560747663 | match |
 | M3 errors | `/leaderboard/2/error_total` | 63 | match |
 | M3 tok/s | `/leaderboard/2/efficiency/gen_tok_per_s` | 28.305220172567598 | match |
@@ -395,4 +400,11 @@
 | H2 off n | `/hypotheses/1/evidence/2/n` | 3281 | match |
 | H2 off CI | `/hypotheses/1/evidence/2/ci` | [2.895906085490447, 3.0098372616940696] | match |
 | Total results covered by these limitations | `/total_results` | 20592 | match |
+| Study caveat /hypotheses/H2/observed | `/hypotheses/H2/observed` | 2.5352934494235946 | match |
+| Study caveat /hypotheses/H2/verdict | `/hypotheses/H2/verdict` | supported | match |
+| Study caveat /modes_stats/all/M1/suites/s1_coding/tasks | `/modes_stats/all/M1/suites/s1_coding/tasks` | 2 | match |
+| Study caveat /modes_stats/all/M1/suites/s1_coding/n | `/modes_stats/all/M1/suites/s1_coding/n` | 16 | match |
+| Study caveat /modes_stats/all/M1/suites/s2_tools/tasks | `/modes_stats/all/M1/suites/s2_tools/tasks` | 2 | match |
+| Study caveat /modes_stats/all/M1/suites/s2_tools/n | `/modes_stats/all/M1/suites/s2_tools/n` | 16 | match |
+| Study-authored caveat numbers (not in summary.json) | `studies/quantduel/limitations.md` | 0.05, 50, 0.86, 8, 65,536, 0, 15.47 | authored |
 | Comparative wording | `` |  | wording |

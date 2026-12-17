@@ -264,7 +264,11 @@ export function analysisRows(a: Analysis, mode: string | null): ModelRow[] {
       crucible,
       suites,
       nTasks: num(crucible.n) ?? num(m.n_tasks),
-      passRate: num(modeEntry?.crucible && isObj(modeEntry.crucible) ? modeEntry.crucible.pass_rate : m.pass_rate),
+      // A mode block's pass rate wins; older pooled `all` blocks omit it, so fall back to the
+      // model-level pooled pass rate only for the pooled view, never for a specific mode.
+      passRate:
+        num(modeEntry?.crucible && isObj(modeEntry.crucible) ? modeEntry.crucible.pass_rate : undefined) ??
+        (modeEntry && modeKey !== 'all' ? null : num(m.pass_rate)),
       // A mode-specific efficiency block is authoritative: a null mode speed stays null rather
       // than borrowing the pooled model-level mean_tok_per_s.
       tokS: modeEff

@@ -508,6 +508,13 @@ def test_mode_score_hypothesis_matches_clustered_comparison_and_mode_outputs(
     summary = analyze_dataset(make_dataset(tmp_path, records=records, study=study))
     assert summary["modes_stats"]["on"]["A"]["crucible"]["n"] == 3
     assert "gen_tok_per_s" in summary["modes_stats"]["on"]["A"]["efficiency"]
+    # The pooled block carries the same pass rate as the leaderboard row it mirrors.
+    leaderboard = {row["label"]: row for row in summary["leaderboard"]}
+    for label in ("A", "B"):
+        pooled = summary["modes_stats"]["all"][label]["crucible"]
+        assert pooled["pass_rate"] == leaderboard[label]["pass_rate"]
+        assert pooled["pass_rate"] is not None
+    assert summary["modes_stats"]["all"]["A"]["crucible"]["pass_rate"] == 2 / 3
     h1 = {row["label"]: row for row in summary["hypotheses"][0]["evidence"]}
     pooled_comp = summary["comparison_summaries"]["all"][0]["rows"][0]
     assert h1["pooled"]["ci"] == pooled_comp["ci"]

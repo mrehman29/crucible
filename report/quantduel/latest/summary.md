@@ -3,14 +3,16 @@
 ## QuantDuel: Qwen4-35B-A3B (official Q4 vs Unsloth Q5_K_XL) vs Qwen3.8-27B
 
 **Question:** QuantDuel: Qwen4-35B-A3B (official Q4 vs Unsloth Q5_K_XL) vs Qwen3.8-27B
-**Inputs fingerprint:** `4bb09fbb47d5297eb3a135303cbbad1cd8f757fa3cafb0c42514d17ad68ed964`
+**Inputs fingerprint:** `463fabaf992dc83f3883d607316d0d954446ca291299bb05375676009093b967`
 **Results:** 20592
 
 ## Findings
 
 ### Leaderboard
 
-| Label | Score | 95% CI | Tasks | Pass rate | Errors | Generation tok/s |
+`Graded results` counts scored result records (task × seed × thinking mode × repeat), not distinct tasks.
+
+| Label | Score | 95% CI | Graded results | Pass rate | Errors | Generation tok/s |
 |---|---:|---|---:|---:|---:|---:|
 | M1 | 93.53131742063493 | 92.67218609126984–94.34606055555558 | 6848 | 0.8278329439252337 | 25 | 71.92004798943353 |
 | M2 | 91.41538774305555 | 89.2066444593254–93.63706993716933 | 6848 | 0.8235981308411215 | 3 | 67.85803126369626 |
@@ -203,13 +205,13 @@ manual hypothesis
 
 
 ## Charts
-- `../charts/suite_scores.png`
-- `../charts/comparisons.png`
-- `../charts/speed.png`
-- `../charts/thinking_effect.png`
-- `../charts/long_context.png`
-- `../charts/format_failures.png`
-- `../charts/tag_groups.png`
+- [suite_scores](../charts/suite_scores.png)
+- [comparisons](../charts/comparisons.png)
+- [speed](../charts/speed.png)
+- [thinking_effect](../charts/thinking_effect.png)
+- [long_context](../charts/long_context.png)
+- [format_failures](../charts/format_failures.png)
+- [tag_groups](../charts/tag_groups.png)
 
 
 ## Limitations
@@ -218,3 +220,15 @@ manual hypothesis
 - Confidence intervals quantify uncertainty under the analysis resampling design. They do not remove limitations from task coverage, sample size, or model and serving configuration.
 - Comparisons describe observed results under the recorded conditions and should not be read as causal effects of model size, quantization, or reasoning mode.
 - Missing telemetry is reported as unavailable and is not treated as zero. Error outcomes are reported separately from incorrect answers.
+
+
+## Study-specific caveats
+
+- **H2 post-hoc speed filter:** the decode-window filter (`latency_s - ttft_s < 0.05s`, i.e. 50ms) was selected after viewing the results, so H2 depends on a results-seen analysis choice. Without the filter the pooled M1/M3 speed ratio was about 0.86× and H2 was rejected; with it the paired estimate is 2.54× and H2 is supported. The rule excludes all thinking-off S6 speed rows (8 per model).
+- **H1 inference:** overall-score differences are CI-only and have null p-values. Suite rows use exact McNemar tests with Holm adjustment within each mode's suite-row family.
+- **Small coding and tool-use samples:** `s1_coding` has only 2 distinct tasks (16 graded results per model) and `s2_tools` only 2 (16 graded results per model), counted across seed sets, thinking modes and repeats. Their suite scores and comparisons carry wide intervals and should not be read as general coding or tool-use ability.
+- **Long-context scope:** the 65,536-token bucket combines needle retrieval, multi-hop, and aggregation tasks; do not interpret it as needle-only accuracy.
+- **Missing VRAM telemetry:** the serving backend exposed no VRAM or offload telemetry (`peak_vram_gb` is null for every model), so this study establishes no memory budget.
+- **Unverified licenses:** exact derivative model licenses were not verified; consult each model card and upstream terms before reuse.
+- **Observed failures:** one public M3 logic-grid record returned an empty completion (0 tokens after 15.47 seconds) and received a format-miss score of 0. One M2 tool trace requested an ID required by `find_user` without making a tool call.
+- **TTFT scope:** pooled all-suite mean TTFT mixes reasoning modes and suites; it is not a per-mode estimate.

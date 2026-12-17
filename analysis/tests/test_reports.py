@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import shutil
 from pathlib import Path
 from typing import Any
@@ -87,6 +88,9 @@ def test_all_templates_accept_quantduel_study_prose(
     shutil.copytree(REPO_ROOT / "models", tmp_path / "models")
     (tmp_path / "studies").mkdir()
     shutil.copytree(REPO_ROOT / "studies/quantduel", tmp_path / "studies/quantduel")
+    # The study's caveats point at values of the full QuantDuel analysis (H2, S1/S2 task
+    # counts) that this one-suite fixture does not produce; they are covered separately.
+    (tmp_path / "studies/quantduel" / reports.STUDY_CAVEATS_FILENAME).unlink()
     records = [
         result(label=label, score=0.5, suite="s1_coding", seed=1).model_copy(
             update={"study": "quantduel", "model_id": f"model_{label.lower()}"}
@@ -400,3 +404,220 @@ def test_summary_inlines_limitations_without_dangling_link(
     assert "## Limitations" in content
     assert "(limitations.md)" not in content
     assert "exact McNemar" in content
+
+
+def _write_caveats(tmp_path: Path, body: str | bytes, study: str = "_ci_smoke") -> Path:
+    path = tmp_path / "studies" / study / reports.STUDY_CAVEATS_FILENAME
+    if isinstance(body, bytes):
+        path.write_bytes(body)
+    else:
+        path.write_text(body, encoding="utf-8")
+    return path
+
+
+def test_study_caveats_appear_in_summary_limitations_and_blog_with_checked_facts(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _fixture_root(tmp_path)
+    _write_caveats(
+        tmp_path,
+        "- **Post-hoc filter:** chosen after viewing results; unfiltered ratio about 0.86.\n"
+        "- Covers {{fact:/total_results}} records; again {{fact:/total_results|.1f}} as a float.\n"
+        "- Jinja is not evaluated here: {{ 7 * 7 }} stays literal.\n",
+    )
+    monkeypatch.chdir(tmp_path)
+    ctx = ServiceContext(root_dir=tmp_path)
+    summary = get_analysis(ctx, "_ci_smoke", run_id="run1")
+    rendered: dict[str, str] = {}
+    for template in ("summary", "limitations", "blog"):
+        output = reports.generate_report(ctx, "_ci_smoke", template=template, run_id="run1")
+        content = Path(output["path"]).read_text(encoding="utf-8")
+        rendered[template] = content
+        assert "## Study-specific caveats" in content
+        assert "chosen after viewing results; unfiltered ratio about 0.86." in content
+        assert f"Covers {summary['total_results']} records" in content
+        assert f"again {summary['total_results']:.1f} as a float." in content
+        assert "{{ 7 * 7 }} stays literal" in content
+        rows = {row["source"]: row for row in output["fact_check"]}
+        # Pointer facts are validated against the raw JSON value, not the rounded display.
+        assert rows["/total_results"]["status"] == "match"
+        formatted = [r for r in output["fact_check"] if r["source"] == "/total_results"]
+        assert all(r["value"] == summary["total_results"] for r in formatted)
+        assert all(r["status"] == "match" for r in formatted)
+        authored = rows["studies/_ci_smoke/limitations.md"]
+        assert authored["status"] == "authored"
+        assert "0.86" in authored["value"]
+    caveats = rendered["limitations"].split("## Study-specific caveats", 1)[1].strip()
+    assert caveats in rendered["summary"]
+    assert caveats in rendered["blog"]
+    # Templates that do not include limitations carry no caveat claims.
+    for template in ("leaderboard", "hypotheses"):
+        output = reports.generate_report(ctx, "_ci_smoke", template=template, run_id="run1")
+        assert "Study-specific caveats" not in output["content"]
+        assert not any(
+            str(row["claim"]).startswith("Study caveat") or row["status"] == "authored"
+            for row in output["fact_check"]
+        )
+
+
+def test_study_without_caveats_file_renders_no_caveats_section(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _fixture_root(tmp_path)
+    (tmp_path / "studies/_ci_smoke" / reports.STUDY_CAVEATS_FILENAME).unlink(missing_ok=True)
+    monkeypatch.chdir(tmp_path)
+    ctx = ServiceContext(root_dir=tmp_path)
+    get_analysis(ctx, "_ci_smoke", run_id="run1")
+    output = reports.generate_report(ctx, "_ci_smoke", template="limitations", run_id="run1")
+    assert "Study-specific caveats" not in output["content"]
+    assert all(row["status"] == "match" for row in output["fact_check"])
+
+
+def test_study_caveat_pointer_mismatch_blocks_report(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _fixture_root(tmp_path)
+    _write_caveats(tmp_path, "- Missing value {{fact:/hypotheses/H404/observed|.2f}}.\n")
+    monkeypatch.chdir(tmp_path)
+    ctx = ServiceContext(root_dir=tmp_path)
+    get_analysis(ctx, "_ci_smoke", run_id="run1")
+    with pytest.raises(ServiceError) as excinfo:
+        reports.generate_report(ctx, "_ci_smoke", template="limitations", run_id="run1")
+    assert excinfo.value.status_code == 409
+    assert not (tmp_path / "report/_ci_smoke/run1/limitations.md").exists()
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "- Bad spec {{fact:/total_results|.2e}}.\n",
+        "- Text spec on a string {{fact:/study|.2f}}.\n",
+        b"- not utf-8 \xff\xfe\n",
+        "- " + "x" * (64 * 1024) + "\n",
+    ],
+    ids=["unsupported-spec", "spec-on-text", "not-utf8", "too-large"],
+)
+def test_study_caveats_reject_unsafe_or_malformed_sources(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, body: str | bytes
+) -> None:
+    _fixture_root(tmp_path)
+    _write_caveats(tmp_path, body)
+    monkeypatch.chdir(tmp_path)
+    ctx = ServiceContext(root_dir=tmp_path)
+    get_analysis(ctx, "_ci_smoke", run_id="run1")
+    with pytest.raises(ServiceError) as excinfo:
+        reports.generate_report(ctx, "_ci_smoke", template="limitations", run_id="run1")
+    assert excinfo.value.status_code == 422
+    assert not (tmp_path / "report/_ci_smoke/run1/limitations.md").exists()
+
+
+def test_study_caveats_reject_symlinks(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _fixture_root(tmp_path)
+    outside = tmp_path / "outside.md"
+    outside.write_text("- secret\n", encoding="utf-8")
+    (tmp_path / "studies/_ci_smoke" / reports.STUDY_CAVEATS_FILENAME).symlink_to(outside)
+    monkeypatch.chdir(tmp_path)
+    ctx = ServiceContext(root_dir=tmp_path)
+    get_analysis(ctx, "_ci_smoke", run_id="run1")
+    with pytest.raises(ServiceError) as excinfo:
+        reports.generate_report(ctx, "_ci_smoke", template="limitations", run_id="run1")
+    assert excinfo.value.status_code == 422
+
+
+def test_quantduel_caveats_state_the_post_hoc_filter_and_known_gaps() -> None:
+    """Regression for the published QuantDuel caveats (study-authored, outside the engine)."""
+    source = (REPO_ROOT / "studies/quantduel" / reports.STUDY_CAVEATS_FILENAME).read_text(
+        encoding="utf-8"
+    )
+    summary: dict[str, Any] = {
+        "hypotheses": [{"id": "H2", "observed": 2.5352934494235946, "verdict": "supported"}],
+        "modes_stats": {
+            "all": {
+                "M1": {
+                    "suites": {
+                        "s1_coding": {"tasks": 2, "n": 16},
+                        "s2_tools": {"tasks": 2, "n": 16},
+                    }
+                }
+            }
+        },
+    }
+    claims: list[dict[str, Any]] = []
+
+    def fact(claim: str, pointer: str, value: Any, display: str | None = None) -> str:
+        claims.append({"claim": claim, "source": pointer, "value": value})
+        return str(value if display is None else display)
+
+    text, authored = reports._render_caveats(source, summary, fact, str, "\x1e")
+    flat = " ".join(text.split())
+    assert "was selected after viewing the results" in flat
+    assert "not selected after" not in flat.lower()
+    assert "about 0.86× and H2 was rejected" in flat
+    assert "paired estimate is 2.54× and H2 is supported" in flat
+    assert "all thinking-off S6 speed rows (8 per model)" in flat
+    assert "`s1_coding` has only 2 distinct tasks (16 graded results per model)" in flat
+    assert "`s2_tools` only 2 (16 graded results per model)" in flat
+    assert "VRAM" in flat and "licenses were not verified" in flat
+    assert {"0.86", "50", "8", "65,536"} <= set(authored)
+    assert "536" not in authored
+    assert all(row["value"] is not None for row in claims), (
+        "every caveat pointer must resolve in the full QuantDuel analysis"
+    )
+    assert reports._fact_rows(summary, claims) and all(
+        row["status"] == "match" for row in reports._fact_rows(summary, claims)
+    )
+    assert not re.search(r"\b(better|wins|outperforms|faster)\b", flat, re.I)
+
+
+def test_fact_check_table_keeps_multiline_values_in_one_row(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _fixture_root(tmp_path)
+    records = [
+        result(
+            label=label,
+            score=1.0 if seed == 1 else 0.5,
+            suite="_smoke_math",
+            thinking=thinking,
+            seed=seed,
+            error="parse_error" if label == "B" and seed == 2 else None,
+        ).model_copy(update={"study": "_ci_smoke"})
+        for label in ("A", "B")
+        for thinking in (True, False)
+        for seed in (1, 2)
+    ]
+    write_jsonl(tmp_path / "results/_ci_smoke/raw/run1/results.jsonl", records)
+    monkeypatch.chdir(tmp_path)
+    ctx = ServiceContext(root_dir=tmp_path)
+    summary = get_analysis(ctx, "_ci_smoke", run_id="run1")
+    assert "\n" in summary["surprises"]
+    output = reports.generate_report(ctx, "_ci_smoke", template="blog", run_id="run1")
+    surprises = next(row for row in output["fact_check"] if row["source"] == "/surprises")
+    # Validation still compares the original multi-line JSON string.
+    assert surprises["value"] == summary["surprises"]
+    assert surprises["status"] == "match"
+    table = (tmp_path / "report/_ci_smoke/run1/fact_check.md").read_text(encoding="utf-8")
+    lines = [line for line in table.split("## blog", 1)[1].splitlines() if line.strip()]
+    assert all(line.startswith("|") and line.endswith("|") for line in lines)
+    row = next(line for line in lines if line.startswith("| Surprises |"))
+    assert "<br>" in row
+    assert row.count(" | ") == 3
+    assert reports._table_cell("a|b\r\nc") == "a\\|b<br>c"
+
+
+def test_leaderboard_counts_graded_results_and_summary_links_charts(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _fixture_root(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    ctx = ServiceContext(root_dir=tmp_path)
+    summary = get_analysis(ctx, "_ci_smoke", run_id="run1")
+    output = reports.generate_report(ctx, "_ci_smoke", template="summary", run_id="run1")
+    content = output["content"]
+    assert "| Graded results |" in content
+    assert "| Tasks |" not in content
+    assert "not distinct tasks" in content
+    assert summary["charts"]
+    for chart in summary["charts"]:
+        assert f"- [{chart}](../charts/{chart}.png)" in content
+        assert f"`../charts/{chart}.png`" not in content

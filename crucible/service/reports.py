@@ -65,11 +65,107 @@ def _fact_rows(
         try:
             expected = _pointer(summary, claim["source"])
             status = "match" if expected == claim["value"] else "mismatch"
-        except (KeyError, IndexError, StopIteration, ValueError):
+        except (KeyError, IndexError, StopIteration, ValueError, TypeError, AttributeError):
             expected = None
             status = "mismatch"
         rows.append({**claim, "value": claim["value"], "expected": expected, "status": status})
     return rows
+
+
+# Optional study-authored caveats, kept next to study.yaml but outside its frozen schema.
+STUDY_CAVEATS_FILENAME = "limitations.md"
+_STUDY_CAVEATS_MAX_BYTES = 64 * 1024
+# ``{{fact:/json/pointer}}`` or ``{{fact:/json/pointer|.2f}}``: a value read from summary.json
+# and recorded in the fact check like any template fact. Only simple numeric specs are allowed.
+_CAVEAT_FACT = re.compile(r"\{\{\s*fact:(/[^\s{}|]+)(?:\|(,?(?:\.[0-9]{1,2})?[fd%]))?\s*\}\}")
+_NUMBER = re.compile(r"(?<![A-Za-z0-9,.])(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.[0-9]+)?")
+
+
+def read_study_caveats(study_dir: Path) -> str | None:
+    """Return the study's optional caveats Markdown, or None when the study has none.
+
+    The file is plain Markdown, never a Jinja template: it is read as data, must be a
+    regular UTF-8 file inside the study folder (no symlinks) and is size-capped.
+    """
+    candidate = study_dir / STUDY_CAVEATS_FILENAME
+    if not candidate.exists() and not candidate.is_symlink():
+        return None
+    if candidate.is_symlink():
+        raise ServiceError("Study caveats file must not be a symlink", status_code=422)
+    try:
+        path = resolve_contained_path(study_dir, STUDY_CAVEATS_FILENAME)
+    except PathContainmentError as exc:
+        raise ServiceError("Invalid study caveats path", status_code=403) from exc
+    if not path.is_file():
+        raise ServiceError("Study caveats path is not a regular file", status_code=422)
+    if path.stat().st_size > _STUDY_CAVEATS_MAX_BYTES:
+        raise ServiceError("Study caveats file is too large", status_code=422)
+    try:
+        return path.read_bytes().decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise ServiceError("Study caveats file is not valid UTF-8", status_code=422) from exc
+
+
+def _render_caveats(
+    source: str,
+    summary: dict[str, Any],
+    fact: Any,
+    text: Any,
+    sentinel: str,
+) -> tuple[str, list[str]]:
+    """Render caveat Markdown: pointer tokens become checked facts, the rest stays prose.
+
+    Returns the rendered block and the literal numbers written by the study author, which
+    the fact check lists as study-authored rather than silently passing them.
+    """
+    source = source.replace(sentinel[0], "").strip()
+    parts: list[str] = []
+    authored: list[str] = []
+    pos = 0
+
+    def literal(chunk: str) -> None:
+        if "{{" in chunk and "fact:" in chunk:
+            raise ServiceError("Malformed {{fact:...}} token in study caveats", status_code=422)
+        authored.extend(_NUMBER.findall(chunk))
+        if chunk:
+            parts.append(text(chunk))
+
+    for match in _CAVEAT_FACT.finditer(source):
+        literal(source[pos : match.start()])
+        pointer, spec = match.group(1), match.group(2)
+        try:
+            value = _pointer(summary, pointer)
+        except (KeyError, IndexError, StopIteration, ValueError, TypeError, AttributeError):
+            value = None  # recorded below; the fact check then reports a mismatch
+        display: str | None = None
+        if spec and value is not None:
+            if isinstance(value, bool) or not isinstance(value, (int, float)):
+                raise ServiceError(
+                    f"Study caveat format {spec!r} needs a numeric value at {pointer}",
+                    status_code=422,
+                )
+            try:
+                display = format(value, spec)
+            except ValueError as exc:
+                raise ServiceError(
+                    f"Study caveat format {spec!r} does not fit the value at {pointer}",
+                    status_code=422,
+                ) from exc
+        parts.append(fact(f"Study caveat {pointer}", pointer, value, display))
+        pos = match.end()
+    literal(source[pos:])
+    return "".join(parts), authored
+
+
+def _table_cell(value: Any) -> str:
+    """Display form of a fact-check value inside one Markdown table cell.
+
+    Only the rendered table changes: newlines become ``<br>`` and pipes are escaped so a
+    multi-line value (such as the surprises block) stays inside its row. The fact check
+    itself compares the original JSON value, never this display string.
+    """
+    text = str(value).replace("\r\n", "\n").replace("\r", "\n")
+    return text.replace("|", "\\|").replace("\n", "<br>")
 
 
 def generate_report(
@@ -144,12 +240,14 @@ def _generate_report(
     claims: list[dict[str, Any]] = []
     wording_terms = re.compile(r"\b(better|wins|outperforms|faster)\b", re.I)
 
-    def fact(claim: str, pointer: str, value: Any) -> Any:
+    def fact(claim: str, pointer: str, value: Any, display: str | None = None) -> Any:
         claims.append({"claim": claim, "source": pointer, "value": value})
         # Fact values are checked by pointer; do not scan digits inside their
         # rendered representation as separate prose claims (for example, a
-        # numeric task id in the fact-checked surprises block).
-        return f"{prose_sentinel}{value}{prose_sentinel}"
+        # numeric task id in the fact-checked surprises block). ``display`` only
+        # changes how the checked value is shown (for example, rounded).
+        shown = value if display is None else display
+        return f"{prose_sentinel}{shown}{prose_sentinel}"
 
     prose_sentinel = "\x1eSTUDY_PROSE\x1e"
 
@@ -161,30 +259,46 @@ def _generate_report(
     )
     env.filters["text"] = text
 
+    caveats_source = read_study_caveats(study_dir)
+    authored_numbers: list[str] = []
+
+    def study_caveats() -> str:
+        # Rendered only where a template asks for it, so its facts land in that
+        # template's fact check and nowhere else.
+        if caveats_source is None:
+            return ""
+        rendered, numbers = _render_caveats(caveats_source, summary, fact, text, prose_sentinel)
+        authored_numbers.extend(numbers)
+        return rendered
+
+    def render(name: str) -> str:
+        return env.get_template(f"{name}.md.j2").render(
+            study=study_yaml,
+            summary=summary,
+            analysis=summary,
+            fact=fact,
+            include_file=include_file,
+            text=text,
+            study_caveats=study_caveats,
+        )
+
     def include_file(identifier: str) -> str:
         if identifier in {"leaderboard", "limitations", "hypotheses"}:
-            return env.get_template(f"{identifier}.md.j2").render(
-                study=study_yaml,
-                summary=summary,
-                analysis=summary,
-                fact=fact,
-                include_file=include_file,
-                text=text,
-            )
+            return render(identifier)
         return ""
 
-    template_obj = env.get_template(f"{template}.md.j2")
-
-    raw_content = template_obj.render(
-        study=study_yaml,
-        summary=summary,
-        analysis=summary,
-        fact=fact,
-        include_file=include_file,
-        text=text,
-    )
+    raw_content = render(template)
     content = raw_content.replace(prose_sentinel, "")
     facts = _fact_rows(summary, claims)
+    if authored_numbers:
+        facts.append(
+            {
+                "claim": "Study-authored caveat numbers (not in summary.json)",
+                "source": f"studies/{study_dir.name}/{STUDY_CAVEATS_FILENAME}",
+                "value": ", ".join(dict.fromkeys(authored_numbers)),
+                "status": "authored",
+            }
+        )
     prose_stripped = re.sub(
         re.escape(prose_sentinel) + r".*?" + re.escape(prose_sentinel), "", raw_content, flags=re.S
     )
@@ -235,7 +349,8 @@ def _generate_report(
     section = "| Claim | Source | Value | Status |\n|---|---|---:|---|\n"
     section += (
         "\n".join(
-            f"| {row['claim']} | `{row['source']}` | {row['value']} | {row['status']} |"
+            f"| {_table_cell(row['claim'])} | `{_table_cell(row['source'])}` | "
+            f"{_table_cell(row['value'])} | {_table_cell(row['status'])} |"
             for row in facts
         )
         + "\n"

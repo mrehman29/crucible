@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { chartLinkLabel, PERSISTED_CHART_NOTE } from '../../src/features/common/ChartLinks';
-import { chartModes, forestAxis, scoreDomain, signedAxis, SUITE_SCORE_CAPTION } from '../../src/features/charts/Charts';
+import { chartModes, forestAxis, scoreDomain, scoreTicks, signedAxis, SUITE_SCORE_CAPTION } from '../../src/features/charts/Charts';
 
 describe('analysis chart scales', () => {
   it('offers explicit modes only and describes partial-credit mean scores accurately', () => {
@@ -28,6 +28,24 @@ describe('analysis chart scales', () => {
     expect(signedAxis([])).toEqual({ domain: [-5, 5], ticks: [-5, 0, 5] });
     expect(scoreDomain([])).toEqual([0, 100]);
     expect(scoreDomain([92])).toEqual([90, 94]);
+  });
+
+  it('keeps every scatter y tick distinct and inside the score domain', () => {
+    // A narrow domain used to get a fixed min + 5 tick (95) above its top bound.
+    expect(scoreTicks(scoreDomain([92]))).toEqual([90, 92, 94]);
+    expect(scoreTicks([85, 98])).toEqual([85, 92, 98]);
+    expect(scoreTicks([0, 100])).toEqual([0, 50, 100]);
+    expect(scoreTicks([98, 99])).toEqual([98, 99]);
+    for (const values of [[92], [87.0, 92.7, 95.4], [99.5, 100], [0, 0.4], [10, 90], []]) {
+      const domain = scoreDomain(values);
+      const ticks = scoreTicks(domain);
+      expect(new Set(ticks).size).toBe(ticks.length);
+      expect(ticks.length).toBeGreaterThanOrEqual(2);
+      for (const t of ticks) {
+        expect(t).toBeGreaterThanOrEqual(domain[0]);
+        expect(t).toBeLessThanOrEqual(domain[1]);
+      }
+    }
   });
 
   it('pads a zero-width forest axis so differences map to finite positions', () => {

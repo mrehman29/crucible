@@ -172,4 +172,28 @@ describe('analysis adapters on stats.py modes_stats and comparison_summaries', (
     // Without a mode-specific efficiency block the pooled fallback still applies.
     expect(analysisRows(payload, null).find((r) => r.label === 'A')?.tokS).toBe(55);
   });
+  it('reads the pooled pass rate from modes_stats.all, falling back to the model block only there', () => {
+    const payload = {
+      models: { A: { model_id: 'a', pass_rate: 0.5 }, B: { model_id: 'b', pass_rate: 0.25 } },
+      modes_stats: {
+        all: {
+          A: { crucible: { score: 90, ci: [88, 92], n: 100, pass_rate: 0.8 } },
+          // Older analyses omit pass_rate in the pooled block.
+          B: { crucible: { score: 80, ci: [78, 82], n: 100 } },
+        },
+        off: {
+          A: { crucible: { score: 85, ci: [83, 87], n: 50, pass_rate: 0.7 } },
+          B: { crucible: { score: 75, ci: [73, 77], n: 50 } },
+        },
+      },
+    } as unknown as Analysis;
+    const pooled = analysisRows(payload, null);
+    expect(pooled.find((r) => r.label === 'A')?.passRate).toBe(0.8);
+    expect(pooled.find((r) => r.label === 'B')?.passRate).toBe(0.25);
+    expect(analysisRows(payload, 'all').find((r) => r.label === 'A')?.passRate).toBe(0.8);
+    const off = analysisRows(payload, 'off');
+    expect(off.find((r) => r.label === 'A')?.passRate).toBe(0.7);
+    // A mode-specific block never borrows the pooled pass rate.
+    expect(off.find((r) => r.label === 'B')?.passRate).toBeNull();
+  });
 });

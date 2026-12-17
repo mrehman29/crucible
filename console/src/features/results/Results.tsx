@@ -30,6 +30,18 @@ export function resultsToolbarControls(privateRecords: boolean): { thinking: boo
   return { thinking: !privateRecords, tags: !privateRecords, exportLeaderboard: !privateRecords };
 }
 
+/**
+ * Link from a Results callout to one comparison. It carries the run and the thinking mode the
+ * callout was computed under, so Comparisons opens the same scope instead of its defaults.
+ */
+export function comparisonHref(study: string, comparisonId: string, scope: { runId?: string | null; mode?: string | null }): string {
+  const q = new URLSearchParams();
+  if (scope.runId) q.set('run', scope.runId);
+  if (scope.mode) q.set('thinking', scope.mode);
+  q.set('c', comparisonId);
+  return `/comparisons/${encodeURIComponent(study)}?${q.toString()}`;
+}
+
 export function Results() {
   const { study = '' } = useParams();
   usePageMeta([{ label: study, to: `/studies/${encodeURIComponent(study)}/edit` }, { label: 'Results' }]);
@@ -273,7 +285,7 @@ export function Results() {
                 tone="info"
                 title="Overlapping intervals"
                 action={
-                  <Link className="btn" to={`/comparisons/${encodeURIComponent(study)}?c=${encodeURIComponent(nsComp.id)}`}>
+                  <Link className="btn" to={comparisonHref(study, nsComp.id, { runId, mode })}>
                     Open {nsComp.id}
                   </Link>
                 }

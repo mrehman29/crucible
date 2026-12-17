@@ -22,7 +22,7 @@ Add a model with one YAML file, define a pre-registered study in one folder, and
 
 ### QuantDuel Leaderboard (`public` + held-out `private` seeds, `thinking=on` + `thinking=off`)
 
-| Label | Model | Arch | Score | 95% Bootstrap CI | Quality Tasks | Pass Rate | Timeouts | Mean Gen `tok/s` | Mean `TTFT` | Tokens / Correct |
+| Label | Model | Arch | Score | 95% Bootstrap CI | Graded Results | Pass Rate | Timeouts | Mean Gen `tok/s` | Mean `TTFT` | Tokens / Correct |
 |---|---|---|---:|---|---:|---:|---:|---:|---:|---:|
 | **M3** | `qwen3.8-27b-official-q4km` | Dense 27B | **94.71** | `93.94–95.46` | 6,848 | **90.65%** | 63 | 28.31 | 30.62s | 936.9 |
 | **M1** | `qwen4-35b-a3b-official-q4km` | MoE 35B / 3B | **93.53** | `92.67–94.35` | 6,848 | 82.78% | 25 | **71.92** | 5.67s | **614.0** |
@@ -32,15 +32,30 @@ Generated analysis, hypotheses, limitations and claim checks: [`report/quantduel
 
 ---
 
-## Run It Yourself in 3 Commands
+## Run It Yourself (mock backend smoke run)
 
-Requires **Python 3.11+** and [`uv`](https://docs.astral.sh/uv/) (plus Docker if running `s1_coding` sandboxed execution).
+Requires **Python 3.11+**, [`uv`](https://docs.astral.sh/uv/) and `curl` (plus Docker if running `s1_coding` sandboxed execution).
 
 ```bash
 uv sync --all-extras
-uv run crucible mock-server --port 8091 &
-CRUCIBLE_MOCK_ENDPOINT=http://127.0.0.1:8091/v1 uv run crucible run --study studies/_ci_smoke --run-id smoke1 && uv run crucible analyze --study studies/_ci_smoke --run-id smoke1
+(
+  set -euo pipefail
+  PORT="${PORT:-8091}"   # pick any free local port
+  uv run crucible mock-server --port "$PORT" &
+  MOCK_PID=$!
+  trap 'kill "$MOCK_PID" 2>/dev/null || true; wait "$MOCK_PID" 2>/dev/null || true' EXIT   # always stop the mock server
+  for _ in $(seq 60); do   # wait at most ~30 s for readiness
+    curl -fsS "http://127.0.0.1:$PORT/health" >/dev/null 2>&1 && break
+    kill -0 "$MOCK_PID" 2>/dev/null || { echo "mock server exited" >&2; exit 1; }
+    sleep 0.5
+  done
+  curl -fsS "http://127.0.0.1:$PORT/health" >/dev/null || { echo "mock server not ready on port $PORT" >&2; exit 1; }
+  CRUCIBLE_MOCK_ENDPOINT="http://127.0.0.1:$PORT/v1" uv run crucible run --study studies/_ci_smoke --run-id smoke1
+  uv run crucible analyze --study studies/_ci_smoke --run-id smoke1
+)
 ```
+
+The subshell fails fast if the mock server never answers on `/health`, and stops the server when the run finishes or fails.
 
 Launch the interactive **Crucible Console** web UI and FastAPI service (`http://127.0.0.1:7860`):
 
@@ -158,6 +173,8 @@ uv run crucible validate results/<your_study>/raw/run-public
 uv run crucible analyze --study studies/<your_study>
 uv run crucible report --study studies/<your_study> --template summary
 ```
+
+Optional study-specific caveats go in `studies/<your_study>/limitations.md` and appear in the generated limitations, summary and blog; see [`report/templates/README.md`](report/templates/README.md) for the fact-checked `{{fact:/pointer}}` syntax.
 
 Full developer & CLI reference: [`crucible/README.md`](crucible/README.md).
 

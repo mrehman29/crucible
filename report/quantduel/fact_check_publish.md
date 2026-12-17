@@ -1,6 +1,6 @@
 # QuantDuel Key Claims: Source Check
 
-Source: `results/quantduel/analysis/summary.json` (fingerprint `4bb09fbb47d5297eb3a135303cbbad1cd8f757fa3cafb0c42514d17ad68ed964`, 20,592 records). This table covers the headline publication claims; it is not a claim that every sentence in external drafts is mechanically validated.
+Source: `results/quantduel/analysis/summary.json` (fingerprint `463fabaf992dc83f3883d607316d0d954446ca291299bb05375676009093b967`, 20,592 records). This table covers the headline publication claims; it is not a claim that every sentence in external drafts is mechanically validated.
 
 | Claim | JSON source | Persisted value |
 |---|---|---|

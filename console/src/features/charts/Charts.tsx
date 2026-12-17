@@ -223,7 +223,7 @@ function Scatter({ rows, order, speed }: { rows: ModelRow[]; order: string[]; sp
   const y = (v: number) => H - ((v - yMin) / (yMax - yMin)) * H;
   return (
     <svg className="chart-svg score-chart" viewBox={`0 -8 ${W} 188`} width={W} height={188} style={{ marginTop: -8 }} role="img" aria-label={`Speed vs quality: ${pts.map((p) => `${p.r.label} ${p.x} tok/s, ${p.y}`).join('; ')}`}>
-      {[yMin, yMin + 5, yMax].map((t) => (
+      {scoreTicks([yMin, yMax]).map((t) => (
         <g key={t}>
           <rect x={L} y={y(t)} width={P} height={1} fill="var(--color-chart-grid)" />
           <text x={28} y={y(t) + 4} textAnchor="end" className="tick">
@@ -264,6 +264,15 @@ export function scoreDomain(values: number[]): [number, number] {
   const hi = Math.max(...values);
   const margin = Math.max(2, Math.ceil((hi - lo) * 0.1));
   return [Math.max(0, Math.floor(lo - margin)), Math.min(100, Math.ceil(hi + margin))];
+}
+
+/**
+ * Y ticks for a score domain: its bounds plus the rounded midpoint, de-duplicated, so every
+ * tick lies inside the domain however narrow scoreDomain makes it (a fixed `min + 5` offset
+ * would fall outside a domain such as [90, 94]).
+ */
+export function scoreTicks([min, max]: [number, number]): number[] {
+  return Array.from(new Set([min, Math.round((min + max) / 2), max])).sort((a, b) => a - b);
 }
 
 /**

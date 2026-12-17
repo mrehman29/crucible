@@ -5,11 +5,14 @@
 - Comparisons describe observed results under the recorded conditions and should not be read as causal effects of model size, quantization, or reasoning mode.
 - Missing telemetry is reported as unavailable and is not treated as zero. Error outcomes are reported separately from incorrect answers.
 
+
 ## Study-specific caveats
 
-- **H2 filter sensitivity:** the decode-window filter (`latency_s - ttft_s < 0.05s`) was selected after viewing results. The unfiltered pooled speed ratio was about 0.86× (H2 rejected); the filtered paired estimate is 2.54× (supported). All thinking-off S6 speed rows (8 per model) are excluded.
+- **H2 post-hoc speed filter:** the decode-window filter (`latency_s - ttft_s < 0.05s`, i.e. 50ms) was selected after viewing the results, so H2 depends on a results-seen analysis choice. Without the filter the pooled M1/M3 speed ratio was about 0.86× and H2 was rejected; with it the paired estimate is 2.54× and H2 is supported. The rule excludes all thinking-off S6 speed rows (8 per model).
 - **H1 inference:** overall-score differences are CI-only and have null p-values. Suite rows use exact McNemar tests with Holm adjustment within each mode's suite-row family.
+- **Small coding and tool-use samples:** `s1_coding` has only 2 distinct tasks (16 graded results per model) and `s2_tools` only 2 (16 graded results per model), counted across seed sets, thinking modes and repeats. Their suite scores and comparisons carry wide intervals and should not be read as general coding or tool-use ability.
 - **Long-context scope:** the 65,536-token bucket combines needle retrieval, multi-hop, and aggregation tasks; do not interpret it as needle-only accuracy.
-- **Hardware and licensing:** VRAM/offload telemetry was unavailable, so this study establishes no memory budget. Exact derivative model licenses were not verified; consult each model card and upstream terms.
+- **Missing VRAM telemetry:** the serving backend exposed no VRAM or offload telemetry (`peak_vram_gb` is null for every model), so this study establishes no memory budget.
+- **Unverified licenses:** exact derivative model licenses were not verified; consult each model card and upstream terms before reuse.
 - **Observed failures:** one public M3 logic-grid record returned an empty completion (0 tokens after 15.47 seconds) and received a format-miss score of 0. One M2 tool trace requested an ID required by `find_user` without making a tool call.
 - **TTFT scope:** pooled all-suite mean TTFT mixes reasoning modes and suites; it is not a per-mode estimate.

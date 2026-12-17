@@ -1059,7 +1059,12 @@ def analyze_dataset(dataset: Dataset, *, inputs_fingerprint: str | None = None) 
             if any(row["model_label"] == label and row["suite"] == suite for row in records)
         }
         modes_stats["all"][label] = {
-            "crucible": {"score": lb_row["score"], "ci": lb_row["ci"], "n": lb_row["n"]},
+            "crucible": {
+                "score": lb_row["score"],
+                "ci": lb_row["ci"],
+                "n": lb_row["n"],
+                "pass_rate": lb_row["pass_rate"],
+            },
             "suites": pooled_suites,
             "efficiency": efficiency[label],
         }
@@ -1250,7 +1255,9 @@ def _leaderboard_markdown(summary: dict[str, Any]) -> str:
     lines = [
         "# Leaderboard",
         "",
-        "| Label | Score | 95% CI | Tasks | Pass rate | Errors | tok/s |",
+        "`Graded results` counts scored result records, not distinct tasks.",
+        "",
+        "| Label | Score | 95% CI | Graded results | Pass rate | Errors | tok/s |",
         "|---|---:|---|---:|---:|---:|---:|",
     ]
     for row in summary["leaderboard"]:

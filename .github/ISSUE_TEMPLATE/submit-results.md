@@ -5,6 +5,12 @@ title: "[Results] <study> on <GPU / Apple Silicon>"
 labels: results
 ---
 
+<!--
+Public results only. Submit a run executed with `--seed-set public`. Never paste anything
+derived from a private seed set: no private-run aggregates, scores, records, outputs, seed
+values or seed hashes, and never API keys or HMAC keys.
+-->
+
 ## Hardware & Serving Environment
 - **GPU / SoC & VRAM:**
 - **OS:**
@@ -14,11 +20,28 @@ labels: results
 ## Study & Models Evaluated
 - **Study (`studies/<name>`):**
 - **Model YAML IDs (`models/<id>.yaml`) & GGUF SHA-256 hashes:**
-- **Seed set (`public`):**
+- **Public run ID (`<run_id>`):**
+
+## Public-only recipe
+Use one run ID throughout; it must be the public run you validated.
+
+```bash
+uv run crucible models check <model_id>
+uv run crucible run --study studies/<study> --seed-set public --run-id <run_id>
+uv run crucible validate results/<study>/raw/<run_id>
+uv run crucible analyze --study studies/<study> --run-id <run_id>
+```
+
+`analyze` without `--run-id` pools every run of the study, including private-seed runs, so
+its aggregates must not be submitted.
 
 ## Verification Outputs
 - [ ] `uv run crucible models check <model_id>` passed before the run
-- [ ] `uv run crucible validate results/<study>/raw/<run_id>` reported `valid=True`
-- [ ] `uv run crucible analyze --study studies/<study>` completed with no comparability errors
+- [ ] The run used `--seed-set public`: `results/<study>/runs/<run_id>/config.json` shows `"seed_set": "public"` and every record in `results/<study>/raw/<run_id>/results.jsonl` has `"seed_set": "public"`
+- [ ] `uv run crucible validate results/<study>/raw/<run_id>` reported `valid=True` for that same `<run_id>`
+- [ ] `uv run crucible analyze --study studies/<study> --run-id <run_id>` completed with no comparability errors, for that same `<run_id>`
+- [ ] `results/<study>/analysis/summary.json` has `"run_id": "<run_id>"` and its `seed_sets` lists only `public`
+- [ ] I inspected every artifact below before pasting it and confirmed it contains no private-seed data, prompts or answers from private runs, keys or other secrets
 
-Paste `results/<study>/analysis/leaderboard.md` and `inputs_fingerprint` from `summary.json` below (never include private seeds or API keys):
+## Results (public run only)
+Paste `results/<study>/analysis/leaderboard.md` and the `run_id` and `inputs_fingerprint` from `results/<study>/analysis/summary.json` below, only after the checks above pass:
