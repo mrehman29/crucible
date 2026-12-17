@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { analysisCharts, analysisComparisons, analysisErrors, analysisRows, isStub, modelTags, type ModelRow } from '../../api/adapters';
+import { analysisCharts, analysisComparisons, analysisErrors, analysisRows, analysisSeedSets, isStub, modelTags, type ModelRow } from '../../api/adapters';
 import { usePageMeta, useShellData } from '../../app/shellData';
 import { Banner, Busy, Card, ErrorBanner, Segment, SkeletonCard, StateMessage, StatusBadge, TabPanel, Tabs } from '../../components/ui';
 import { call, client } from '../../api/client';
@@ -14,8 +14,16 @@ import { ChartLinks } from '../common/ChartLinks';
 
 type Tab = 'leaderboard' | 'suites' | 'errors';
 
-export function resultsScoreScope(hasRun: boolean, privateView: boolean): string {
-  return hasRun ? `${privateView ? 'private' : 'public'} run seeds` : 'pooled public + private seeds';
+/**
+ * Run and seed-set coverage of the scores shown. Seed sets come from the analysis payload
+ * (`seed_sets`), else from the selected run's own seed set; nothing is inferred from the
+ * absence of a run selector, so an unknown scope reads "all available seed sets".
+ */
+export function resultsScoreScope(scope: { runId?: string | null; seedSets?: string[] | null; runSeedSet?: string | null }): string {
+  const sets = scope.seedSets?.length ? scope.seedSets : scope.runId && scope.runSeedSet ? [scope.runSeedSet] : [];
+  const setText = sets.length ? `${sets.join(' + ')} seed set${sets.length > 1 ? 's' : ''}` : 'all available seed sets';
+  // The selected run id is already shown by the run selector and the chart source line.
+  return scope.runId ? setText : `all runs pooled · ${setText}`;
 }
 
 /**
@@ -80,7 +88,7 @@ export function Results() {
   });
 
   const studyItem = shell.studies?.find((x) => x.name === study) as Record<string, unknown> | undefined;
-  const seeds = ((studyItem?.seeds as Record<string, number[]> | undefined)?.[privateView ? 'private' : 'public'] ?? []).filter((n) => typeof n === 'number');
+  const scoreScope = resultsScoreScope({ runId, seedSets: a ? analysisSeedSets(a) : null, runSeedSet: selRun?.seed_set ?? null });
   const graded = rows[0] ? Object.values(rows[0].suites).reduce((p, q) => p + (q?.n ?? 0), 0) : 0;
   // More than three models: the wide layout (tags column, grouped suite chart, no per-suite table).
   const wide = rows.length > 3;
@@ -92,8 +100,7 @@ export function Results() {
     : [
         wide ? `${study} · ${rows.length} models from ${families} families` : `Crucible Score = mean of ${suiteRanges(suites)} (${studyItem?.weights ? 'study weights' : 'default weights'})`,
         `thinking ${mode ?? 'n/a'}${modes.length === 1 ? ' (study setting)' : ''}`,
-        runId && seeds.length ? `${privateView ? 'private' : 'public'} run seeds ${seedRange(seeds)}` : null,
-        !runId ? 'scores pool public + private seed sets' : null,
+        scoreScope,
         graded ? `${fmtInt(graded)} graded tasks per model` : null,
         '95% bootstrap CI',
       ].filter(Boolean).join(' · ');
@@ -310,7 +317,7 @@ export function Results() {
           <div className={`grid ${wide ? 'grid-charts-wide' : 'grid-chart-errors'}`}>
             <Card
               title="Crucible Score by model"
-              sub={`thinking ${mode ?? 'n/a'} · ${resultsScoreScope(Boolean(runId), privateView)} · 95% CI`}
+              sub={`thinking ${mode ?? 'n/a'} · ${scoreScope} · 95% CI`}
               actions={scoreChart ? <ChartLinks study={study} id={scoreChart.id} /> : undefined}
             >
               <ScoreChart rows={shown} order={order} legend={rows} width={wide ? 486 : 426} compact={wide} source={`Source: /api/analysis/${study}${runId ?? a.run_id ? ` · run ${runId ?? String(a.run_id)}` : ''}${scoreChart ? '' : ' · no engine-rendered score chart is available for export'}`} />
@@ -435,11 +442,6 @@ function suiteRanges(suites: string[]): string {
     i = j + 1;
   }
   return parts.join(', ');
-}
-function seedRange(seeds: number[]): string {
-  const s = [...seeds].sort((x, y) => x - y);
-  const contiguous = s.every((n, i) => i === 0 || n === s[i - 1] + 1);
-  return contiguous && s.length > 2 ? `${s[0]}–${s[s.length - 1]}` : s.join(', ');
 }
 /** Display name without a trailing source note such as “(official)”. */
 function shortName(n: string): string {

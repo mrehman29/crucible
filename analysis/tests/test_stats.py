@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 import pytest
-from crucible.schema import ErrorType
+from crucible.schema import ErrorType, StudySpec
 
 from analysis.load import AnalysisError
 from analysis.stats import (
@@ -671,3 +672,97 @@ def test_mode_grouped_suite_rows_report_n(tmp_path: Path) -> None:
         quality = next(row for row in suite_rows if row["metric"] == "quality")
         assert quality["n"] == expected
         assert all("n" in row for row in suite_rows)
+
+
+def _weighted_ratio_study(expect: str) -> StudySpec:
+    return StudySpec.model_validate(
+        {
+            "name": "fixture",
+            "title": "Fixture Study",
+            "models": {"A": "model_a", "B": "model_b"},
+            "thinking_modes": ["on", "off"],
+            "suites": ["q1", "q2"],
+            "seeds": {"public": [1], "private_env": None},
+            "score_weights": {"q1": 3, "q2": 1},
+            "comparisons": [{"id": "C1", "a": "A", "b": "B", "question": "compare"}],
+            "hypotheses": [
+                {
+                    "id": "H1",
+                    "text": "weighted score contrast",
+                    "check": {"metric": "crucible_score", "compare": ["A", "B"], "expect": expect},
+                }
+            ],
+        }
+    )
+
+
+def _weighted_ratio_records(b_q1: float = 0.5, b_q2: float = 1.0) -> list[Any]:
+    records = []
+    for thinking in (False, True):
+        for seed in (1, 2, 3):
+            records.extend(
+                [
+                    result(label="A", score=1.0, suite="q1", seed=seed, thinking=thinking),
+                    result(label="B", score=b_q1, suite="q1", seed=seed, thinking=thinking),
+                    result(label="A", score=0.0, suite="q2", seed=seed, thinking=thinking),
+                    result(label="B", score=b_q2, suite="q2", seed=seed, thinking=thinking),
+                ]
+            )
+    return records
+
+
+def test_crucible_score_ratio_uses_weighted_scores_in_pooled_and_mode_evidence(
+    tmp_path: Path,
+) -> None:
+    hypothesis = analyze_dataset(
+        make_dataset(
+            tmp_path, records=_weighted_ratio_records(), study=_weighted_ratio_study("ratio>=1.1")
+        )
+    )["hypotheses"][0]
+    # Weighted: A = (3*100 + 1*0) / 4 = 75, B = (3*50 + 1*100) / 4 = 62.5, ratio 1.2.
+    weighted_ratio = 75.0 / 62.5
+    raw_ratio_of_sums = (100.0 + 0.0) / (50.0 + 100.0)  # unweighted, about 0.667
+    assert hypothesis["values"] == {"a": pytest.approx(75.0), "b": pytest.approx(62.5)}
+    assert hypothesis["observed"] == pytest.approx(weighted_ratio)
+    assert hypothesis["observed"] != pytest.approx(raw_ratio_of_sums)
+    assert hypothesis["observed"] != pytest.approx(75.0 - 62.5)
+    # Every resampled replicate keeps the same per-suite scores, so the CI collapses.
+    assert hypothesis["ci"] == [pytest.approx(weighted_ratio), pytest.approx(weighted_ratio)]
+    assert hypothesis["verdict"] == "supported"
+    evidence = {item["label"]: item for item in hypothesis["evidence"]}
+    assert evidence["pooled"]["ci"] == hypothesis["ci"]
+    for mode in ("on", "off"):
+        assert evidence[mode]["diff"] == pytest.approx(weighted_ratio)
+        assert evidence[mode]["ci"] == [
+            pytest.approx(weighted_ratio),
+            pytest.approx(weighted_ratio),
+        ]
+
+
+def test_crucible_score_difference_expectation_is_unchanged(tmp_path: Path) -> None:
+    hypothesis = analyze_dataset(
+        make_dataset(tmp_path, records=_weighted_ratio_records(), study=_weighted_ratio_study(">="))
+    )["hypotheses"][0]
+    assert hypothesis["observed"] == pytest.approx(12.5)
+    evidence = {item["label"]: item for item in hypothesis["evidence"]}
+    for mode in ("on", "off"):
+        assert evidence[mode]["diff"] == pytest.approx(12.5)
+    assert hypothesis["verdict"] == "supported"
+
+
+def test_crucible_score_ratio_with_zero_weighted_denominator_is_inconclusive(
+    tmp_path: Path,
+) -> None:
+    hypothesis = analyze_dataset(
+        make_dataset(
+            tmp_path,
+            records=_weighted_ratio_records(b_q1=0.0, b_q2=0.0),
+            study=_weighted_ratio_study("ratio>=1"),
+        )
+    )["hypotheses"][0]
+    assert hypothesis["observed"] is None
+    assert hypothesis["verdict"] == "inconclusive"
+    for item in hypothesis["evidence"]:
+        if item["label"] in {"on", "off"}:
+            assert item["diff"] is None
+            assert item["ci"] == [None, None]

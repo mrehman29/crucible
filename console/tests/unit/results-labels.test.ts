@@ -1,14 +1,30 @@
 import { describe, expect, it } from 'vitest';
+import { analysisSeedSets, type Analysis } from '../../src/api/adapters';
 import { comparisonHref, LEADERBOARD_EXPORT_LABEL, resultsScoreScope, resultsToolbarControls } from '../../src/features/results/Results';
 
 describe('Results score scope labels', () => {
-  it('labels pooled data as pooled across public and private seed sets', () => {
-    expect(resultsScoreScope(false, false)).toBe('pooled public + private seeds');
+  it('labels pooled data with the seed sets the analysis actually covers', () => {
+    expect(resultsScoreScope({ seedSets: ['public', 'private'] })).toBe('all runs pooled · public + private seed sets');
+    // A pooled analysis of public runs only must not claim private seeds.
+    expect(resultsScoreScope({ seedSets: ['public'] })).toBe('all runs pooled · public seed set');
+    // Without seed-set metadata nothing is inferred from the missing run selector.
+    expect(resultsScoreScope({ seedSets: null })).toBe('all runs pooled · all available seed sets');
+    expect(resultsScoreScope({})).toBe('all runs pooled · all available seed sets');
   });
 
-  it('labels a selected run with its own seed set', () => {
-    expect(resultsScoreScope(true, false)).toBe('public run seeds');
-    expect(resultsScoreScope(true, true)).toBe('private run seeds');
+  it('labels a selected run with its own coverage', () => {
+    expect(resultsScoreScope({ runId: 'r-pub', seedSets: ['public'] })).toBe('public seed set');
+    expect(resultsScoreScope({ runId: 'r-priv', seedSets: ['private'] })).toBe('private seed set');
+    // The analysis payload wins over the run list; the run list is only a fallback.
+    expect(resultsScoreScope({ runId: 'r1', seedSets: ['public'], runSeedSet: 'private' })).toBe('public seed set');
+    expect(resultsScoreScope({ runId: 'r1', seedSets: null, runSeedSet: 'private' })).toBe('private seed set');
+    expect(resultsScoreScope({ runId: 'r1' })).toBe('all available seed sets');
+  });
+
+  it('reads and orders seed_sets from the analysis payload', () => {
+    expect(analysisSeedSets({ seed_sets: ['private', 'public', 'public'] } as unknown as Analysis)).toEqual(['public', 'private']);
+    expect(analysisSeedSets({ seed_sets: [] } as unknown as Analysis)).toBeNull();
+    expect(analysisSeedSets({} as unknown as Analysis)).toBeNull();
   });
 
   it('hides thinking, tag and leaderboard-export controls in the private-records view', () => {

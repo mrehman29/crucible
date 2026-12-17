@@ -88,9 +88,9 @@ def test_all_templates_accept_quantduel_study_prose(
     shutil.copytree(REPO_ROOT / "models", tmp_path / "models")
     (tmp_path / "studies").mkdir()
     shutil.copytree(REPO_ROOT / "studies/quantduel", tmp_path / "studies/quantduel")
-    # The study's caveats point at values of the full QuantDuel analysis (H2, S1/S2 task
-    # counts) that this one-suite fixture does not produce; they are covered separately.
-    (tmp_path / "studies/quantduel" / reports.STUDY_CAVEATS_FILENAME).unlink()
+    # The real QuantDuel caveats stay in place: they are bound to the published analysis
+    # snapshot, so this partial one-suite run must omit them instead of failing on the
+    # S1/S2/H2 pointers it cannot satisfy or repeating the published run's prose.
     records = [
         result(label=label, score=0.5, suite="s1_coding", seed=1).model_copy(
             update={"study": "quantduel", "model_id": f"model_{label.lower()}"}
@@ -106,6 +106,19 @@ def test_all_templates_accept_quantduel_study_prose(
             ctx, "quantduel", template=template, run_id="run1", ack_wording=True
         )
         assert all(row["status"] != "mismatch" for row in output["fact_check"])
+        if template in {"summary", "limitations", "blog"}:
+            content = output["content"]
+            assert "## Limitations" in content
+            assert "study-specific caveats in `studies/quantduel/limitations.md` are omitted" in (
+                content
+            )
+            for published_only in ("0.86", "15.47", "8 per model", "`s1_coding` has only"):
+                assert published_only not in content
+            rows = [r for r in output["fact_check"] if r["claim"] == "Study-specific caveats"]
+            assert [r["status"] for r in rows] == ["omitted"]
+            assert not any(
+                str(r["claim"]).startswith("Study caveat /") for r in output["fact_check"]
+            )
 
 
 def test_summary_accepts_digit_model_labels(
@@ -406,12 +419,19 @@ def test_summary_inlines_limitations_without_dangling_link(
     assert "exact McNemar" in content
 
 
-def _write_caveats(tmp_path: Path, body: str | bytes, study: str = "_ci_smoke") -> Path:
+def _write_caveats(
+    tmp_path: Path,
+    body: str | bytes,
+    *,
+    fingerprint: str | None = None,
+    study: str = "_ci_smoke",
+) -> Path:
     path = tmp_path / "studies" / study / reports.STUDY_CAVEATS_FILENAME
     if isinstance(body, bytes):
         path.write_bytes(body)
     else:
-        path.write_text(body, encoding="utf-8")
+        header = f"---\ninputs_fingerprint: {fingerprint}\n---\n" if fingerprint else ""
+        path.write_text(header + body, encoding="utf-8")
     return path
 
 
@@ -419,15 +439,16 @@ def test_study_caveats_appear_in_summary_limitations_and_blog_with_checked_facts
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _fixture_root(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    ctx = ServiceContext(root_dir=tmp_path)
+    summary = get_analysis(ctx, "_ci_smoke", run_id="run1")
     _write_caveats(
         tmp_path,
         "- **Post-hoc filter:** chosen after viewing results; unfiltered ratio about 0.86.\n"
         "- Covers {{fact:/total_results}} records; again {{fact:/total_results|.1f}} as a float.\n"
         "- Jinja is not evaluated here: {{ 7 * 7 }} stays literal.\n",
+        fingerprint=summary["inputs_fingerprint"],
     )
-    monkeypatch.chdir(tmp_path)
-    ctx = ServiceContext(root_dir=tmp_path)
-    summary = get_analysis(ctx, "_ci_smoke", run_id="run1")
     rendered: dict[str, str] = {}
     for template in ("summary", "limitations", "blog"):
         output = reports.generate_report(ctx, "_ci_smoke", template=template, run_id="run1")
@@ -444,9 +465,14 @@ def test_study_caveats_appear_in_summary_limitations_and_blog_with_checked_facts
         formatted = [r for r in output["fact_check"] if r["source"] == "/total_results"]
         assert all(r["value"] == summary["total_results"] for r in formatted)
         assert all(r["status"] == "match" for r in formatted)
-        authored = rows["studies/_ci_smoke/limitations.md"]
-        assert authored["status"] == "authored"
-        assert "0.86" in authored["value"]
+        caveat_rows = {
+            r["status"]: r
+            for r in output["fact_check"]
+            if r["source"] == "studies/_ci_smoke/limitations.md"
+        }
+        assert caveat_rows["applied"]["value"].endswith(summary["inputs_fingerprint"])
+        assert "0.86" in caveat_rows["authored"]["value"]
+        assert "---" not in content.split("## Study-specific caveats", 1)[1]
     caveats = rendered["limitations"].split("## Study-specific caveats", 1)[1].strip()
     assert caveats in rendered["summary"]
     assert caveats in rendered["blog"]
@@ -477,10 +503,15 @@ def test_study_caveat_pointer_mismatch_blocks_report(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _fixture_root(tmp_path)
-    _write_caveats(tmp_path, "- Missing value {{fact:/hypotheses/H404/observed|.2f}}.\n")
     monkeypatch.chdir(tmp_path)
     ctx = ServiceContext(root_dir=tmp_path)
-    get_analysis(ctx, "_ci_smoke", run_id="run1")
+    summary = get_analysis(ctx, "_ci_smoke", run_id="run1")
+    # Bound to this exact snapshot, an unresolvable pointer stays a hard error.
+    _write_caveats(
+        tmp_path,
+        "- Missing value {{fact:/hypotheses/H404/observed|.2f}}.\n",
+        fingerprint=summary["inputs_fingerprint"],
+    )
     with pytest.raises(ServiceError) as excinfo:
         reports.generate_report(ctx, "_ci_smoke", template="limitations", run_id="run1")
     assert excinfo.value.status_code == 409
@@ -488,23 +519,34 @@ def test_study_caveat_pointer_mismatch_blocks_report(
 
 
 @pytest.mark.parametrize(
-    "body",
+    ("body", "bind"),
     [
-        "- Bad spec {{fact:/total_results|.2e}}.\n",
-        "- Text spec on a string {{fact:/study|.2f}}.\n",
-        b"- not utf-8 \xff\xfe\n",
-        "- " + "x" * (64 * 1024) + "\n",
+        ("- Bad spec {{fact:/total_results|.2e}}.\n", True),
+        ("- Text spec on a string {{fact:/study|.2f}}.\n", True),
+        (b"- not utf-8 \xff\xfe\n", False),
+        ("- " + "x" * (64 * 1024) + "\n", False),
+        ("---\ninputs_fingerprint: abc\n---\n- short digest\n", False),
+        ("---\nrun_id: run1\n---\n- unknown key\n", False),
+        ("---\ninputs_fingerprint: " + "a" * 64 + "\n- never closed\n", False),
     ],
-    ids=["unsupported-spec", "spec-on-text", "not-utf8", "too-large"],
+    ids=[
+        "unsupported-spec",
+        "spec-on-text",
+        "not-utf8",
+        "too-large",
+        "bad-fingerprint",
+        "unknown-key",
+        "unclosed-front-matter",
+    ],
 )
 def test_study_caveats_reject_unsafe_or_malformed_sources(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, body: str | bytes
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, body: str | bytes, bind: bool
 ) -> None:
     _fixture_root(tmp_path)
-    _write_caveats(tmp_path, body)
     monkeypatch.chdir(tmp_path)
     ctx = ServiceContext(root_dir=tmp_path)
-    get_analysis(ctx, "_ci_smoke", run_id="run1")
+    summary = get_analysis(ctx, "_ci_smoke", run_id="run1")
+    _write_caveats(tmp_path, body, fingerprint=summary["inputs_fingerprint"] if bind else None)
     with pytest.raises(ServiceError) as excinfo:
         reports.generate_report(ctx, "_ci_smoke", template="limitations", run_id="run1")
     assert excinfo.value.status_code == 422
@@ -526,9 +568,16 @@ def test_study_caveats_reject_symlinks(tmp_path: Path, monkeypatch: pytest.Monke
 
 def test_quantduel_caveats_state_the_post_hoc_filter_and_known_gaps() -> None:
     """Regression for the published QuantDuel caveats (study-authored, outside the engine)."""
-    source = (REPO_ROOT / "studies/quantduel" / reports.STUDY_CAVEATS_FILENAME).read_text(
-        encoding="utf-8"
+    bound, source = reports.split_caveats_binding(
+        (REPO_ROOT / "studies/quantduel" / reports.STUDY_CAVEATS_FILENAME).read_text(
+            encoding="utf-8"
+        )
     )
+    # Bound to the exact analysis snapshot of the tracked published report.
+    published = (REPO_ROOT / "report/quantduel/latest/summary.md").read_text(encoding="utf-8")
+    match = re.search(r"\*\*Inputs fingerprint:\*\* `([0-9a-f]{64})`", published)
+    assert match is not None
+    assert bound == match.group(1)
     summary: dict[str, Any] = {
         "hypotheses": [{"id": "H2", "observed": 2.5352934494235946, "verdict": "supported"}],
         "modes_stats": {
@@ -618,6 +667,168 @@ def test_leaderboard_counts_graded_results_and_summary_links_charts(
     assert "| Tasks |" not in content
     assert "not distinct tasks" in content
     assert summary["charts"]
-    for chart in summary["charts"]:
-        assert f"- [{chart}](../charts/{chart}.png)" in content
+    report_dir = Path(output["path"]).parent
+    # Fresh tree: no tracked publication charts exist next to the report folder.
+    assert not (tmp_path / "report/_ci_smoke/charts").exists()
+    links = re.findall(r"^- \[([a-z0-9_]+)\]\(([^)]+)\)$", content, flags=re.M)
+    assert [name for name, _ in links] == summary["charts"]
+    for chart, target in links:
+        assert target == f"charts/{chart}.png"
+        resolved = (report_dir / target).resolve()
+        assert resolved.is_relative_to(report_dir.resolve())
+        assert resolved.read_bytes().startswith(b"\x89PNG\r\n\x1a\n")
         assert f"`../charts/{chart}.png`" not in content
+
+
+def test_blocked_report_writes_no_companion_charts(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _fixture_root(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    ctx = ServiceContext(root_dir=tmp_path)
+    summary = get_analysis(ctx, "_ci_smoke", run_id="run1")
+    _write_caveats(
+        tmp_path,
+        "- {{fact:/hypotheses/H404/observed}}\n",
+        fingerprint=summary["inputs_fingerprint"],
+    )
+    with pytest.raises(ServiceError):
+        reports.generate_report(ctx, "_ci_smoke", template="summary", run_id="run1")
+    assert not (tmp_path / "report/_ci_smoke/run1/charts").exists()
+
+
+def _caveat_status(output: dict[str, Any]) -> list[str]:
+    return [r["status"] for r in output["fact_check"] if r["claim"] == "Study-specific caveats"]
+
+
+def test_unbound_or_other_snapshot_caveats_are_omitted_but_report_exports(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _fixture_root(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    ctx = ServiceContext(root_dir=tmp_path)
+    summary = get_analysis(ctx, "_ci_smoke", run_id="run1")
+    body = "- Snapshot-only claim: ratio about 0.86 and {{fact:/hypotheses/H404/observed}}.\n"
+    other = "0" * 64
+    assert other != summary["inputs_fingerprint"]
+    for fingerprint, expected in (
+        (None, "do not name the analysis snapshot"),
+        (other, f"describe the analysis snapshot with inputs fingerprint `{other}`"),
+    ):
+        _write_caveats(tmp_path, body, fingerprint=fingerprint)
+        for template in ("limitations", "summary", "blog"):
+            output = reports.generate_report(ctx, "_ci_smoke", template=template, run_id="run1")
+            content = output["content"]
+            assert Path(output["path"]).is_file()
+            assert "## Limitations" in content
+            assert "## Study-specific caveats" in content
+            assert expected in content
+            assert "generic limitations above still apply" in content
+            # Neither the snapshot prose nor its (here unresolvable) pointers are used.
+            assert "0.86" not in content
+            assert not any(
+                str(r["claim"]).startswith("Study caveat /") for r in output["fact_check"]
+            )
+            assert _caveat_status(output) == ["omitted"]
+            assert all(r["status"] in {"match", "omitted"} for r in output["fact_check"]), output[
+                "fact_check"
+            ]
+        if fingerprint is not None:
+            assert summary["inputs_fingerprint"] in content
+
+
+def test_caveats_bound_to_one_run_are_omitted_for_a_different_scope(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _fixture_root(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    ctx = ServiceContext(root_dir=tmp_path)
+    run1 = get_analysis(ctx, "_ci_smoke", run_id="run1")
+    _write_caveats(
+        tmp_path,
+        "- Run-1 caveat over {{fact:/total_results}} records.\n",
+        fingerprint=run1["inputs_fingerprint"],
+    )
+    applied = reports.generate_report(ctx, "_ci_smoke", template="limitations", run_id="run1")
+    assert _caveat_status(applied) == ["applied"]
+    assert f"Run-1 caveat over {run1['total_results']} records." in applied["content"]
+    # A second run makes the pooled scope a different snapshot.
+    records = [
+        result(label=label, score=0.5).model_copy(update={"study": "_ci_smoke", "run_id": "run2"})
+        for label in ("A", "B")
+    ]
+    write_jsonl(tmp_path / "results/_ci_smoke/raw/run2/results.jsonl", records)
+    pooled = get_analysis(ctx, "_ci_smoke")
+    assert pooled["run_id"] is None
+    assert pooled["inputs_fingerprint"] != run1["inputs_fingerprint"]
+    output = reports.generate_report(ctx, "_ci_smoke", template="limitations")
+    assert _caveat_status(output) == ["omitted"]
+    assert "Run-1 caveat" not in output["content"]
+    assert "(all runs pooled)" in output["content"]
+    # The other single run is a different snapshot too.
+    run2 = get_analysis(ctx, "_ci_smoke", run_id="run2")
+    assert run2["inputs_fingerprint"] != run1["inputs_fingerprint"]
+    output = reports.generate_report(ctx, "_ci_smoke", template="limitations", run_id="run2")
+    assert _caveat_status(output) == ["omitted"]
+    assert "(run `run2`)" in output["content"]
+
+
+@pytest.mark.parametrize("link", ["charts", "png"])
+def test_companion_charts_refuse_symlinks_leading_outside_reports_root(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, link: str
+) -> None:
+    _fixture_root(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    ctx = ServiceContext(root_dir=tmp_path)
+    summary = get_analysis(ctx, "_ci_smoke", run_id="run1")
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    run_dir = tmp_path / "report/_ci_smoke/run1"
+    run_dir.mkdir(parents=True)
+    if link == "charts":
+        (run_dir / "charts").symlink_to(outside, target_is_directory=True)
+    else:
+        (run_dir / "charts").mkdir()
+        victim = outside / "victim.png"
+        victim.write_bytes(b"keep")
+        (run_dir / "charts" / f"{summary['charts'][0]}.png").symlink_to(victim)
+    with pytest.raises(ServiceError) as excinfo:
+        reports.generate_report(ctx, "_ci_smoke", template="summary", run_id="run1")
+    assert excinfo.value.status_code == 403
+    # Nothing was written: not outside, not the report, not the fact check.
+    assert sorted(p.name for p in outside.iterdir()) == ([] if link == "charts" else ["victim.png"])
+    if link == "png":
+        assert (outside / "victim.png").read_bytes() == b"keep"
+    assert not (run_dir / "summary.md").exists()
+    assert not (run_dir / "fact_check.md").exists()
+
+
+@pytest.mark.parametrize("link", ["charts-dir", "png-file"])
+def test_companion_charts_refuse_symlinks_into_a_sibling_report(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, link: str
+) -> None:
+    _fixture_root(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    ctx = ServiceContext(root_dir=tmp_path)
+    summary = get_analysis(ctx, "_ci_smoke", run_id="run1")
+    sibling = tmp_path / "report/_ci_smoke/other_run"
+    (sibling / "charts").mkdir(parents=True)
+    victim = sibling / "summary.md"
+    victim.write_text("sibling report\n", encoding="utf-8")
+    sibling_chart = sibling / "charts" / f"{summary['charts'][0]}.png"
+    sibling_chart.write_bytes(b"sibling chart")
+    run_dir = tmp_path / "report/_ci_smoke/run1"
+    run_dir.mkdir(parents=True)
+    if link == "charts-dir":
+        (run_dir / "charts").symlink_to(sibling / "charts", target_is_directory=True)
+    else:
+        (run_dir / "charts").mkdir()
+        (run_dir / "charts" / f"{summary['charts'][0]}.png").symlink_to(victim)
+    with pytest.raises(ServiceError) as excinfo:
+        reports.generate_report(ctx, "_ci_smoke", template="summary", run_id="run1")
+    assert excinfo.value.status_code == 403
+    assert victim.read_text(encoding="utf-8") == "sibling report\n"
+    assert sibling_chart.read_bytes() == b"sibling chart"
+    assert sorted(p.name for p in (sibling / "charts").iterdir()) == [sibling_chart.name]
+    assert not (run_dir / "summary.md").exists()
+    assert not (run_dir / "fact_check.md").exists()

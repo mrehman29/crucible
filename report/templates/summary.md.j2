@@ -49,7 +49,7 @@ This analysis payload predates mode-grouped comparison summaries; the pooled per
 
 ## Charts
 {% for chart in summary.charts -%}
-- [{{ chart | text }}](../charts/{{ chart | text }}.png)
+- [{{ chart | text }}]({{ chart_link(chart) | text }})
 {% endfor %}
 
 {{ include_file('limitations') }}

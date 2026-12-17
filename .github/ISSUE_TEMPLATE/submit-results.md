@@ -30,18 +30,27 @@ uv run crucible models check <model_id>
 uv run crucible run --study studies/<study> --seed-set public --run-id <run_id>
 uv run crucible validate results/<study>/raw/<run_id>
 uv run crucible analyze --study studies/<study> --run-id <run_id>
+uv run python scripts/public_snapshot.py --study <study> --run-id <run_id>
 ```
 
 `analyze` without `--run-id` pools every run of the study, including private-seed runs, so
 its aggregates must not be submitted.
+
+`scripts/public_snapshot.py` reads `results/<study>/analysis/summary.json` once, under the
+study's shared analysis lock (a concurrent `analyze` cannot rewrite it mid-read), and refuses
+unless that payload is for `<run_id>` and covers only the `public` seed set. It writes one
+read-only file, `results/<study>/submissions/public-<run_id>-<fingerprint prefix>.md`, holding
+the provenance (study, run id, seed sets, inputs fingerprint, summary SHA-256) and the
+aggregate leaderboard rows from that same payload. It never reads `leaderboard.md`, raw
+records, outputs or seeds, and it never overwrites an existing snapshot.
 
 ## Verification Outputs
 - [ ] `uv run crucible models check <model_id>` passed before the run
 - [ ] The run used `--seed-set public`: `results/<study>/runs/<run_id>/config.json` shows `"seed_set": "public"` and every record in `results/<study>/raw/<run_id>/results.jsonl` has `"seed_set": "public"`
 - [ ] `uv run crucible validate results/<study>/raw/<run_id>` reported `valid=True` for that same `<run_id>`
 - [ ] `uv run crucible analyze --study studies/<study> --run-id <run_id>` completed with no comparability errors, for that same `<run_id>`
-- [ ] `results/<study>/analysis/summary.json` has `"run_id": "<run_id>"` and its `seed_sets` lists only `public`
-- [ ] I inspected every artifact below before pasting it and confirmed it contains no private-seed data, prompts or answers from private runs, keys or other secrets
+- [ ] `uv run python scripts/public_snapshot.py --study <study> --run-id <run_id>` succeeded and printed the snapshot path (it checks the run id and the public-only seed sets itself)
+- [ ] I inspected the snapshot file before pasting it and confirmed it contains no private-seed data, prompts or answers, keys or other secrets
 
 ## Results (public run only)
-Paste `results/<study>/analysis/leaderboard.md` and the `run_id` and `inputs_fingerprint` from `results/<study>/analysis/summary.json` below, only after the checks above pass:
+Paste the whole snapshot file printed by `scripts/public_snapshot.py` below, unedited, only after the checks above pass. Do not paste `leaderboard.md` or values copied separately from `summary.json`:

@@ -79,6 +79,47 @@ _STUDY_CAVEATS_MAX_BYTES = 64 * 1024
 # and recorded in the fact check like any template fact. Only simple numeric specs are allowed.
 _CAVEAT_FACT = re.compile(r"\{\{\s*fact:(/[^\s{}|]+)(?:\|(,?(?:\.[0-9]{1,2})?[fd%]))?\s*\}\}")
 _NUMBER = re.compile(r"(?<![A-Za-z0-9,.])(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.[0-9]+)?")
+# Front matter binding the caveats to one persisted analysis snapshot. The only key is the
+# analysis ``inputs_fingerprint`` (sha256 over the exact raw sources, study and model specs
+# and analysis version), so a different run, scope or engine version never matches.
+_BINDING_LINE = re.compile(r"^([a-z_]+):[ \t]*(\S*)[ \t]*$")
+_FINGERPRINT = re.compile(r"^[0-9a-f]{64}$")
+_BINDING_KEYS = {"inputs_fingerprint"}
+# Companion chart files written next to a generated report that links charts.
+REPORT_CHART_DIR = "charts"
+_CHART_ID = re.compile(r"[a-z0-9_]+")
+
+
+def split_caveats_binding(source: str) -> tuple[str | None, str]:
+    """Split optional ``---`` front matter from the caveats body.
+
+    Returns the bound ``inputs_fingerprint`` (None when the file declares no binding) and
+    the Markdown body. Malformed front matter is an authoring error (HTTP 422).
+    """
+    text = source.removeprefix("\ufeff").replace("\r\n", "\n")
+    if not text.startswith("---\n"):
+        return None, text
+    end = text.find("\n---", 3)
+    if end < 0 or text[end + 4 : end + 5] not in {"", "\n"}:
+        raise ServiceError("Study caveats front matter is not closed by ---", status_code=422)
+    meta: dict[str, str] = {}
+    for line in text[4:end].split("\n"):
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        match = _BINDING_LINE.match(line)
+        if match is None or match.group(1) not in _BINDING_KEYS or match.group(1) in meta:
+            raise ServiceError(
+                "Study caveats front matter allows only one 'inputs_fingerprint: <sha256>' line",
+                status_code=422,
+            )
+        meta[match.group(1)] = match.group(2)
+    fingerprint = meta.get("inputs_fingerprint")
+    if fingerprint is not None and not _FINGERPRINT.match(fingerprint):
+        raise ServiceError(
+            "Study caveats inputs_fingerprint must be a lowercase sha256 hex digest",
+            status_code=422,
+        )
+    return fingerprint, text[end + 5 :]
 
 
 def read_study_caveats(study_dir: Path) -> str | None:
@@ -260,16 +301,74 @@ def _generate_report(
     env.filters["text"] = text
 
     caveats_source = read_study_caveats(study_dir)
+    caveats_rel = f"studies/{study_dir.name}/{STUDY_CAVEATS_FILENAME}"
     authored_numbers: list[str] = []
+    caveat_rows: list[dict[str, Any]] = []
 
     def study_caveats() -> str:
         # Rendered only where a template asks for it, so its facts land in that
         # template's fact check and nowhere else.
         if caveats_source is None:
             return ""
-        rendered, numbers = _render_caveats(caveats_source, summary, fact, text, prose_sentinel)
+        bound, body = split_caveats_binding(caveats_source)
+        current = summary.get("inputs_fingerprint")
+        if bound is None or bound != current:
+            # Caveats describe one analysis snapshot; never apply them to other data. The
+            # generic limitations and the rest of the report are still produced.
+            scope = (
+                f"run `{summary['run_id']}`"
+                if summary.get("run_id") is not None
+                else "all runs pooled"
+            )
+            if bound is None:
+                reason = "they are not bound to an analysis snapshot"
+                note = (
+                    f"The study-specific caveats in `{caveats_rel}` are omitted because they "
+                    "do not name the analysis snapshot they describe (no `inputs_fingerprint` "
+                    "front matter)."
+                )
+            else:
+                reason = "they describe a different analysis snapshot"
+                note = (
+                    f"The study-specific caveats in `{caveats_rel}` are omitted because they "
+                    f"describe the analysis snapshot with inputs fingerprint `{bound}`, while "
+                    f"this report's analysis ({scope}) has inputs fingerprint "
+                    f"`{current if current is not None else 'unknown'}`."
+                )
+            caveat_rows.append(
+                {
+                    "claim": "Study-specific caveats",
+                    "source": caveats_rel,
+                    "value": f"omitted: {reason}",
+                    "status": "omitted",
+                }
+            )
+            return text(note + " The generic limitations above still apply to this report.")
+        rendered, numbers = _render_caveats(body, summary, fact, text, prose_sentinel)
         authored_numbers.extend(numbers)
+        caveat_rows.append(
+            {
+                "claim": "Study-specific caveats",
+                "source": caveats_rel,
+                "value": f"applied: bound to inputs fingerprint {bound}",
+                "status": "applied",
+            }
+        )
         return rendered
+
+    linked_charts: list[str] = []
+    listed_charts = {str(item) for item in summary.get("charts", [])}
+
+    def chart_link(chart_id: Any) -> str:
+        # Companion PNGs are rendered from this same persisted summary into the report's
+        # own folder (after the fact check passes), so the link resolves wherever the
+        # report is generated, not only in a tracked publication tree.
+        chart = str(chart_id)
+        if chart not in listed_charts or not _CHART_ID.fullmatch(chart):
+            raise ServiceError(f"Unknown chart {chart!r} in analysis summary", status_code=409)
+        if chart not in linked_charts:
+            linked_charts.append(chart)
+        return f"{REPORT_CHART_DIR}/{chart}.png"
 
     def render(name: str) -> str:
         return env.get_template(f"{name}.md.j2").render(
@@ -280,6 +379,7 @@ def _generate_report(
             include_file=include_file,
             text=text,
             study_caveats=study_caveats,
+            chart_link=chart_link,
         )
 
     def include_file(identifier: str) -> str:
@@ -290,11 +390,12 @@ def _generate_report(
     raw_content = render(template)
     content = raw_content.replace(prose_sentinel, "")
     facts = _fact_rows(summary, claims)
+    facts.extend(caveat_rows)
     if authored_numbers:
         facts.append(
             {
                 "claim": "Study-authored caveat numbers (not in summary.json)",
-                "source": f"studies/{study_dir.name}/{STUDY_CAVEATS_FILENAME}",
+                "source": caveats_rel,
                 "value": ", ".join(dict.fromkeys(authored_numbers)),
                 "status": "authored",
             }
@@ -343,6 +444,42 @@ def _generate_report(
         raise ServiceError("Invalid report output path", status_code=403) from exc
     from analysis._io import atomic_write_text
 
+    if linked_charts:
+        from analysis._io import atomic_write_bytes
+        from analysis.charts import render_chart
+
+        rendered_charts: dict[str, bytes] = {}
+        for chart in linked_charts:
+            try:
+                rendered_charts[chart] = render_chart(
+                    study=study_dir.name,
+                    chart_id=chart,
+                    ext="png",
+                    results_dir=ctx.resolved_results_dir(),
+                    summary=summary,
+                )
+            except (FileNotFoundError, ValueError, KeyError) as exc:
+                raise ServiceError(
+                    f"Chart {chart!r} could not be rendered from the analysis summary",
+                    status_code=409,
+                ) from exc
+        # Confine the folder and every destination to this report's own folder (out_path
+        # was already validated against the reports root) before any write: a `charts` or
+        # `<id>.png` symlink leading anywhere else, a sibling report included, is refused.
+        report_dir = out_path.parent
+        try:
+            chart_dir = resolve_contained_path(report_dir, REPORT_CHART_DIR)
+            chart_paths = {
+                chart: resolve_contained_path(report_dir, f"{REPORT_CHART_DIR}/{chart}.png")
+                for chart in rendered_charts
+            }
+            if not all(path.parent == chart_dir for path in chart_paths.values()):
+                raise PathContainmentError("Chart file resolves outside the chart folder")
+        except PathContainmentError as exc:
+            raise ServiceError("Invalid report chart path", status_code=403) from exc
+        chart_dir.mkdir(parents=True, exist_ok=True)
+        for chart, data in rendered_charts.items():
+            atomic_write_bytes(chart_paths[chart], data)
     atomic_write_text(out_path, content if content.endswith("\n") else content + "\n")
     fact_path = out_path.parent / "fact_check.md"
     existing = fact_path.read_text(encoding="utf-8") if fact_path.exists() else "# Fact Check\n"

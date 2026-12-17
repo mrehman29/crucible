@@ -174,7 +174,7 @@ uv run crucible analyze --study studies/<your_study>
 uv run crucible report --study studies/<your_study> --template summary
 ```
 
-Optional study-specific caveats go in `studies/<your_study>/limitations.md` and appear in the generated limitations, summary and blog; see [`report/templates/README.md`](report/templates/README.md) for the fact-checked `{{fact:/pointer}}` syntax.
+Optional study-specific caveats go in `studies/<your_study>/limitations.md` and appear in the generated limitations, summary and blog, but only for the analysis snapshot named by the file's `inputs_fingerprint` front matter; see [`report/templates/README.md`](report/templates/README.md) for the binding and the fact-checked `{{fact:/pointer}}` syntax.
 
 Full developer & CLI reference: [`crucible/README.md`](crucible/README.md).
 

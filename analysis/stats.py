@@ -309,8 +309,27 @@ def _weighted_score_ci(rows: list[dict[str, Any]], dataset: Dataset) -> list[flo
 
 
 def _cluster_score_differences(
-    left: list[dict[str, Any]], right: list[dict[str, Any]], dataset: Dataset
+    left: list[dict[str, Any]],
+    right: list[dict[str, Any]],
+    dataset: Dataset,
+    *,
+    ratio: bool = False,
 ) -> tuple[float | None, list[float], list[str]]:
+    """Weighted Crucible Score contrast of paired rows with a joint suite-task bootstrap.
+
+    ``ratio=False`` gives weighted A minus weighted B. ``ratio=True`` gives weighted A over
+    weighted B: the observed ratio and each replicate are computed from the same resampled
+    suite-task clusters for both models, and need a positive weighted B (the observed value
+    is None otherwise, and replicates with a non-positive denominator are discarded).
+    """
+
+    def contrast(a_value: float | None, b_value: float | None) -> float | None:
+        if a_value is None or b_value is None:
+            return None
+        if ratio:
+            return a_value / b_value if b_value > 0 else None
+        return a_value - b_value
+
     def keys(row: dict[str, Any]) -> tuple[Any, ...]:
         return (
             row["suite"],
@@ -326,11 +345,7 @@ def _cluster_score_differences(
     pairs = [(lm[key], rm[key]) for key in common]
     observed_left = _weighted_score([pair[0] for pair in pairs], dataset)
     observed_right = _weighted_score([pair[1] for pair in pairs], dataset)
-    observed = (
-        observed_left - observed_right
-        if observed_left is not None and observed_right is not None
-        else None
-    )
+    observed = contrast(observed_left, observed_right)
     by_suite_task: dict[str, dict[str, list[tuple[dict[str, Any], dict[str, Any]]]]] = defaultdict(
         lambda: defaultdict(list)
     )
@@ -367,8 +382,9 @@ def _cluster_score_differences(
         b_score = _weighted_score_totals(
             {suite: (values[2], values[3]) for suite, values in sampled_totals.items()}, dataset
         )
-        if a_score is not None and b_score is not None:
-            estimates.append(a_score - b_score)
+        estimate = contrast(a_score, b_score)
+        if estimate is not None:
+            estimates.append(estimate)
     estimates.sort()
     ci = (
         [estimates[int(0.025 * len(estimates))], estimates[int(0.975 * len(estimates)) - 1]]
@@ -670,7 +686,7 @@ def _hypotheses(dataset: Dataset) -> list[dict[str, Any]]:
             mode_ci: list[float | None]
             if metric == "crucible_score":
                 mode_observed, raw_mode_ci, mode_task_ids = _cluster_score_differences(
-                    left, right, dataset
+                    left, right, dataset, ratio=ratio
                 )
                 mode_ci = cast(list[float | None], raw_mode_ci)
                 mode_diff = mode_observed
@@ -711,7 +727,7 @@ def _hypotheses(dataset: Dataset) -> list[dict[str, Any]]:
             score_left = [p[0] for p in valid_pairs]
             score_right = [p[1] for p in valid_pairs]
             observed, cluster_ci, task_ids = _cluster_score_differences(
-                score_left, score_right, dataset
+                score_left, score_right, dataset, ratio=ratio
             )
             ci = cast(list[float | None], cluster_ci)
             values = [

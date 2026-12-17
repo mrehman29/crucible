@@ -1,3 +1,6 @@
+---
+inputs_fingerprint: c80e7fdaeda350c4e28d379bac08eac7cacccfffc2e25b9cd45a49bacae98bfa
+---
 - **H2 post-hoc speed filter:** the decode-window filter (`latency_s - ttft_s < 0.05s`, i.e. 50ms) was selected after viewing the results, so H2 depends on a results-seen analysis choice. Without the filter the pooled M1/M3 speed ratio was about 0.86× and H2 was rejected; with it the paired estimate is {{fact:/hypotheses/H2/observed|.2f}}× and H2 is {{fact:/hypotheses/H2/verdict}}. The rule excludes all thinking-off S6 speed rows (8 per model).
 - **H1 inference:** overall-score differences are CI-only and have null p-values. Suite rows use exact McNemar tests with Holm adjustment within each mode's suite-row family.
 - **Small coding and tool-use samples:** `s1_coding` has only {{fact:/modes_stats/all/M1/suites/s1_coding/tasks}} distinct tasks ({{fact:/modes_stats/all/M1/suites/s1_coding/n}} graded results per model) and `s2_tools` only {{fact:/modes_stats/all/M1/suites/s2_tools/tasks}} ({{fact:/modes_stats/all/M1/suites/s2_tools/n}} graded results per model), counted across seed sets, thinking modes and repeats. Their suite scores and comparisons carry wide intervals and should not be read as general coding or tool-use ability.

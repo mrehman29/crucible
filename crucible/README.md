@@ -108,7 +108,7 @@ uv run crucible study new my-study
 uv run crucible study validate studies/my-study
 ```
 
-Optional study-specific report caveats live in `studies/<name>/limitations.md` (plain Markdown outside the `study.yaml` schema, with fact-checked `{{fact:/json/pointer}}` tokens); see [`report/templates/README.md`](../report/templates/README.md).
+Optional study-specific report caveats live in `studies/<name>/limitations.md` (plain Markdown outside the `study.yaml` schema, with fact-checked `{{fact:/json/pointer}}` tokens). The file's front matter binds it to one analysis `inputs_fingerprint`; reports for any other analysis omit the caveats with a note and keep the generic limitations. See [`report/templates/README.md`](../report/templates/README.md).
 
 Reference your new model under `models:` (2–8 models per study), choose registered `suites:`, configure `seeds.public` (and optional `seeds.private_env`), `comparisons`, and `hypotheses`, then run:
 
@@ -187,7 +187,7 @@ Recovery, before generating any report or downloading charts:
    uv run crucible analyze --study studies/<study> --run-id <run_id> --force    # or one run
    ```
    `--force` recomputes from the validated raw records, re-renders every chart and writes `summary.json` last. It reads raw results and never modifies them, settings or private seeds.
-3. Check the result: `summary.json` has the expected `run_id` (null for pooled), every chart with `"status": "ok"` in `charts/manifest.json` has all three files. (`results/` is not tracked by git; `analyze` only reads `raw/` and does not touch `runs/`, so both stay unchanged.)
+3. Check the result: `summary.json` has the expected `run_id` (the `--run-id` you passed; without `--run-id`, null when records from several runs are pooled, or that run's id when the study has exactly one run), every chart with `"status": "ok"` in `charts/manifest.json` has all three files. (`results/` is not tracked by git; `analyze` only reads `raw/` and does not touch `runs/`, so both stay unchanged.)
 4. Only then regenerate reports (`uv run crucible report --study studies/<study> [--run-id <run_id>] --template <id>`) and download charts.
 
 If step 2 fails, move `results/<study>/analysis/` aside (it holds derived artifacts only) and run step 2 again. Do not edit or delete anything under `results/<study>/raw/` or `results/<study>/runs/`.

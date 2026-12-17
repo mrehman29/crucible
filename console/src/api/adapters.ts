@@ -223,6 +223,16 @@ function scoreCI(v: unknown): ScoreCI {
 
 export type Analysis = Schemas['AnalysisResponse'];
 
+/** Seed sets the persisted analysis actually covers (`seed_sets`), public first; null when absent. */
+export function analysisSeedSets(a: Analysis): string[] | null {
+  const raw = (a as Obj).seed_sets;
+  if (!Array.isArray(raw)) return null;
+  const sets = [...new Set(raw.filter((v): v is string => typeof v === 'string' && v.length > 0))];
+  if (!sets.length) return null;
+  const rank = (v: string) => (v === 'public' ? 0 : v === 'private' ? 1 : 2);
+  return sets.sort((x, y) => rank(x) - rank(y) || x.localeCompare(y));
+}
+
 /** Mode key: `on`/`off`. `modes` is typed `boolean[]` in the frozen schema (thinking on = true). */
 export function analysisModes(a: Analysis): string[] {
   const m = (a as Obj).modes;
