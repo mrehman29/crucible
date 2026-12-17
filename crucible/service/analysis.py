@@ -33,6 +33,29 @@ def analysis_lock(ctx: ServiceContext, study: str, *, exclusive: bool) -> Iterat
             fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
 
 
+@contextmanager
+def publication_lock(ctx: ServiceContext, study: str) -> Iterator[None]:
+    """Exclusive lock for publishing reports of one study.
+
+    Report writers hold the analysis lock shared (so they never see a half-written
+    analysis), which lets two of them run at once; this second, separate lock serializes
+    the chart, report and ``fact_check.md`` read-update-write so no section is lost. It is
+    always taken after the shared analysis lock and never by the analyzer, so the two
+    cannot deadlock.
+    """
+    try:
+        lock = resolve_contained_path(ctx.resolved_results_dir(), f"{study}/analysis/.publish.lock")
+    except PathContainmentError as exc:
+        raise ServiceError("Invalid study path", status_code=403) from exc
+    lock.parent.mkdir(parents=True, exist_ok=True)
+    with lock.open("a+") as handle:
+        fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+
+
 def get_analysis(
     ctx: ServiceContext,
     study: str,

@@ -3,6 +3,7 @@
 ## blog
 
 Report file: `blog.md` sha256 `c35814358977e617c3933732fcca6949b36406be4caf8e11456b9684a61ff9a9`
+Evidence files: 0
 
 | Claim | Source | Value | Status |
 |---|---|---:|---|
@@ -57,6 +58,7 @@ Report file: `blog.md` sha256 `c35814358977e617c3933732fcca6949b36406be4caf8e114
 ## hypotheses
 
 Report file: `hypotheses.md` sha256 `c2729a600cd1e1106e0b94ec59adfe1d8549390890a5f6ff450b95335d80b29d`
+Evidence files: 0
 
 | Claim | Source | Value | Status |
 |---|---|---:|---|
@@ -85,6 +87,7 @@ Report file: `hypotheses.md` sha256 `c2729a600cd1e1106e0b94ec59adfe1d8549390890a
 ## leaderboard
 
 Report file: `leaderboard.md` sha256 `98d978932635922bedb42c39f759a0b5f24c2412c395eb3d78b1d44d09fbd239`
+Evidence files: 0
 
 | Claim | Source | Value | Status |
 |---|---|---:|---|
@@ -113,6 +116,7 @@ Report file: `leaderboard.md` sha256 `98d978932635922bedb42c39f759a0b5f24c2412c3
 ## limitations
 
 Report file: `limitations.md` sha256 `e6fb1ff51936d44e538eae34d14dedcc19f29ede1b45b5d59a7cfacb03d8d3d1`
+Evidence files: 0
 
 | Claim | Source | Value | Status |
 |---|---|---:|---|
@@ -129,6 +133,14 @@ Report file: `limitations.md` sha256 `e6fb1ff51936d44e538eae34d14dedcc19f29ede1b
 ## summary
 
 Report file: `summary.md` sha256 `9700fad4610bc022b487353309617d9f5d69a114686cd3a2695397a09ce035f6`
+Evidence files: 7
+- `charts/comparisons-60a8acd1b5e42cbe.png` sha256 `60a8acd1b5e42cbe47c7d83150335e9aa21556d70f179697d71d51e9d3d7981b`
+- `charts/format_failures-c97c94f2d8753953.png` sha256 `c97c94f2d8753953b19ac4639f6bb40fe5dd402ecd752142c7c0f31e2ed7f6ac`
+- `charts/long_context-3d1b8680782b59f5.png` sha256 `3d1b8680782b59f5a82aec1e19f50cfa257d7e2696f17a9893f202aad637c3d2`
+- `charts/speed-72ca228ccbcef66f.png` sha256 `72ca228ccbcef66f75a5ff31a17bcdc251ccae616ef1c7c0621e3a3c47e800c5`
+- `charts/suite_scores-afd1b1f9afb832a2.png` sha256 `afd1b1f9afb832a297fc24778506586d69bca2a9bf1e9c28df89c865ee215281`
+- `charts/tag_groups-0a8ada985e1f62ad.png` sha256 `0a8ada985e1f62adf106969f10bff9623b179122f422aab30433a29685f57f26`
+- `charts/thinking_effect-5e1bac3bdefe369d.png` sha256 `5e1bac3bdefe369d4b9df2687be3c2ad86a11ac52224df8111d7e24a24a81c8b`
 
 | Claim | Source | Value | Status |
 |---|---|---:|---|

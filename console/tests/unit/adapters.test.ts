@@ -240,6 +240,18 @@ describe('host probe retention', () => {
     expect(h.configuredModels).toEqual(['m1', 'm2']);
     expect(h.engineHistory).toEqual(['engine 2']);
   });
+  it('drops a retained measurement when the authentication configuration changed', () => {
+    const withKey = (name: string, status: string, key: string | null) => ({ ...host(name, status), api_key_env: key });
+    // Checked with KEY_A; the host was then saved with KEY_B (unset) at the same endpoint.
+    const changed = mergeProbedEnv(env(withKey('gpu', 'unknown', 'KEY_B') as never), env(withKey('gpu', 'up', 'KEY_A') as never))!;
+    expect(toHost(changed.hosts![0]).state).toBe('unknown');
+    // Key added or removed also invalidates it.
+    expect(toHost(mergeProbedEnv(env(withKey('gpu', 'unknown', null) as never), env(withKey('gpu', 'up', 'KEY_A') as never))!.hosts![0]).state).toBe('unknown');
+    expect(toHost(mergeProbedEnv(env(withKey('gpu', 'unknown', 'KEY_A') as never), env(withKey('gpu', 'up', null) as never))!.hosts![0]).state).toBe('unknown');
+    // Unchanged configuration keeps the measurement.
+    const same = mergeProbedEnv(env(withKey('gpu', 'unknown', 'KEY_A') as never), env(withKey('gpu', 'up', 'KEY_A') as never))!;
+    expect(toHost(same.hosts![0]).state).toBe('up');
+  });
   it('ignores a host-check completion older than the result already applied', () => {
     const up = env(host('gpu', 'up'));
     const down = env(host('gpu', 'down'));

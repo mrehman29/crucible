@@ -88,3 +88,40 @@ def test_no_model_names_or_study_labels_in_crucible_code() -> None:
                     rel = file_path.relative_to(REPO_ROOT)
                     violations.append(f"{rel}:{lineno}: {line.strip()}")
     assert not violations, "Forbidden model/study names found:\n" + "\n".join(violations)
+
+
+def test_live_report_outputs_are_ignored_but_reviewed_release_files_stay_tracked() -> None:
+    import shutil
+    import subprocess
+
+    root = Path(__file__).resolve().parents[1]
+    if shutil.which("git") is None or not (root / ".git").exists():
+        pytest.skip("not a git checkout")
+
+    def ignored(path: str) -> bool:
+        # Index-aware: a tracked file is never reported as ignored.
+        return (
+            subprocess.run(["git", "check-ignore", "-q", path], cwd=root, check=False).returncode
+            == 0
+        )
+
+    tracked = subprocess.run(
+        ["git", "ls-files", "report"], cwd=root, check=True, capture_output=True, text=True
+    ).stdout.split()
+    # New live outputs, even inside a folder that holds tracked release files.
+    for path in (
+        "report/study_x/latest/summary.md",
+        "report/study_x/run-new/fact_check.md",
+        "report/study_x/latest/charts/speed-0123456789abcdef.png",
+    ):
+        assert ignored(path), path
+    for path in tracked:
+        folder = path.rsplit("/", 1)[0]
+        if path.startswith("report/templates/"):
+            assert not ignored(path), path
+            continue
+        assert ignored(f"{folder}/unreviewed-run-output.md"), folder
+        assert ignored(f"{folder}/charts/chart-0123456789abcdef.png"), folder
+        # Reviewed release files already in Git keep being tracked.
+        assert not ignored(path), path
+    assert not ignored("report/templates/new-template.md.j2")

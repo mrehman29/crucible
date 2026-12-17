@@ -61,16 +61,25 @@ export const PROBE_MEASURED_FIELDS = ['status', 'latency_ms', 'models', 'error',
  * (configured models, engine history, backend). Hosts the probe never covered stay
  * unchecked, and checked fresh data wins.
  */
+/**
+ * Identity a retained measurement must match: host name, endpoint and authentication
+ * configuration (the name of the API-key environment variable; its value is never read
+ * here). Changing the key variable invalidates an earlier authenticated result.
+ */
+function probeKey(h: Schemas['HostStatus']): string {
+  return [h.name, h.endpoint, h.api_key_env ?? ''].join('\u0000');
+}
+
 export function mergeProbedEnv(
   fresh: Schemas['EnvStatusResponse'] | null,
   probe: Schemas['EnvStatusResponse'] | null,
 ): Schemas['EnvStatusResponse'] | null {
   if (!fresh || !probe) return fresh;
-  const probed = new Map((probe.hosts ?? []).map((h) => [`${h.name}\u0000${h.endpoint}`, h]));
+  const probed = new Map((probe.hosts ?? []).map((h) => [probeKey(h), h]));
   return {
     ...fresh,
     hosts: (fresh.hosts ?? []).map((h) => {
-      const last = probed.get(`${h.name}\u0000${h.endpoint}`);
+      const last = probed.get(probeKey(h));
       if (!last || toHost(h).state !== 'unknown' || toHost(last).state === 'unknown') return h;
       const measured: Obj = {};
       for (const key of PROBE_MEASURED_FIELDS) {

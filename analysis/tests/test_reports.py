@@ -684,9 +684,11 @@ def test_fact_check_table_keeps_multiline_values_in_one_row(
     assert surprises["status"] == "match"
     table = (tmp_path / "report/_ci_smoke/run1/fact_check.md").read_text(encoding="utf-8")
     lines = [line for line in table.split("## blog", 1)[1].splitlines() if line.strip()]
-    # The section opens with the report digest line, then only table rows.
+    # The section opens with the report digest and the (empty) evidence inventory, then
+    # only table rows.
     assert lines[0].startswith("Report file: `blog.md` sha256 `")
-    lines = lines[1:]
+    assert lines[1] == "Evidence files: 0"
+    lines = lines[2:]
     assert all(line.startswith("|") and line.endswith("|") for line in lines)
     row = next(line for line in lines if line.startswith("| Surprises |"))
     assert "<br>" in row
@@ -1261,3 +1263,48 @@ def test_tampered_companion_chart_blocks_report_without_writes(
     assert tampered.read_bytes() == b"not the checked chart"
     assert not (run_dir / "summary.md").exists()
     assert not list((run_dir / "charts").glob(".*.tmp"))
+
+
+def test_concurrent_report_writers_keep_both_fact_sections(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import threading
+    import time
+
+    import analysis._io as io_module
+
+    _fixture_root(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    ctx = ServiceContext(root_dir=tmp_path)
+    get_analysis(ctx, "_ci_smoke", run_id="run1")
+    real_write = io_module.atomic_write_text
+
+    def slow_write(path: Path, text: str) -> None:
+        # Widen the read-update-write window of fact_check.md: without serialization both
+        # writers read the same old sidecar here and the later write drops the other section.
+        if Path(path).name == "fact_check.md":
+            time.sleep(0.4)
+        real_write(path, text)
+
+    monkeypatch.setattr(io_module, "atomic_write_text", slow_write)
+    errors: list[BaseException] = []
+
+    def generate(template: str) -> None:
+        try:
+            reports.generate_report(ctx, "_ci_smoke", template=template, run_id="run1")
+        except BaseException as exc:  # pragma: no cover - reported below
+            errors.append(exc)
+
+    threads = [threading.Thread(target=generate, args=(t,)) for t in ("leaderboard", "summary")]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=60)
+    assert not errors and not any(thread.is_alive() for thread in threads)
+    fact = (tmp_path / "report/_ci_smoke/run1/fact_check.md").read_text(encoding="utf-8")
+    for template in ("leaderboard", "summary"):
+        report = tmp_path / f"report/_ci_smoke/run1/{template}.md"
+        digest = hashlib.sha256(report.read_bytes()).hexdigest()
+        assert f"## {template}\n\nReport file: `{template}.md` sha256 `{digest}`" in fact
+    # The analyzer (exclusive analysis lock) is not blocked by the publication lock.
+    assert get_analysis(ctx, "_ci_smoke", run_id="run1", force=True)["run_id"] == "run1"

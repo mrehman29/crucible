@@ -17,7 +17,7 @@ from crucible.config import load_raw_yaml
 from crucible.runner import validate_run_id
 from crucible.security import PathContainmentError, resolve_contained_path
 from crucible.service import ServiceContext, ServiceError
-from crucible.service.analysis import analysis_lock
+from crucible.service.analysis import analysis_lock, publication_lock
 from crucible.service.studies import _resolve_study_dir
 
 _TEMPLATES = (
@@ -77,6 +77,7 @@ def _fact_rows(
 
 # First line of each template's fact-check section: the SHA-256 of that generation's report.
 REPORT_DIGEST_LABEL = "Report file:"
+EVIDENCE_LABEL = "Evidence files:"
 
 # Optional study-authored caveats, kept next to study.yaml but outside its frozen schema.
 STUDY_CAVEATS_FILENAME = "limitations.md"
@@ -511,66 +512,78 @@ def _generate_report(
         raise ServiceError("Invalid report output path", status_code=403) from exc
     from analysis._io import atomic_write_bytes, atomic_write_text
 
-    if linked_charts:
-        # Confine the folder and every destination to this report's own folder (out_path
-        # was already validated against the reports root) before any write: a `charts` or
-        # chart-file symlink leading anywhere else, a sibling report included, is refused.
-        report_dir = out_path.parent
-        # First, before anything is resolved: no symlink at the chart folder or at any chart
-        # file, even one pointing at an identical file inside the folder. Resolution would
-        # hide the link, and the shareable bundle refuses linked paths, so a report written
-        # through one could never be bundled.
-        lexical_dir = report_dir / REPORT_CHART_DIR
-        if lexical_dir.is_symlink() or any(
-            (lexical_dir / name).is_symlink() for name in linked_charts
-        ):
-            raise ServiceError("Report chart paths must not be symlinks", status_code=403)
-        try:
-            chart_dir = resolve_contained_path(report_dir, REPORT_CHART_DIR)
-            chart_paths = {
-                name: resolve_contained_path(report_dir, f"{REPORT_CHART_DIR}/{name}")
-                for name in linked_charts
-            }
-            if not all(path.parent == chart_dir for path in chart_paths.values()):
-                raise PathContainmentError("Chart file resolves outside the chart folder")
-        except PathContainmentError as exc:
-            raise ServiceError("Invalid report chart path", status_code=403) from exc
-        chart_dir.mkdir(parents=True, exist_ok=True)
-        for name, data in linked_charts.items():
-            _write_once(chart_paths[name], data)
-    report_bytes = (content if content.endswith("\n") else content + "\n").encode("utf-8")
-    atomic_write_bytes(out_path, report_bytes)
-    fact_path = out_path.parent / "fact_check.md"
-    existing = fact_path.read_text(encoding="utf-8") if fact_path.exists() else "# Fact Check\n"
-    # Bind this section to the exact report bytes just written (the report does not contain
-    # the fact check, so there is no circular digest). A section left from an earlier or
-    # interrupted generation then names a different digest, and the bundle refuses it.
-    section = (
-        f"{REPORT_DIGEST_LABEL} `{out_path.name}` "
-        f"sha256 `{hashlib.sha256(report_bytes).hexdigest()}`\n\n"
-    )
-    section += "| Claim | Source | Value | Status |\n|---|---|---:|---|\n"
-    section += (
-        "\n".join(
-            f"| {_table_cell(row['claim'])} | `{_table_cell(row['source'])}` | "
-            f"{_table_cell(row['value'])} | {_table_cell(row['status'])} |"
-            for row in facts
+    # One publication at a time per study: charts, report and the shared fact_check.md
+    # sidecar are written together, so a concurrent writer of another template cannot read
+    # the old sidecar and drop this section (or the reverse).
+    with publication_lock(ctx, study_dir.name):
+        if linked_charts:
+            # Confine the folder and every destination to this report's own folder (out_path
+            # was already validated against the reports root) before any write: a `charts` or
+            # chart-file symlink leading anywhere else, a sibling report included, is refused.
+            report_dir = out_path.parent
+            # First, before anything is resolved: no symlink at the chart folder or at any chart
+            # file, even one pointing at an identical file inside the folder. Resolution would
+            # hide the link, and the shareable bundle refuses linked paths, so a report written
+            # through one could never be bundled.
+            lexical_dir = report_dir / REPORT_CHART_DIR
+            if lexical_dir.is_symlink() or any(
+                (lexical_dir / name).is_symlink() for name in linked_charts
+            ):
+                raise ServiceError("Report chart paths must not be symlinks", status_code=403)
+            try:
+                chart_dir = resolve_contained_path(report_dir, REPORT_CHART_DIR)
+                chart_paths = {
+                    name: resolve_contained_path(report_dir, f"{REPORT_CHART_DIR}/{name}")
+                    for name in linked_charts
+                }
+                if not all(path.parent == chart_dir for path in chart_paths.values()):
+                    raise PathContainmentError("Chart file resolves outside the chart folder")
+            except PathContainmentError as exc:
+                raise ServiceError("Invalid report chart path", status_code=403) from exc
+            chart_dir.mkdir(parents=True, exist_ok=True)
+            for name, data in linked_charts.items():
+                _write_once(chart_paths[name], data)
+        report_bytes = (content if content.endswith("\n") else content + "\n").encode("utf-8")
+        atomic_write_bytes(out_path, report_bytes)
+        fact_path = out_path.parent / "fact_check.md"
+        existing = fact_path.read_text(encoding="utf-8") if fact_path.exists() else "# Fact Check\n"
+        # Bind this section to the exact report bytes just written (the report does not contain
+        # the fact check, so there is no circular digest). A section left from an earlier or
+        # interrupted generation then names a different digest, and the bundle refuses it.
+        section = (
+            f"{REPORT_DIGEST_LABEL} `{out_path.name}` "
+            f"sha256 `{hashlib.sha256(report_bytes).hexdigest()}`\n"
         )
-        + "\n"
-    )
-    sections = re.split(r"(?m)^## ([^\n]+)\n", existing)
-    section_map = {
-        sections[index]: sections[index + 1].strip()
-        for index in range(1, len(sections) - 1, 2)
-        if sections[index] != template
-    }
-    section_map[template] = section.strip()
-    fact_content = (
-        "# Fact Check\n\n"
-        + "\n\n".join(f"## {item}\n\n{section_map[item]}" for item in sorted(section_map))
-        + "\n"
-    )
-    atomic_write_text(fact_path, fact_content)
+        # The evidence inventory: exactly the companion files this generation wrote and
+        # linked, with full digests. The bundle packs these files and nothing else.
+        section += f"{EVIDENCE_LABEL} {len(linked_charts)}\n"
+        section += "".join(
+            f"- `{REPORT_CHART_DIR}/{name}` sha256 `{hashlib.sha256(data).hexdigest()}`\n"
+            for name, data in sorted(linked_charts.items())
+        )
+        section += "\n"
+        section += "| Claim | Source | Value | Status |\n|---|---|---:|---|\n"
+        section += (
+            "\n".join(
+                f"| {_table_cell(row['claim'])} | `{_table_cell(row['source'])}` | "
+                f"{_table_cell(row['value'])} | {_table_cell(row['status'])} |"
+                for row in facts
+            )
+            + "\n"
+        )
+        sections = re.split(r"(?m)^## ([^\n]+)\n", existing)
+        section_map = {
+            sections[index]: sections[index + 1].strip()
+            for index in range(1, len(sections) - 1, 2)
+            if sections[index] != template
+        }
+        section_map[template] = section.strip()
+        fact_content = (
+            "# Fact Check\n\n"
+            + "\n\n".join(f"## {item}\n\n{section_map[item]}" for item in sorted(section_map))
+            + "\n"
+        )
+        atomic_write_text(fact_path, fact_content)
     return {
         "study": study_dir.name,
         "run_id": effective_run,
