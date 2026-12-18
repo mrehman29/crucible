@@ -207,10 +207,12 @@ describe('efficiency CSV scope', () => {
     expect(efficiencyScope(withModes, null)).toBe('all');
     expect(efficiencyScope({ efficiency: {} } as unknown as Analysis, 'off')).toBe('all');
   });
-  it('puts run and scope in the file name so off and on exports differ', () => {
-    expect(efficiencyCsvName('demo', 'r1', 'off')).toBe('demo-r1-thinking-off-efficiency.csv');
-    expect(efficiencyCsvName('demo', 'r1', 'on')).not.toBe(efficiencyCsvName('demo', 'r1', 'off'));
-    expect(efficiencyCsvName('demo', null, 'all')).toBe('demo-latest-thinking-all-efficiency.csv');
+  it('names the CSV after the displayed payload scope and its thinking scope', () => {
+    const run = { kind: 'run', runId: 'r1' } as const;
+    expect(efficiencyCsvName('demo', run, 'off')).toBe('demo-r1-thinking-off-efficiency.csv');
+    expect(efficiencyCsvName('demo', run, 'on')).not.toBe(efficiencyCsvName('demo', run, 'off'));
+    expect(efficiencyCsvName('demo', { kind: 'pooled' }, 'all')).toBe('demo-pooled-thinking-all-efficiency.csv');
+    expect(efficiencyCsvName('demo', { kind: 'unrecorded' }, 'all')).toBe('demo-scope-not-recorded-thinking-all-efficiency.csv');
   });
 });
 
@@ -269,27 +271,30 @@ describe('host probe retention', () => {
   });
 });
 
+const OVERALL = { kind: 'overall', suite: null, key: 'overall' } as const;
+const suiteId = (suite: string) => ({ kind: 'suite', suite, key: `suite:${suite}` }) as const;
+
 describe('single-task overall rows', () => {
   it('shows insufficient data instead of a winner when no CI exists', () => {
-    const v = rowVerdict({ metric: 'crucible_score', diff: 50, ci: null, p: null, pHolm: null, verdict: 'insufficient_data', reason: null }, 'A', 'B');
+    const v = rowVerdict({ ...OVERALL, metric: 'crucible_score', diff: 50, ci: null, p: null, pHolm: null, verdict: 'insufficient_data', reason: null }, 'A', 'B');
     expect(v.status).toBe('unknown');
     expect(v.text).toBe('insufficient data: no CI');
   });
   it('never names a suite winner without a CI, however low the Holm p', () => {
     // Ten discordant repeats of one task: the engine withholds the CI and marks it insufficient.
-    const row = { metric: 'quality', diff: 100, ci: null, p: 0.002, pHolm: 0.004, verdict: 'insufficient_data', reason: null };
+    const row = { ...suiteId('quality'), metric: 'quality', diff: 100, ci: null, p: 0.002, pHolm: 0.004, verdict: 'insufficient_data', reason: null };
     expect(rowVerdict(row, 'A', 'B')).toEqual({ status: 'unknown', text: 'insufficient data: no CI' });
   });
   it('treats a non-finite CI endpoint as no CI, for every metric', () => {
     for (const metric of ['quality', 'crucible_score']) {
       for (const ci of [[NaN, 5], [1, Infinity], [-Infinity, 2]] as [number, number][]) {
-        const v = rowVerdict({ metric, diff: 10, ci, p: 0.001, pHolm: 0.001, verdict: 'a_higher', reason: null }, 'A', 'B');
+        const v = rowVerdict({ ...(metric === 'crucible_score' ? OVERALL : suiteId(metric)), metric, diff: 10, ci, p: 0.001, pHolm: 0.001, verdict: 'a_higher', reason: null }, 'A', 'B');
         expect(v.status).toBe('unknown');
       }
     }
   });
   it('still needs Holm p < 0.05 for a suite winner when the CI excludes 0', () => {
-    const base = { metric: 'quality', diff: 10, ci: [2, 18] as [number, number], p: 0.01, verdict: 'a_higher', reason: null };
+    const base = { ...suiteId('quality'), metric: 'quality', diff: 10, ci: [2, 18] as [number, number], p: 0.01, verdict: 'a_higher', reason: null };
     expect(rowVerdict({ ...base, pHolm: 0.2 }, 'A', 'B').text).toBe('no significant difference');
     expect(rowVerdict({ ...base, pHolm: null }, 'A', 'B').text).toBe('no Holm-adjusted p in payload');
     expect(rowVerdict({ ...base, pHolm: 0.01 }, 'A', 'B')).toEqual({ status: 'pass', text: 'A better' });

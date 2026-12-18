@@ -1781,3 +1781,208 @@ def test_holm_family_uses_cluster_p_values_and_gates_verdicts(tmp_path: Path) ->
     assert mode_rows["strong"]["ci"][0] > 0
     assert mode_rows["strong"]["verdict"] == "no_significant_difference"
     assert mode_rows["weak"]["verdict"] == "no_significant_difference"
+
+
+# --- PR8 correction C05: scaled-timing overflow and non-finite TTFT means ---
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+
+
+def _strict_json(path: Path) -> dict[str, Any]:
+    data: dict[str, Any] = json.loads(
+        path.read_text(encoding="utf-8"),
+        parse_constant=lambda token: pytest.fail(f"non-JSON token {token}"),
+    )
+    return data
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        ("ttft_s", "Infinity"),
+        ("ttft_s", "-Infinity"),
+        ("latency_s", "Infinity"),
+        ("latency_s", "1e308"),  # finite, but overflows when scaled to microseconds
+        ("ttft_s", "1e308"),
+    ],
+)
+def test_raw_timings_that_overflow_are_excluded_and_the_summary_stays_strict_json(
+    tmp_path: Path, bad: tuple[str, str]
+) -> None:
+    """C05 loader-to-summary oracle: a raw record whose timing is non-finite or overflows
+    when scaled is accepted by the loader, excluded from speed/TTFT means, and the persisted
+    summary.json is strict JSON. Same means as with the bad record absent."""
+    import shutil
+
+    from crucible.service import ServiceContext
+    from crucible.service.analysis import get_analysis
+
+    from .conftest import write_jsonl
+
+    def root_with(lines_bad: bool, root: Path) -> dict[str, Any]:
+        shutil.copytree(REPO_ROOT / "models", root / "models")
+        shutil.copytree(REPO_ROOT / "studies", root / "studies")
+        records = [
+            result(label=label, score=1.0, seed=seed, tok_per_s=tps, ttft_s=ttft).model_copy(
+                update={"study": "_ci_smoke", "latency_s": 2.0}
+            )
+            for label, seed, tps, ttft in (
+                ("A", 1, 40.0, 0.25),
+                ("A", 2, 50.0, 0.5),
+                ("A", 3, 60.0, 0.75),
+                ("B", 1, 20.0, 0.5),
+                ("B", 2, 20.0, 0.5),
+                ("B", 3, 20.0, 0.5),
+            )
+        ]
+        path = root / "results/_ci_smoke/raw/run1/results.jsonl"
+        write_jsonl(path, records)
+        lines = path.read_text(encoding="utf-8").splitlines()
+        field, token = bad
+        if lines_bad:
+            # One extra A record with the bad timing, written as raw JSON text.
+            extra = json.loads(lines[1])
+            extra["task_id"] = "task-9-False-quality"
+            extra["seed"] = 9
+            text = json.dumps(extra)
+            text = re.sub(rf'"{field}": [^,}}]+', f'"{field}": {token}', text)
+            lines.append(text)
+        path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        summary = get_analysis(ServiceContext(root_dir=root), "_ci_smoke", run_id="run1")
+        persisted = _strict_json(root / "results/_ci_smoke/analysis/summary.json")
+        assert persisted["inputs_fingerprint"] == summary["inputs_fingerprint"]
+        return persisted
+
+    clean = root_with(False, tmp_path / "clean")
+    dirty = root_with(True, tmp_path / "dirty")
+    for key in ("gen_tok_per_s", "ttft_s"):
+        assert math.isfinite(dirty["efficiency"]["A"][key])
+    # The bad record never enters the speed mean (its scaled window is not finite).
+    assert dirty["efficiency"]["A"]["gen_tok_per_s"] == pytest.approx(
+        clean["efficiency"]["A"]["gen_tok_per_s"]
+    )
+    if bad != ("ttft_s", "1e308"):
+        # A non-finite TTFT is excluded; a finite one (latency cases: 0.5) enters as before.
+        assert dirty["efficiency"]["A"]["ttft_s"] == pytest.approx(
+            clean["efficiency"]["A"]["ttft_s"]
+        )
+    assert dirty["total_results"] == clean["total_results"] + 1
+
+
+def test_raw_integer_timing_too_large_for_a_float_refuses_the_analysis(tmp_path: Path) -> None:
+    """An integer literal beyond float range is an invalid record: the analysis is refused
+    (fail closed) and no summary is written; it never reaches a mean."""
+    import shutil
+
+    from crucible.service import ServiceContext, ServiceError
+    from crucible.service.analysis import get_analysis
+
+    from .conftest import write_jsonl
+
+    shutil.copytree(REPO_ROOT / "models", tmp_path / "models")
+    shutil.copytree(REPO_ROOT / "studies", tmp_path / "studies")
+    record = result(label="A", score=1.0, tok_per_s=40.0, ttft_s=0.25).model_copy(
+        update={"study": "_ci_smoke"}
+    )
+    path = tmp_path / "results/_ci_smoke/raw/run1/results.jsonl"
+    write_jsonl(
+        path, [record, result(label="B", score=1.0).model_copy(update={"study": "_ci_smoke"})]
+    )
+    text = path.read_text(encoding="utf-8").replace('"ttft_s":0.25', '"ttft_s":1' + "0" * 400, 1)
+    assert "0" * 400 in text
+    path.write_text(text, encoding="utf-8")
+    with pytest.raises(ServiceError, match="invalid record"):
+        get_analysis(ServiceContext(root_dir=tmp_path), "_ci_smoke", run_id="run1")
+    assert not (tmp_path / "results/_ci_smoke/analysis/summary.json").exists()
+
+
+@pytest.mark.parametrize(
+    ("window_us", "included"),
+    [(50_000, True), (49_999, False), (50_001, True)],
+)
+def test_decode_window_threshold_is_unchanged_in_recorded_microseconds(
+    window_us: int, included: bool
+) -> None:
+    from analysis.stats import _is_valid_speed_row
+
+    ttft = 0.1
+    # Recorded to six decimals, as the runner writes them.
+    latency = round(ttft + window_us / 1e6, 6)
+    row = {"error": None, "tok_per_s": 30.0, "ttft_s": ttft, "latency_s": latency}
+    assert _is_valid_speed_row(row) is included
+
+
+@pytest.mark.parametrize("value", [float("inf"), float("nan"), 10**400, "x", None, -1.0, 0.0])
+def test_ttft_means_skip_unusable_values(value: Any) -> None:
+    from analysis.stats import _valid_ttft
+
+    assert _valid_ttft({"error": None, "ttft_s": value}) is None
+    assert _valid_ttft({"error": None, "ttft_s": 0.5}) == 0.5
+    assert _valid_ttft({"error": "timeout", "ttft_s": 0.5}) is None
+
+
+# --- PR8 correction C03: overall and suite row identity ---
+
+
+def _reserved_suite_summary(tmp_path: Path) -> dict[str, Any]:
+    study = make_study(
+        suites=["crucible_score", "s6_efficiency"],
+        hypotheses=[
+            {
+                "id": "H1",
+                "text": "A >= B",
+                "check": {"metric": "crucible_score", "compare": ["A", "B"], "expect": ">="},
+            }
+        ],
+    )
+    records = [
+        result(label=label, score=score, suite="crucible_score", seed=seed)
+        for seed in range(1, 9)
+        for label, score in (("A", 1.0), ("B", 0.0))
+    ]
+    return analyze_dataset(make_dataset(tmp_path, records=records, study=study))
+
+
+def test_a_suite_named_like_the_overall_metric_keeps_a_distinct_row_identity(
+    tmp_path: Path,
+) -> None:
+    summary = _reserved_suite_summary(tmp_path)
+    rows = summary["comparison_summaries"]["all"][0]["rows"]
+    # Same metric string, two identities: the CI-only overall row and the suite row.
+    assert [row["metric"] for row in rows] == ["crucible_score", "crucible_score"]
+    assert [(row["kind"], row["suite"]) for row in rows] == [
+        ("overall", None),
+        ("suite", "crucible_score"),
+    ]
+    assert rows[0]["p"] is None and rows[0]["p_holm"] is None
+    assert rows[1]["p"] is not None and rows[1]["p_holm"] is not None
+    # Built-in precedence is kept for hypotheses, and disclosed.
+    warning = next(
+        w for w in summary["warnings"] if w.get("code") == "hypothesis_metric_is_builtin"
+    )
+    assert warning["source"] == "H1" and "built-in metric" in warning["message"]
+    json.dumps(summary, allow_nan=False)
+
+
+def test_ordinary_suites_get_no_builtin_metric_warning(tmp_path: Path) -> None:
+    records = [
+        result(label=label, score=score, seed=seed)
+        for seed in range(1, 4)
+        for label, score in (("A", 1.0), ("B", 0.5))
+    ]
+    study = make_study(
+        hypotheses=[
+            {
+                "id": "H1",
+                "text": "A >= B",
+                "check": {"metric": "crucible_score", "compare": ["A", "B"], "expect": ">="},
+            }
+        ]
+    )
+    summary = analyze_dataset(make_dataset(tmp_path, records=records, study=study))
+    assert not any(w.get("code") == "hypothesis_metric_is_builtin" for w in summary["warnings"])
+    rows = summary["comparison_summaries"]["all"][0]["rows"]
+    assert [(row["kind"], row["suite"]) for row in rows] == [
+        ("overall", None),
+        ("suite", "quality"),
+    ]

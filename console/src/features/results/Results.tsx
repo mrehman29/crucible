@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { analysisCharts, analysisComparisons, analysisErrors, analysisRows, analysisSeedSets, isStub, modelTags, type ModelRow } from '../../api/adapters';
+import { analysisCharts, analysisComparisons, analysisErrors, analysisRows, analysisScope, analysisSeedSets, isStub, modelTags, overallRow, scopeLabel, scopeRunId, scopeToken, type DisplayedScope, type ModelRow } from '../../api/adapters';
 import { usePageMeta, useShellData } from '../../app/shellData';
 import { Banner, Busy, Card, ErrorBanner, Segment, SkeletonCard, StateMessage, StatusBadge, TabPanel, Tabs } from '../../components/ui';
 import { call, client } from '../../api/client';
@@ -29,15 +29,44 @@ export function errorsScope(modes: readonly string[]): { pooled: boolean; note: 
 }
 
 /**
- * Run and seed-set coverage of the scores shown. Seed sets come from the analysis payload
- * (`seed_sets`), else from the selected run's own seed set; nothing is inferred from the
- * absence of a run selector, so an unknown scope reads "all available seed sets".
+ * Run and seed-set coverage of the scores shown, from the displayed payload: its recorded
+ * scope and `seed_sets`, else (run scope only) that run's own seed set. Never the run newly
+ * selected in the URL (its refetch may be pending or have failed) and never the run that
+ * supplied the data. A payload without a recorded scope reads "scope not recorded".
  */
-export function resultsScoreScope(scope: { runId?: string | null; seedSets?: string[] | null; runSeedSet?: string | null }): string {
-  const sets = scope.seedSets?.length ? scope.seedSets : scope.runId && scope.runSeedSet ? [scope.runSeedSet] : [];
+export function resultsScoreScope(scope: { scope: DisplayedScope; seedSets?: string[] | null; runSeedSet?: string | null }): string {
+  const run = scopeRunId(scope.scope);
+  const sets = scope.seedSets?.length ? scope.seedSets : run && scope.runSeedSet ? [scope.runSeedSet] : [];
   const setText = sets.length ? `${sets.join(' + ')} seed set${sets.length > 1 ? 's' : ''}` : 'all available seed sets';
-  // The selected run id is already shown by the run selector and the chart source line.
-  return scope.runId ? setText : `all runs pooled · ${setText}`;
+  // A run scope's id is shown by the chart source line.
+  return run ? setText : `${scopeLabel(scope.scope)} · ${setText}`;
+}
+
+/**
+ * Leaderboard CSV header. A suite may be named like a fixed column (for example
+ * `crucible_score`): that suite's columns then use the qualified form `suite:<id>`,
+ * `suite:<id>:ci_lo`, ... so no header repeats and the overall score column keeps its name.
+ * If plain suite columns still collide with each other (`x_n` beside `x`'s n column), every
+ * suite uses the qualified form, which cannot collide (suite ids contain no colon).
+ */
+export function leaderboardCsvHead(suites: string[], errColumn: string): string[] {
+  const fixed = ['label', 'model_id', 'display_name', 'crucible_score', 'ci_lo', 'ci_hi'];
+  const tail = ['tok_per_s', errColumn];
+  const reserved = new Set([...fixed, ...tail]);
+  const plain = (s: string) => [s, `${s}_ci_lo`, `${s}_ci_hi`, `${s}_n`];
+  const qualified = (s: string) => [`suite:${s}`, `suite:${s}:ci_lo`, `suite:${s}:ci_hi`, `suite:${s}:n`];
+  const build = (all: boolean) => [
+    ...fixed,
+    ...suites.flatMap((s) => (all || plain(s).some((c) => reserved.has(c)) ? qualified(s) : plain(s))),
+    ...tail,
+  ];
+  const head = build(false);
+  return new Set(head).size === head.length ? head : build(true);
+}
+
+/** Whether the displayed evidence is private-seed only: its payload seed sets, else its run's. */
+export function displayedPrivate(seedSets: string[] | null, runSeedSet: string | null | undefined): boolean {
+  return seedSets?.length ? seedSets.every((s) => s === 'private') : runSeedSet === 'private';
 }
 
 /**
@@ -91,10 +120,15 @@ export function Results() {
   const comps = a ? analysisComparisons(a, mode) : [];
   const charts = a ? analysisCharts(a) : [];
   const scoreChart = charts.find((c) => /score/.test(c.id));
-  const selRun = runs.find((r) => r.run_id === runId);
-  const privateView = seedSet === 'private' || selRun?.seed_set === 'private';
+  // Everything below describes the payload on screen, which may still be the previous one
+  // while a newly selected run loads (or after that request failed).
+  const shownScope: DisplayedScope = a ? analysisScope(a) : { kind: 'unrecorded' };
+  const shownRunId = scopeRunId(shownScope);
+  const shownRun = shownRunId ? runs.find((r) => r.run_id === shownRunId) : undefined;
+  const seedSets = a ? analysisSeedSets(a) : null;
+  const privateView = seedSet === 'private' || (a ? displayedPrivate(seedSets, shownRun?.seed_set) : false);
   const nsComp = comps.find((c) => {
-    const row = c.rows.find((r) => r.metric === 'crucible_score');
+    const row = overallRow(c);
     return row && isNotSignificant(row.ci, row.pHolm) === true;
   });
   const overlapping = !nsComp && shown.some((r, i) => {
@@ -103,7 +137,7 @@ export function Results() {
   });
 
   const studyItem = shell.studies?.find((x) => x.name === study) as Record<string, unknown> | undefined;
-  const scoreScope = resultsScoreScope({ runId, seedSets: a ? analysisSeedSets(a) : null, runSeedSet: selRun?.seed_set ?? null });
+  const scoreScope = resultsScoreScope({ scope: shownScope, seedSets, runSeedSet: shownRun?.seed_set ?? null });
   const graded = rows[0] ? Object.values(rows[0].suites).reduce((p, q) => p + (q?.n ?? 0), 0) : 0;
   // More than three models: the wide layout (tags column, grouped suite chart, no per-suite table).
   const wide = rows.length > 3;
@@ -111,7 +145,7 @@ export function Results() {
   const families = new Set(rows.map((r) => r.tagsResolved.family).filter(Boolean)).size;
   const suiteChart = charts.find((c) => /suite/.test(c.id));
   const leaderSub = a && isStub(a)
-    ? `Crucible Score · thinking ${mode ?? 'n/a'} · ${runId ? `run ${runId}` : 'latest analysis'} · ${shown.length} of ${rows.length} models`
+    ? `Crucible Score · thinking ${mode ?? 'n/a'} · ${scopeLabel(shownScope)} · ${shown.length} of ${rows.length} models`
     : [
         wide ? `${study} · ${rows.length} models from ${families} families` : `Crucible Score = mean of ${suiteRanges(suites)} (${studyItem?.weights ? 'study weights' : 'default weights'})`,
         `thinking ${mode ?? 'n/a'}${modes.length === 1 ? ' (study setting)' : ''}`,
@@ -121,7 +155,7 @@ export function Results() {
       ].filter(Boolean).join(' · ');
 
   const exportCsv = () => {
-    const head = ['label', 'model_id', 'display_name', 'crucible_score', 'ci_lo', 'ci_hi', ...suites.flatMap((s) => [s, `${s}_ci_lo`, `${s}_ci_hi`, `${s}_n`]), 'tok_per_s', errScope.csvColumn];
+    const head = leaderboardCsvHead(suites, errScope.csvColumn);
     const body = shown.map((r) => [
       r.label,
       r.modelId,
@@ -133,7 +167,7 @@ export function Results() {
       r.tokS,
       errs.byModel ? Object.values(errs.byModel[r.label] ?? {}).reduce((p, q) => p + q, 0) : '',
     ]);
-    downloadText(`${study}-${runId ?? 'latest'}-${mode ?? 'all'}-leaderboard.csv`, toCsv([head, ...body]));
+    downloadText(`${study}-${scopeToken(shownScope)}-${mode ?? 'all'}-leaderboard.csv`, toCsv([head, ...body]));
   };
 
   const controls = resultsToolbarControls(seedSet === 'private');
@@ -145,7 +179,8 @@ export function Results() {
         <Segment
           label="data view"
           options={[
-            { id: 'public', label: runId ? 'run scores' : 'pooled scores' },
+            // The label names the evidence on screen; before any payload, the request.
+            { id: 'public', label: (a ? shownScope.kind === 'run' : Boolean(runId)) ? 'run scores' : 'pooled scores' },
             { id: 'private', label: 'private records' },
           ]}
           value={seedSet === 'private' ? 'private' : 'public'}
@@ -308,16 +343,16 @@ export function Results() {
                 tone="info"
                 title="Overlapping intervals"
                 action={
-                  <Link className="btn" to={comparisonHref(study, nsComp.id, { runId, mode })}>
+                  <Link className="btn" to={comparisonHref(study, nsComp.id, { runId: shownRunId, mode })}>
                     Open {nsComp.id}
                   </Link>
                 }
               >
                 {(() => {
-                  const row = nsComp.rows.find((x) => x.metric === 'crucible_score')!;
+                  const row = overallRow(nsComp)!;
                   const holm = comps
                     .filter((c) => c !== nsComp)
-                    .map((c) => ({ c, r: c.rows.find((x) => x.metric === 'crucible_score') }))
+                    .map((c) => ({ c, r: overallRow(c) }))
                     .filter(({ r }) => r && r.p !== null && r.p < 0.05 && r.pHolm !== null && r.pHolm >= 0.05)
                     .map(({ c, r }) => ` ${c.a} vs ${c.b}: ${fmtSigned(r!.diff)} (${fmtCIRange(r!.ci).replace('–', ' to ')}), not significant after Holm correction.`)
                     .join('');
@@ -336,7 +371,7 @@ export function Results() {
               sub={`thinking ${mode ?? 'n/a'} · ${scoreScope} · 95% CI`}
               actions={scoreChart ? <ChartLinks study={study} id={scoreChart.id} /> : undefined}
             >
-              <ScoreChart rows={shown} order={order} legend={rows} width={wide ? 486 : 426} compact={wide} source={`Source: /api/analysis/${study}${runId ?? a.run_id ? ` · run ${runId ?? String(a.run_id)}` : ''}${scoreChart ? '' : ' · no engine-rendered score chart is available for export'}`} />
+              <ScoreChart rows={shown} order={order} legend={rows} width={wide ? 486 : 426} compact={wide} source={`Source: /api/analysis/${study} · ${scopeLabel(shownScope)}${scoreChart ? '' : ' · no engine-rendered score chart is available for export'}`} />
             </Card>
             {wide && !errs.byModel ? (
               <Card
@@ -366,7 +401,7 @@ export function Results() {
       ) : null}
       {tab === 'errors' ? (
         <TabPanel id="errors">
-          <ErrorsCard rows={shown} errs={errs} study={study} runId={runId} scopeNote={errScope.note} />
+          <ErrorsCard rows={shown} errs={errs} study={study} runId={shownRunId} scopeNote={errScope.note} />
         </TabPanel>
       ) : null}
     </>

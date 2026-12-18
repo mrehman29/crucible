@@ -8,21 +8,25 @@ import { comparisonHref, LEADERBOARD_EXPORT_LABEL, resultsScoreScope, resultsToo
 
 describe('Results score scope labels', () => {
   it('labels pooled data with the seed sets the analysis actually covers', () => {
-    expect(resultsScoreScope({ seedSets: ['public', 'private'] })).toBe('all runs pooled · public + private seed sets');
+    const pooled = { kind: 'pooled' } as const;
+    expect(resultsScoreScope({ scope: pooled, seedSets: ['public', 'private'] })).toBe('all runs pooled · public + private seed sets');
     // A pooled analysis of public runs only must not claim private seeds.
-    expect(resultsScoreScope({ seedSets: ['public'] })).toBe('all runs pooled · public seed set');
-    // Without seed-set metadata nothing is inferred from the missing run selector.
-    expect(resultsScoreScope({ seedSets: null })).toBe('all runs pooled · all available seed sets');
-    expect(resultsScoreScope({})).toBe('all runs pooled · all available seed sets');
+    expect(resultsScoreScope({ scope: pooled, seedSets: ['public'] })).toBe('all runs pooled · public seed set');
+    expect(resultsScoreScope({ scope: pooled, seedSets: null })).toBe('all runs pooled · all available seed sets');
+    // A payload that does not record its scope says so; nothing is inferred.
+    expect(resultsScoreScope({ scope: { kind: 'unrecorded' }, seedSets: ['public'] })).toBe('scope not recorded · public seed set');
   });
 
   it('labels a selected run with its own coverage', () => {
-    expect(resultsScoreScope({ runId: 'r-pub', seedSets: ['public'] })).toBe('public seed set');
-    expect(resultsScoreScope({ runId: 'r-priv', seedSets: ['private'] })).toBe('private seed set');
+    const run = (runId: string) => ({ kind: 'run', runId }) as const;
+    expect(resultsScoreScope({ scope: run('r-pub'), seedSets: ['public'] })).toBe('public seed set');
+    expect(resultsScoreScope({ scope: run('r-priv'), seedSets: ['private'] })).toBe('private seed set');
     // The analysis payload wins over the run list; the run list is only a fallback.
-    expect(resultsScoreScope({ runId: 'r1', seedSets: ['public'], runSeedSet: 'private' })).toBe('public seed set');
-    expect(resultsScoreScope({ runId: 'r1', seedSets: null, runSeedSet: 'private' })).toBe('private seed set');
-    expect(resultsScoreScope({ runId: 'r1' })).toBe('all available seed sets');
+    expect(resultsScoreScope({ scope: run('r1'), seedSets: ['public'], runSeedSet: 'private' })).toBe('public seed set');
+    expect(resultsScoreScope({ scope: run('r1'), seedSets: null, runSeedSet: 'private' })).toBe('private seed set');
+    expect(resultsScoreScope({ scope: run('r1') })).toBe('all available seed sets');
+    // A pooled payload never uses a run's seed set, even when one run supplied it.
+    expect(resultsScoreScope({ scope: { kind: 'pooled' }, runSeedSet: 'private' })).toBe('all runs pooled · all available seed sets');
   });
 
   it('reads and orders seed_sets from the analysis payload', () => {
@@ -103,7 +107,7 @@ describe('Results error scope', () => {
 });
 
 describe('comparison row verdicts', () => {
-  const row = { metric: 's5_ifeval', diff: 2.0, ci: [1.0, 3.0] as [number, number], p: 0.001, pHolm: 0.004 };
+  const row = { kind: 'suite' as const, suite: 's5_ifeval', key: 'suite:s5_ifeval', metric: 's5_ifeval', diff: 2.0, ci: [1.0, 3.0] as [number, number], p: 0.001, pHolm: 0.004 };
   it('names the server direction when it agrees', () => {
     expect(rowVerdict({ ...row, verdict: 'a_higher', reason: null }, 'M1', 'M3')).toEqual({ status: 'pass', text: 'M1 better' });
   });
@@ -117,5 +121,86 @@ describe('comparison row verdicts', () => {
   it('keeps the conservative client gates for payloads without a verdict', () => {
     expect(rowVerdict({ ...row, verdict: null, reason: null }, 'M1', 'M3').text).toBe('M1 better');
     expect(rowVerdict({ ...row, ci: [-1, 3], verdict: null, reason: null }, 'M1', 'M3').status).toBe('inconclusive');
+  });
+});
+
+describe('PR8: row identity, displayed scope and CSV headers', () => {
+  it('keeps overall and suite rows apart even when a suite is named crucible_score', async () => {
+    const { analysisComparisons, overallRow } = await import('../../src/api/adapters');
+    const v15 = {
+      comparisons: [
+        {
+          id: 'C1',
+          a: 'A',
+          b: 'B',
+          rows: [
+            { kind: 'overall', suite: null, metric: 'crucible_score', diff: 1, ci: [0.5, 1.5], p: null, p_holm: null, verdict: 'a_higher' },
+            { kind: 'suite', suite: 'crucible_score', metric: 'crucible_score', diff: 9, ci: [2, 16], p: 0.01, p_holm: 0.02, verdict: 'a_higher' },
+          ],
+        },
+      ],
+    } as unknown as Analysis;
+    const [c] = analysisComparisons(v15);
+    expect(c.rows.map((r) => [r.kind, r.suite, r.key])).toEqual([
+      ['overall', null, 'overall'],
+      ['suite', 'crucible_score', 'suite:crucible_score'],
+    ]);
+    expect(new Set(c.rows.map((r) => r.key)).size).toBe(2);
+    expect(overallRow(c)?.diff).toBe(1);
+    // v13/v14 payload without identity: the first row is overall, later rows are suites.
+    const legacy = JSON.parse(JSON.stringify(v15));
+    for (const r of legacy.comparisons[0].rows) {
+      delete r.kind;
+      delete r.suite;
+    }
+    const [lc] = analysisComparisons(legacy as Analysis);
+    expect(lc.rows.map((r) => [r.kind, r.suite])).toEqual([
+      ['overall', null],
+      ['suite', 'crucible_score'],
+    ]);
+    expect(overallRow(lc)?.diff).toBe(1);
+  });
+
+  it('reads the actual suite score for a suite row, never the overall score', async () => {
+    const { scoreOf, rowName, rowCode } = await import('../../src/features/comparisons/Comparisons');
+    const model = { crucible: { score: 80 }, suites: { crucible_score: { score: 42 } } } as never;
+    expect(scoreOf(model, { kind: 'overall', suite: null })).toBe(80);
+    expect(scoreOf(model, { kind: 'suite', suite: 'crucible_score' })).toBe(42);
+    expect(rowName({ kind: 'overall', suite: null, metric: 'crucible_score' })).toBe('Crucible Score');
+    expect(rowName({ kind: 'suite', suite: 'crucible_score', metric: 'crucible_score' })).toBe('crucible_score');
+    expect(rowCode({ kind: 'suite', suite: 'crucible_score', metric: 'crucible_score' })).toBe('CRUCIBLE');
+    expect(rowCode({ kind: 'overall', suite: null, metric: 'crucible_score' })).toBe('Crucible');
+  });
+
+  it('derives the displayed scope from the payload, not from run_id', async () => {
+    const { analysisScope, scopeLabel, scopeToken } = await import('../../src/api/adapters');
+    const pooledOneRun = { requested_scope: { kind: 'pooled' }, run_id: 'r1' } as unknown as Analysis;
+    expect(analysisScope(pooledOneRun)).toEqual({ kind: 'pooled' });
+    expect(analysisScope({ requested_scope: { kind: 'run', run_id: 'r2' } } as unknown as Analysis)).toEqual({ kind: 'run', runId: 'r2' });
+    expect(analysisScope({ run_id: 'r1' } as unknown as Analysis)).toEqual({ kind: 'unrecorded' });
+    expect(scopeLabel({ kind: 'unrecorded' })).toBe('scope not recorded');
+    expect(scopeToken({ kind: 'run', runId: 'r2' })).toBe('r2');
+  });
+
+  it('decides privateView from the displayed payload', async () => {
+    const { displayedPrivate } = await import('../../src/features/results/Results');
+    expect(displayedPrivate(['private'], undefined)).toBe(true);
+    expect(displayedPrivate(['public', 'private'], 'private')).toBe(false);
+    expect(displayedPrivate(null, 'private')).toBe(true);
+    expect(displayedPrivate(null, undefined)).toBe(false);
+  });
+
+  it('never repeats a CSV header when a suite is named like a fixed column', async () => {
+    const { leaderboardCsvHead } = await import('../../src/features/results/Results');
+    const plain = leaderboardCsvHead(['quality'], 'errors');
+    expect(plain).toContain('quality');
+    expect(plain).toContain('crucible_score');
+    const head = leaderboardCsvHead(['crucible_score', 'quality'], 'errors');
+    expect(new Set(head).size).toBe(head.length);
+    expect(head.filter((h) => h === 'crucible_score')).toHaveLength(1);
+    expect(head).toContain('suite:crucible_score');
+    expect(head).toContain('quality');
+    const crossed = leaderboardCsvHead(['x', 'x_n'], 'errors');
+    expect(new Set(crossed).size).toBe(crossed.length);
   });
 });

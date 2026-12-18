@@ -1,6 +1,6 @@
 import { Link, useParams } from 'react-router-dom';
 import { call, client } from '../../api/client';
-import { analysisEfficiency, analysisRows, efficiencyCsvName, efficiencyScope, toStudy, type EfficiencyRow } from '../../api/adapters';
+import { analysisEfficiency, analysisRows, analysisScope, efficiencyCsvName, efficiencyScope, toStudy, type EfficiencyRow } from '../../api/adapters';
 import { usePageMeta, useShellData } from '../../app/shellData';
 import { useApi } from '../../lib/useApi';
 import { Banner, Busy, Card, ErrorBanner, SkeletonCard, Stat, StateMessage, StatusBadge } from '../../components/ui';
@@ -57,7 +57,8 @@ export function Efficiency() {
         disabled={!rows.length}
         onClick={() =>
           downloadText(
-            efficiencyCsvName(study, runId, scope),
+            // Named after the payload on screen, not the run newly selected in the URL.
+            efficiencyCsvName(study, a ? analysisScope(a) : { kind: 'unrecorded' }, scope),
             toCsv([
               ['label', 'thinking', 'gen_tok_per_s', 'ttft_s', 'peak_vram_gb', 'offload_layers', 'tokens_per_correct', 'runs', 'engine_label'],
               ...rows.map((r) => [r.label, scope, r.genTokS, r.ttftS, r.peakVramGb, r.offloadLayers, r.tokensPerCorrect, r.runs, r.engineLabel]),

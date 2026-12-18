@@ -61,6 +61,7 @@ generation into a new review folder, review that folder, and bundle it:
 
 ```bash
 uv run crucible report --study studies/<study> --template summary
+mkdir -p review  # the parent folder must exist; the capture folder itself must not
 uv run python scripts/report_bundle.py --report report/<study>/latest/summary.md \
   --capture-review review/<study>-summary
 # prints "report sha256" and "manifest sha256" for that captured copy: record both now,
@@ -78,7 +79,8 @@ that includes private-seed runs) can complete a different, internally consistent
 that path between your review and the hash. Both digests describe the captured copy, and
 both are required by `--review` (there is no fallback without the manifest digest).
 `MANIFEST.json` lists the SHA-256 of every file in the folder (the report, `FACT_CHECK.md`
-and each chart) and the provenance (run id, inputs fingerprint) read from the fact check,
+and each chart) and the provenance (evidence format, requested scope, run id, inputs
+fingerprint) taken from the verified evidence payload,
 so pinning its digest pins the whole captured copy. Bundling checks the manifest against
 that digest first, before trusting anything it lists, then re-verifies the folder in full
 (exact file set, file digests, the report digest, the fact-check binding, the inventory and
@@ -99,51 +101,71 @@ generation listed (see below), its own section of `fact_check.md` and a `MANIFES
 SHA-256 digests. It never replaces an existing archive.
 
 Each template's section of `fact_check.md` starts with the name and SHA-256 of the exact
-report file generated with it (`Report file: \`summary.md\` sha256 \`…\``). The bundler reads
-the report and `fact_check.md` once each and requires that digest to match the report bytes
-it read before it collects anything; the manifest's run id and inputs fingerprint come only
-from that verified section. Whatever a template displays, the generator checks the summary's
+report file generated with it (`Report file: \`summary.md\` sha256 \`…\``), followed by that
+generation's **evidence payload**: one line of canonical JSON in a fenced
+`` ```json crucible-evidence `` block (sorted keys, no spaces, ASCII only, no `NaN` or
+`Infinity`). The payload records the format (`crucible-report-evidence/1`), study, template,
+report file and report folder, the requested scope (or `null` for an analysis that does not
+record one), run id, the summary's `inputs_fingerprint` and `analysis_version`, the SHA-256
+of every template source the render read (native includes too), the study caveat file's
+SHA-256 and binding status, every fact-check row (claim, pointer, exact value, expected
+value, status) and the evidence inventory. Source text is represented only by digests: no
+prompt, caveat or template text and no private-seed content is copied into it. It also
+records `report_body_sha256`, the SHA-256 of the report body.
+
+Every report ends with one line, written after the fact and wording checks:
+`<!-- crucible-generation-sha256: <64 hex> -->`, the SHA-256 of the payload bytes. The byte
+grammar is exact: `report = body + "\n" + marker line + "\n"`; the body is every byte before
+that delimiter newline, without stripping or normalization, and must not itself contain
+marker text. The payload has no time stamp or nonce and never includes the report digest
+(there is no digest cycle), so the same evidence gives byte-identical reports. The visible
+section (digest line, payload block, inventory and table) is a rendering of the payload and
+must equal it byte for byte; the table is display text, the payload keeps the exact values.
+
+The bundler reads the report and `fact_check.md` once each. On all three paths (`--report`,
+`--capture-review` and `--review`) it requires exactly one section for the template, the
+section's report digest to match the report bytes it read, the payload to parse strictly
+(non-finite numbers, duplicate keys and non-canonical bytes are refused), the marker to be
+the payload's SHA-256, `report_body_sha256` to be the SHA-256 of the body it read, the
+payload's study, folder and template to name this report, and the visible section to be the
+payload's rendering. Only then does it collect anything; otherwise no archive or review
+folder is written. So a report whose prose or table cell was edited after generation is
+refused even when the sidecar digest was updated to match it, and an edited, duplicated or
+extra row in the visible section is refused too. `MANIFEST.json` takes its provenance
+(evidence format, requested scope, run id, inputs fingerprint) only from that verified
+payload. Whatever a template displays, the generator checks the summary's
 `/inputs_fingerprint` in every section, and `/run_id` when the summary records one (a pooled
-analysis with no run id gets no run-id row, so the manifest says `null`, never `None`); a
-pointer the template already checks is not repeated. These rows are ordinary checked facts,
-so the generation marker covers them. A summary without an inputs fingerprint cannot be
-reported (409, with the `crucible analyze … --force` command to re-run), and the bundler
-refuses a section that does not name exactly one checked fingerprint (an older generation or
-an edited sidecar) or names two run ids. A missing or different digest (an interrupted or concurrent
-regeneration, where a new report sits beside the previous report's section) is refused and
-no archive is written. Reports generated by an older Crucible have no digest line:
-regenerate them (`uv run crucible report …`) before bundling.
+analysis has no run-id row and the manifest says `null`); the payload must hold those
+checked rows and they must equal its own fields. Reports from an older Crucible have no
+payload (or no marker): regenerate them (`uv run crucible report …`) before bundling.
 
-Two generations can render the same Markdown: a fact shown rounded (`1.001` and `1.002` both
-shown as `1.00`), or evidence that lives only in the fact check (a caveat's binding, a fact's
-status). So every report ends with one line written after the fact and wording checks,
-`<!-- crucible-generation-sha256: <64 hex> -->`. It is the SHA-256 of a canonical JSON of
-the evidence that generation checked: study, template and scope, the template sources, the
-summary's `inputs_fingerprint`, `analysis_version` and `requested_scope`, every fact-check
-row (pointer, exact value, expected value, status, caveat rows included), the study caveat
-file's digest and the evidence inventory's full digests. It has no time stamp or nonce and
-never includes the report digest, so the same evidence gives byte-identical reports. The
-marker is part of the report bytes, so the section's report digest covers it: a section
-left from a generation with other checked evidence names other bytes and is refused, even
-when the visible text is identical. The bundler refuses a report without a marker
-(generated before it was added): regenerate it, then bundle it. The Console preview hides
-the line, as rendered Markdown does.
+**What the binding does not do.** It is unkeyed: it detects a partial or inconsistent change
+(an edited report, a stale or edited section, a mismatched marker), not a deliberate,
+consistent rewrite of the body, payload, marker and section together, which anyone who can
+write the files can produce. Authenticity comes from the captured review copy and its pinned
+digests, not from the sidecar.
 
-Right after the digest line, the section lists the generation's evidence inventory:
-`Evidence files: <n>` and one `` - `charts/<id>-<hash>.png` sha256 `<full digest>` `` row
-per companion file that generation wrote and linked (`Evidence files: 0` for templates
-without charts). Because the inventory sits in the digest-bound section, it belongs to the
-exact report bytes. Inventory paths must be generated charts (`charts/<id>-<16 hex>.png`
-whose hex starts the listed digest), and paths that differ only in case are refused. The
+A summary without a valid inputs fingerprint, or with a malformed `analysis_version`,
+`requested_scope` or `run_id`, cannot be reported: HTTP 409 with the `crucible analyze …
+--force` command to re-run, before anything is rendered or written. A fact that cannot be
+serialized as finite JSON also stops generation with 409 before any write.
+
+The inventory lists the companion files the generation wrote and linked: `Evidence files:
+<n>` and one `` - `charts/<id>-<hash>.png` sha256 `<full digest>` `` row per file (`Evidence
+files: 0` for templates without charts), rendered from the payload. Inventory paths must be
+generated charts (`charts/<id>-<16 hex>.png` whose hex starts the listed digest), sorted, and
+paths that differ only in case are refused. The
 set of the report's local links must equal the inventory: an inventory entry the report does
 not link is refused (the sidecar is a mutable file), and every local link must name an
-inventory file, or the bundle is refused and no archive is written. The bundle contains only
+inventory file, or the bundle is refused and no archive is written. A link written as a
+directory (`charts/x.png/`, `charts//x.png`, `charts/./x.png`) is refused before any
+normalization. The bundle contains only
 inventory files, each checked to be a regular, non-symlinked file inside the report folder
 with that full digest. That
 covers a link (for example in study-authored caveats) to a chart retained from an earlier
 generation, to the shared `fact_check.md`, to another report, or to `FACT_CHECK.md` /
 `MANIFEST.json`. An inventory that repeats a path, escapes the folder, names bundle metadata
-or the report itself, or miscounts its rows is refused too. Only generated charts can be
+or the report itself, or whose visible count differs from its payload is refused too. Only generated charts can be
 listed: there is no way to register other evidence files, so link supporting material by
 URL instead of shipping it in the bundle. Links are found with a CommonMark parser (inline
 and reference-style links and images; code spans and code blocks are ignored). Raw HTML,
@@ -159,14 +181,26 @@ only. The archive is
 deterministic (sorted members, zero timestamps).
 
 Report writers publish one at a time per study (a separate exclusive publication lock,
-taken after the shared analysis lock and never by the analyzer). Writing companion charts,
-the report and the `fact_check.md` update therefore happens as one step, and two templates
-generated at once keep both sections.
+taken after the shared analysis lock and never by the analyzer), so two templates generated
+at once keep both sections. Publication is **serialized, not atomic**: companion charts, the
+report and the `fact_check.md` section are separate file replacements. A generation
+interrupted between them can leave the new report beside the previous generation's section
+(or new charts no report links yet). The bundler refuses such a folder (the digests and
+marker do not match) until the report is generated again; nothing needs to be deleted by hand.
 
-Report folders are live output and Git ignores them (except `report/templates/`). The
-reviewed QuantDuel release files already in Git stay tracked, and updates to them show in
-`git status`. New outputs such as new runs, new chart sidecars or `blog.md` are not
-staged by `git add .`; add a reviewed release file explicitly with `git add -f <path>`.
+Report folders are live output and Git ignores everything under `report/` except
+`report/templates/`; nothing generated there is ever committed. A reviewed release is
+copied to `docs/publications/` instead (see below).
+
+**Output paths.** `--out` and `--capture-review` name a new file or folder whose parent
+folder must already exist; the tool never creates parent folders (create one first with
+`mkdir -p <folder>`). A path ending in `/`, or a final name of `.` or `..`, is refused, and
+an existing name (a file, folder, symlink, dangling symlink, FIFO or socket) is never
+replaced. The archive is written to a temporary file in the same folder and linked into
+place; that link is the commit. If anything fails before it, no archive is published and the
+tool names any temporary file it could not remove. A cleanup problem after the archive is in
+place is reported as a warning on stderr and the command still succeeds. A failed capture
+removes what it wrote, or lists the paths it could not remove.
 
 A companion file that already exists with different bytes blocks generation with HTTP 409
 instead of being overwritten: inspect or move that file; do not delete evidence that an

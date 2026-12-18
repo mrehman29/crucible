@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { useParams } from 'react-router-dom';
 import { apiUrl } from '../../api/client';
-import { analysisCharts, analysisComparisons, analysisEfficiency, analysisRows, type ModelRow } from '../../api/adapters';
+import { analysisCharts, analysisComparisons, analysisEfficiency, analysisRows, overallRow, type ModelRow } from '../../api/adapters';
 import { usePageMeta, useShellData } from '../../app/shellData';
 import { Busy, Card, ErrorBanner, Segment, SkeletonCard, StateMessage } from '../../components/ui';
 import { Icon } from '../../components/Icon';
@@ -145,7 +145,7 @@ export function Charts() {
   const cols: ReactNode[][] = [[], [], []];
   const push = (i: number, node: ReactNode) => node && cols[i].push(node);
   const forestCaption = pairedDifferencesCaption(
-    comps.map((c) => c.rows.find((r) => r.metric === 'crucible_score')).filter((r): r is NonNullable<typeof r> => Boolean(r && r.ci && r.diff !== null)),
+    comps.map((c) => overallRow(c)).filter((r): r is NonNullable<typeof r> => Boolean(r && r.ci && r.diff !== null)),
   );
   push(0, card(/score/, 'Crucible Score by model', `thinking ${m} · 95% CI`, <ScoreChart rows={sorted} order={order} width={344} left={30} right={110} compact />, foot(`n = ${fmtInt(n)} tasks per model · axis starts at ${min}`)));
   push(
@@ -174,10 +174,10 @@ export function Charts() {
       ? card(/paired|compar/, 'Paired differences by comparison', forestCaption.sub, <CompareForest comps={comps} />, (
           <>
             {comps
-              .map((c) => c.rows.find((r) => r.metric === 'crucible_score'))
+              .map((c) => overallRow(c))
               .filter((r) => r && r.ci && (r.ci[0] > 0 || r.ci[1] < 0) && r.pHolm !== null && r.pHolm >= 0.05)
               .map((r) => (
-                <p key={r!.metric + r!.pHolm} className="t-small t-secondary" style={{ margin: 0 }}>
+                <p key={r!.key + r!.pHolm} className="t-small t-secondary" style={{ margin: 0 }}>
                   * CI excludes 0 but p Holm = {r!.pHolm!.toFixed(3)} → not significant
                 </p>
               ))}
@@ -329,7 +329,7 @@ export function forestAxis(lo: number, hi: number): { min: number; max: number; 
 }
 
 function CompareForest({ comps }: { comps: ReturnType<typeof analysisComparisons> }) {
-  const rows = comps.map((c) => ({ c, r: c.rows.find((x) => x.metric === 'crucible_score') })).filter((x) => x.r && x.r.ci && x.r.diff !== null);
+  const rows = comps.map((c) => ({ c, r: overallRow(c) })).filter((x) => x.r && x.r.ci && x.r.diff !== null);
   if (!rows.length) return <p className="t-secondary">No paired differences in the payload.</p>;
   const lo = Math.min(...rows.map((x) => x.r!.ci![0]));
   const hi = Math.max(...rows.map((x) => x.r!.ci![1]));

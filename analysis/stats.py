@@ -43,9 +43,20 @@ def _finite_float(value: Any) -> float | None:
     """``value`` as a finite float, or None (missing, non-numeric, NaN or infinite)."""
     try:
         number = float(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
+        # OverflowError: an integer too large for a float (for example 10**400).
         return None
     return number if math.isfinite(number) else None
+
+
+def _valid_ttft(row: dict[str, Any]) -> float | None:
+    """The row's time to first token when it can enter a TTFT mean: no error, finite and
+    positive. A non-finite value (``Infinity`` or an integer too large for a float in the
+    raw record) is excluded, so a mean is never infinite and summary.json stays strict JSON."""
+    if row.get("error") is not None:
+        return None
+    ttft = _finite_float(row.get("ttft_s", 0))
+    return ttft if ttft is not None and ttft > 0 else None
 
 
 def _is_valid_speed_row(row: dict[str, Any]) -> bool:
@@ -73,7 +84,12 @@ def _is_valid_speed_row(row: dict[str, Any]) -> bool:
     # Timings are recorded to six decimal places, so compare whole microseconds: a recorded
     # 0.150000 - 0.100000 window is exactly 50 ms, although the float difference is
     # 0.04999999999999999.
-    window_us = round(lat * 1_000_000) - round(ttft * 1_000_000)
+    lat_us, ttft_us = lat * 1_000_000, ttft * 1_000_000
+    if not (math.isfinite(lat_us) and math.isfinite(ttft_us)):
+        # A finite timing that overflows when scaled (for example 1e308 s) is not a
+        # measurement: exclude the row instead of letting round(inf) abort the analysis.
+        return False
+    window_us = round(lat_us) - round(ttft_us)
     return window_us >= round(MIN_DECODE_WINDOW_S * 1_000_000)
 
 
@@ -139,11 +155,7 @@ def _passes(value: float, op: str, threshold: float) -> bool:
 def _group_stats(rows: list[dict[str, Any]]) -> dict[str, Any]:
     scores = [float(row["score"]) for row in rows]
     valid_speed = [float(row["tok_per_s"]) for row in rows if _is_valid_speed_row(row)]
-    valid_ttft = [
-        float(row["ttft_s"])
-        for row in rows
-        if row.get("error") is None and float(row.get("ttft_s", 0)) > 0
-    ]
+    valid_ttft = [ttft for row in rows if (ttft := _valid_ttft(row)) is not None]
     errors = Counter(str(row["error"]) for row in rows if row.get("error"))
     return {
         "n": len(rows),
@@ -657,7 +669,7 @@ def _efficiency(rows: list[dict[str, Any]]) -> dict[str, Any]:
     s6_runs = sum(
         1 for row in rows if row.get("suite") == "s6_efficiency" and row.get("error") is None
     )
-    ttft = [row for row in rows if row.get("error") is None and float(row.get("ttft_s", 0)) > 0]
+    ttft = [value for row in rows if (value := _valid_ttft(row)) is not None]
     vram = [
         row.get("server_stats", {}).get("peak_vram_gb")
         for row in rows
@@ -679,7 +691,7 @@ def _efficiency(rows: list[dict[str, Any]]) -> dict[str, Any]:
         "gen_tok_per_s": sum(float(row["tok_per_s"]) for row in speed) / len(speed)
         if speed
         else None,
-        "ttft_s": sum(float(row["ttft_s"]) for row in ttft) / len(ttft) if ttft else None,
+        "ttft_s": sum(ttft) / len(ttft) if ttft else None,
         "peak_vram_gb": sum(float(x) for x in vram if isinstance(x, (int, float)))
         / len([x for x in vram if isinstance(x, (int, float))])
         if any(isinstance(x, (int, float)) for x in vram)
@@ -1260,6 +1272,21 @@ def analyze_dataset(
                 }
             )
     warnings = list(dataset.warnings)
+    # Disclose the built-in precedence: a hypothesis metric that names a built-in metric
+    # (for example crucible_score) uses it, even when a study suite has the same id.
+    for hypothesis in dataset.study.hypotheses:
+        metric = hypothesis.check.metric if hypothesis.check is not None else None
+        if metric in SUPPORTED_HYPOTHESIS_METRICS and metric in dataset.study.suites:
+            warnings.append(
+                {
+                    "code": "hypothesis_metric_is_builtin",
+                    "message": (
+                        f"Hypothesis metric {metric!r} is the built-in metric, not the suite "
+                        "with the same id"
+                    ),
+                    "source": str(hypothesis.id),
+                }
+            )
     long_context: dict[tuple[str, int], list[dict[str, Any]]] = defaultdict(list)
     for row in records:
         if row.get("suite") != "s3_longctx":
@@ -1409,7 +1436,11 @@ def analyze_dataset(
                 left_qual, right_qual, dataset
             )
             overall_p = None
+            # Row identity is ``kind`` (and ``suite``), never the metric name: a suite may be
+            # named like the overall metric. v15+; older summaries list the overall row first.
             overall_row: dict[str, Any] = {
+                "kind": "overall",
+                "suite": None,
                 "metric": "crucible_score",
                 "diff": obs_diff,
                 "ci": obs_ci if len(obs_ci) == 2 else [None, None],
@@ -1444,6 +1475,8 @@ def analyze_dataset(
                     else [None, None]
                 )
                 s_row: dict[str, Any] = {
+                    "kind": "suite",
+                    "suite": suite,
                     "metric": suite,
                     "diff": (100.0 * sum(s_diffs) / len(s_diffs)) if s_diffs else None,
                     "ci": pts_ci,

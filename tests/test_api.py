@@ -855,3 +855,46 @@ def test_results_api_strips_known_private_seed_meta_and_keeps_public_meta(
         assert response.json()["items"], query
         assert not any(canary in response.text for canary in canaries), query
         assert "public-note" in response.text or "bucket=4096" not in query
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("inputs_fingerprint", "not-a-sha256"),
+        ("analysis_version", None),
+        ("analysis_version", []),
+        ("requested_scope", {"kind": "run"}),
+    ],
+)
+def test_report_endpoint_refuses_malformed_provenance_with_409_and_writes_nothing(
+    tmp_path: Path, field: str, value: object
+) -> None:
+    """C02/C04 over HTTP, on a scratch root (never the repository's results)."""
+    import json
+
+    from analysis.tests.conftest import result, write_jsonl
+
+    client, ctx, _ = _make_client(tmp_path)
+    write_jsonl(
+        tmp_path / "results/_ci_smoke/raw/run1/results.jsonl",
+        [
+            result(label="A", score=1.0).model_copy(update={"study": "_ci_smoke"}),
+            result(label="B", score=0.5).model_copy(update={"study": "_ci_smoke"}),
+        ],
+    )
+    assert client.get("/api/analysis/_ci_smoke", params={"run_id": "run1"}).status_code == 200
+    ok = client.post("/api/reports/_ci_smoke", json={"run_id": "run1"})
+    assert ok.status_code == 200, ok.text
+    path = tmp_path / "results/_ci_smoke/analysis/summary.json"
+    summary = json.loads(path.read_text(encoding="utf-8"))
+    summary[field] = value
+    path.write_text(json.dumps(summary), encoding="utf-8")
+    before = {p: p.read_bytes() for p in (tmp_path / "report").rglob("*") if p.is_file()}
+    for template in ("summary", "leaderboard", "hypotheses", "limitations", "blog"):
+        response = client.post(
+            "/api/reports/_ci_smoke", json={"run_id": "run1", "template": template}
+        )
+        assert response.status_code == 409, (template, response.text)
+        assert "crucible analyze --study _ci_smoke --run-id run1 --force" in response.text
+    after = {p: p.read_bytes() for p in (tmp_path / "report").rglob("*") if p.is_file()}
+    assert after == before

@@ -12,12 +12,19 @@ from .stats import analyze_dataset
 
 # v14: the 50 ms speed decode window is compared in whole recorded microseconds (v13
 # compared float differences, which can drop an exact 50 ms window).
-ANALYSIS_VERSION = "wp6-analysis-v14"
+# v15: comparison rows carry their identity (``kind``: overall or suite, and ``suite``), so
+# a suite named like the overall metric stays distinct; non-finite timings (including
+# finite values that overflow when scaled to microseconds) are excluded from speed and
+# TTFT means instead of aborting the analysis or producing an infinite mean. Estimators,
+# thresholds and finite-timing results are unchanged.
+ANALYSIS_VERSION = "wp6-analysis-v15"
 # Analysis versions whose suite-row p-values use the task-cluster sign-flip test and whose
 # directional verdicts require the mean-score and exact-pass directions to agree. Reports
 # describe that method only for summaries that record one of these versions (v14 changed
-# only the speed-row boundary, not the inference method).
-CURRENT_METHOD_VERSIONS = frozenset({"wp6-analysis-v13", ANALYSIS_VERSION})
+# only the speed-row boundary and v15 only row identity and non-finite telemetry, not the
+# inference method). v13/v14 summaries lack row identity: readers treat their first
+# comparison row as the overall row.
+CURRENT_METHOD_VERSIONS = frozenset({"wp6-analysis-v13", "wp6-analysis-v14", ANALYSIS_VERSION})
 
 
 def _inputs_fingerprint(

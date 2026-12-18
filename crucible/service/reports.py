@@ -11,12 +11,14 @@ from importlib import resources
 from pathlib import Path
 from typing import Any
 
-from jinja2 import Environment, FileSystemLoader, StrictUndefined
+from jinja2 import BaseLoader, Environment, StrictUndefined, TemplateNotFound
+from jinja2.loaders import split_template_path
 
 from crucible.config import load_raw_yaml
 from crucible.runner import validate_run_id
 from crucible.security import PathContainmentError, resolve_contained_path
 from crucible.service import ServiceContext, ServiceError
+from crucible.service import report_evidence as evidence
 from crucible.service.analysis import analysis_lock, publication_lock
 from crucible.service.studies import _resolve_study_dir
 
@@ -75,59 +77,12 @@ def _fact_rows(
     return rows
 
 
-# First line of each template's fact-check section: the SHA-256 of that generation's report.
-REPORT_DIGEST_LABEL = "Report file:"
-EVIDENCE_LABEL = "Evidence files:"
-
-# Last line of every generated report: a digest of the checked evidence behind it.
-GENERATION_MARKER_PREFIX = "<!-- crucible-generation-sha256: "
+# Shared with the bundler: labels, the marker grammar and the canonical evidence payload.
+REPORT_DIGEST_LABEL = evidence.REPORT_DIGEST_LABEL
+EVIDENCE_LABEL = evidence.EVIDENCE_LABEL
+GENERATION_MARKER_PREFIX = evidence.MARKER_PREFIX
+# Last line of every generated report: the SHA-256 of its canonical evidence payload.
 GENERATION_MARKER = re.compile(r"<!-- crucible-generation-sha256: ([0-9a-f]{64}) -->\n\Z")
-
-
-def _generation_marker(
-    *,
-    study: str,
-    template: str,
-    scope: str,
-    summary: dict[str, Any],
-    facts: list[dict[str, Any]],
-    caveat_source: str | None,
-    template_sources: dict[str, str],
-    charts: dict[str, bytes],
-) -> str:
-    """Return the report's last line: a SHA-256 of the evidence this generation checked.
-
-    Rounded display can render two different checked generations as the same Markdown
-    (``1.001`` and ``1.002`` both shown as ``1.00``), and a caveat's binding lives only in
-    the fact check. The marker is part of the report bytes, so the fact-check section's
-    report digest covers it: a section left from another generation names other bytes and
-    the bundle refuses it. Deterministic (no time, no nonce) and never includes the report
-    digest itself, so there is no cycle. Fact rows hold pointer values from summary.json and
-    caveat source text, which never contain private seeds.
-    """
-    evidence = {
-        "study": study,
-        "template": template,
-        "scope": scope,
-        "template_sources": dict(sorted(template_sources.items())),
-        "inputs_fingerprint": summary.get("inputs_fingerprint"),
-        "analysis_version": summary.get("analysis_version"),
-        "requested_scope": summary.get("requested_scope"),
-        "facts": [
-            {key: row.get(key) for key in ("claim", "source", "value", "expected", "status")}
-            for row in facts
-        ],
-        "caveat_source_sha256": (
-            None
-            if caveat_source is None
-            else hashlib.sha256(caveat_source.encode("utf-8")).hexdigest()
-        ),
-        "charts": {name: hashlib.sha256(data).hexdigest() for name, data in sorted(charts.items())},
-    }
-    canonical = json.dumps(
-        evidence, sort_keys=True, separators=(",", ":"), ensure_ascii=False, default=str
-    ).encode("utf-8")
-    return f"{GENERATION_MARKER_PREFIX}{hashlib.sha256(canonical).hexdigest()} -->\n"
 
 
 # Optional study-authored caveats, kept next to study.yaml but outside its frozen schema.
@@ -292,15 +247,73 @@ def _write_once(path: Path, data: bytes) -> None:
         tmp.unlink(missing_ok=True)
 
 
-def _table_cell(value: Any) -> str:
-    """Display form of a fact-check value inside one Markdown table cell.
+# Display form of a fact-check value in one Markdown table cell (shared with the bundler).
+_table_cell = evidence.table_cell
 
-    Only the rendered table changes: newlines become ``<br>`` and pipes are escaped so a
-    multi-line value (such as the surprises block) stays inside its row. The fact check
-    itself compares the original JSON value, never this display string.
+
+def _read_template_bytes(path: Path) -> bytes:
+    """Read one template file. Called once per template name per generation."""
+    return path.read_bytes()
+
+
+class _CapturedTemplates(BaseLoader):
+    """Jinja loader over one template folder that reads each template once per generation.
+
+    Every access (``include_file``, and native ``include``/``import``/``extends``) goes
+    through ``get_source``: the first access reads the file's bytes, records their SHA-256
+    and keeps the decoded text; later accesses reuse that text. What is compiled and what
+    is hashed are therefore the same captured bytes, even if the file changes meanwhile.
     """
-    text = str(value).replace("\r\n", "\n").replace("\r", "\n")
-    return text.replace("|", "\\|").replace("\n", "<br>")
+
+    def __init__(self, directory: Path) -> None:
+        self.directory = directory
+        self.sources: dict[str, str] = {}
+        self.digests: dict[str, str] = {}
+
+    def get_source(self, environment: Environment, template: str) -> tuple[str, str | None, Any]:
+        if template not in self.sources:
+            path = self.directory.joinpath(*split_template_path(template))
+            try:
+                data = _read_template_bytes(path)
+            except OSError as exc:
+                raise TemplateNotFound(template) from exc
+            self.sources[template] = data.decode("utf-8")
+            self.digests[template] = evidence.sha256_hex(data)
+        return self.sources[template], None, lambda: True
+
+
+def _validate_provenance(summary: dict[str, Any], study: str, request_run: str | None) -> None:
+    """Refuse malformed producer provenance before anything reads, renders or writes it.
+
+    Fingerprint: required lowercase SHA-256. ``analysis_version`` and ``requested_scope``
+    may be absent (legacy analyses), but when present must be well formed. ``run_id`` may be
+    absent or null. The recovery command uses only the validated request, never these values.
+    """
+    rerun = f"crucible analyze --study {study}"
+    if request_run is not None:
+        rerun += f" --run-id {request_run}"
+    rerun += " --force"
+
+    def refuse(problem: str) -> None:
+        raise ServiceError(
+            f"The persisted analysis {problem}, so a report cannot name the analysis it "
+            f"describes; re-run `{rerun}` and regenerate the report",
+            status_code=409,
+        )
+
+    fingerprint = summary.get("inputs_fingerprint")
+    if not isinstance(fingerprint, str) or not evidence.SHA256.fullmatch(fingerprint):
+        refuse("records no valid inputs fingerprint (a lowercase SHA-256)")
+    if "analysis_version" in summary and not evidence.is_identifier(summary["analysis_version"]):
+        refuse("records an invalid analysis version")
+    if "requested_scope" in summary and evidence.scope_problem(summary["requested_scope"]):
+        refuse("records an invalid requested scope")
+    recorded_run = summary.get("run_id")
+    if recorded_run is not None and not evidence.is_identifier(recorded_run):
+        refuse("records an invalid run id")
+    scope = summary.get("requested_scope")
+    if isinstance(scope, dict) and scope.get("kind") == "run" and scope["run_id"] != recorded_run:
+        refuse("records contradictory run identities")
 
 
 def _scope_text(scope: Any) -> str:
@@ -374,16 +387,18 @@ def _generate_report(
     }
     if not isinstance(summary, dict) or not required <= set(summary) or summary.get("stub"):
         raise ServiceError("Analysis summary is incomplete", status_code=409)
+    # Provenance shapes first: nothing below may hash, look up, render or write them unchecked.
+    _validate_provenance(summary, study_dir.name, run_id and effective_run)
     if run_id is not None and summary.get("run_id") != effective_run:
         raise ServiceError(
             "Requested run_id does not match persisted analysis; re-analyse with --run-id",
             status_code=409,
         )
+    # The requested scope, when recorded, decides which reports this analysis may produce.
+    # ``run_id`` is only the run that supplied the data: a pooled analysis of a study with
+    # one run has it too, and that does not make the analysis run-scoped.
+    scope = summary.get("requested_scope")
     if run_id is not None:
-        # The run id above is the run that supplied the data: a pooled analysis of a study
-        # with one run has it too. A run-scoped export also needs the analysis to have been
-        # requested for that run (checked before any caveat bound to it is applied).
-        scope = summary.get("requested_scope")
         if scope is None:
             raise ServiceError(
                 "The persisted analysis does not record its requested scope (it predates "
@@ -394,32 +409,33 @@ def _generate_report(
         if scope != {"kind": "run", "run_id": effective_run}:
             raise ServiceError(
                 f"The persisted analysis was requested for {_scope_text(scope)}, not run "
-                f"{effective_run!r}; re-analyse with --run-id {effective_run}",
+                f"{effective_run!r}; re-analyse with `crucible analyze --study "
+                f"{study_dir.name} --run-id {effective_run} --force`",
                 status_code=409,
             )
+    elif scope is not None and scope.get("kind") == "run":
+        raise ServiceError(
+            f"The persisted analysis was requested for {_scope_text(scope)}, not all runs "
+            f"pooled; re-analyse with `crucible analyze --study {study_dir.name} --force` "
+            f"for a pooled report, or generate this run's report with `--run-id "
+            f"{scope['run_id']}`",
+            status_code=409,
+        )
     from analysis import CURRENT_METHOD_VERSIONS
 
-    # Commands that reproduce this analysis's scope: the requested scope when recorded,
-    # else the run the data came from is only a hint (a one-run pooled analysis has one too).
-    recorded_scope = summary.get("requested_scope")
-    if isinstance(recorded_scope, dict) and recorded_scope.get("kind") == "run":
-        scope_args = f" --run-id {recorded_scope.get('run_id')}"
-    elif run_id is not None:
-        scope_args = f" --run-id {effective_run}"
-    else:
-        scope_args = ""
+    # Commands that reproduce this report's scope: the validated request only.
+    scope_args = f" --run-id {effective_run}" if run_id is not None else ""
 
     def report_command(name: str) -> str:
         return f"crucible report --study {study_dir.name} --template {name}{scope_args}"
 
     analyze_command = f"crucible analyze --study {study_dir.name}{scope_args} --force"
-    # Validate producer provenance before StrictUndefined templates or caveats read it.
-    if not isinstance(summary.get("inputs_fingerprint"), str):
-        raise ServiceError(
-            "This analysis records no inputs fingerprint, so a report cannot name the "
-            f"analysis it describes; re-run `{analyze_command}` and regenerate the report",
-            status_code=409,
-        )
+    if scope is None:
+        scope_label = "an unrecorded scope"
+    elif scope["kind"] == "pooled":
+        scope_label = "all runs pooled"
+    else:
+        scope_label = f"run `{scope['run_id']}`"
 
     # Describe the current inference method only for an analysis that records it.
     method_current = summary.get("analysis_version") in CURRENT_METHOD_VERSIONS
@@ -441,9 +457,9 @@ def _generate_report(
     def text(value: Any) -> str:
         return f"{prose_sentinel}{value}{prose_sentinel}"
 
-    env = Environment(
-        loader=FileSystemLoader(_template_dir(ctx)), undefined=StrictUndefined, autoescape=False
-    )
+    # One template folder per generation, every template read once (see _CapturedTemplates).
+    loader = _CapturedTemplates(_template_dir(ctx))
+    env = Environment(loader=loader, undefined=StrictUndefined, autoescape=False)
     env.filters["text"] = text
     # Text inside a Markdown table cell: pipes escaped and line breaks flattened, so a label
     # such as ``A|B`` cannot add a column. Display only; fact pointers keep the raw values.
@@ -453,6 +469,8 @@ def _generate_report(
     authored_numbers: list[str] = []
     caveat_rows: list[dict[str, Any]] = []
     caveats_read: list[str | None] = []
+    # The caveat binding as this generation evaluated it (None: no template rendered them).
+    caveat_state: dict[str, Any] = {}
 
     def study_caveats(after_limitations: bool = True) -> str:
         # Rendered only where a template asks for it, so its facts land in that
@@ -462,17 +480,20 @@ def _generate_report(
             caveats_read.append(read_study_caveats(study_dir))
         caveats_source = caveats_read[0]
         if caveats_source is None:
+            caveat_state.update(source_sha256=None, bound_inputs_fingerprint=None, status="absent")
             return ""
         bound, body = split_caveats_binding(caveats_source)
         current = summary.get("inputs_fingerprint")
+        caveat_state.update(
+            source_sha256=evidence.sha256_hex(caveats_source.encode("utf-8")),
+            bound_inputs_fingerprint=bound,
+            status="applied" if bound is not None and bound == current else "omitted",
+        )
         if bound is None or bound != current:
             # Caveats describe one analysis snapshot; never apply them to other data. The
             # generic limitations and the rest of the report are still produced.
-            scope = (
-                f"run `{summary['run_id']}`"
-                if summary.get("run_id") is not None
-                else "all runs pooled"
-            )
+            # The requested scope (never the run that supplied the data).
+            scope = scope_label
             if bound is None:
                 reason = "they are not bound to an analysis snapshot"
                 note = (
@@ -545,14 +566,10 @@ def _generate_report(
         linked_charts[name] = data
         return f"{REPORT_CHART_DIR}/{name}"
 
-    template_sources: dict[str, str] = {}
-
     def render(name: str, *, standalone: bool = True) -> str:
         # ``standalone`` is False when a template is included in another (the summary), so
         # a section the host report already carries (study caveats) is not repeated.
         loaded = env.get_template(f"{name}.md.j2")
-        source = env.loader.get_source(env, f"{name}.md.j2")[0] if env.loader else ""
-        template_sources[f"{name}.md.j2"] = hashlib.sha256(source.encode("utf-8")).hexdigest()
         return loaded.render(
             standalone=standalone,
             study=study_yaml,
@@ -573,11 +590,23 @@ def _generate_report(
         return ""
 
     raw_content = render(template)
+    if scope is None:
+        # A legacy analysis that predates recorded scopes (pooled requests only: a run-scoped
+        # report was refused above). Say so instead of inferring a scope from its run id.
+        raw_content = (
+            text(
+                "> **Scope not recorded.** This analysis does not record its requested scope, "
+                "so this report cannot confirm that it describes all runs pooled; re-run "
+                f"`{analyze_command}` to record it."
+            )
+            + "\n\n"
+            + raw_content
+        )
     content = raw_content.replace(prose_sentinel, "")
     # Producer-owned provenance, whatever the template displays: every section checks the
-    # inputs fingerprint, and the run id when the summary records one, so the bundle
-    # manifest (built from these checked rows) always names the exact analysis snapshot.
-    # They are fact rows, so the generation marker covers them.
+    # inputs fingerprint, and the run id when the summary records one. They are fact rows
+    # of the evidence payload, which must hold them (and agree with them), so the payload,
+    # its marker and the bundle manifest always name the exact analysis snapshot.
     checked = {claim["source"] for claim in claims}
     if "/inputs_fingerprint" not in checked:
         claims.append(
@@ -642,17 +671,46 @@ def _generate_report(
         raise ServiceError("Report blocked: fact_check mismatch", status_code=409)
     if any(row["status"] == "wording" for row in facts) and not ack_wording:
         raise ServiceError("Report blocked: unacknowledged wording issue", status_code=409)
-    # Appended after every check above, so it is never read as a prose claim.
-    content = (content if content.endswith("\n") else content + "\n") + _generation_marker(
-        study=study_dir.name,
-        template=template,
-        scope=effective_run,
-        summary=summary,
-        facts=facts,
-        caveat_source=caveats_read[0] if caveats_read else None,
-        template_sources=template_sources,
-        charts=linked_charts,
-    )
+    # The canonical evidence payload, built and verified before anything is written. The
+    # report is ``body + "\n" + marker`` and the marker is the payload's SHA-256, so the
+    # payload binds the exact body bytes, and the sidecar section is its rendering.
+    body = (content if content.endswith("\n") else content + "\n").encode("utf-8")
+    payload = {
+        "format": evidence.EVIDENCE_FORMAT,
+        "study": study_dir.name,
+        "template": template,
+        "report": selected["filename"],
+        "output": effective_run,
+        "requested_scope": scope,
+        "run_id": summary.get("run_id"),
+        "inputs_fingerprint": summary["inputs_fingerprint"],
+        "analysis_version": summary.get("analysis_version"),
+        "report_body_sha256": evidence.sha256_hex(body),
+        "template_sources": dict(sorted(loader.digests.items())),
+        "caveats": dict(caveat_state) if caveat_state else None,
+        "facts": [
+            {key: row.get(key) for key in ("claim", "source", "value", "expected", "status")}
+            for row in facts
+        ],
+        "inventory": [
+            {"path": f"{REPORT_CHART_DIR}/{name}", "sha256": evidence.sha256_hex(data)}
+            for name, data in sorted(linked_charts.items())
+        ],
+    }
+    try:
+        payload_raw = evidence.canonical_bytes(payload)
+    except (TypeError, ValueError) as exc:
+        raise ServiceError(
+            "Report blocked: a checked fact is not finite JSON (for example NaN or Infinity "
+            f"in summary.json), so its evidence cannot be recorded; re-run `{analyze_command}` "
+            "and regenerate the report",
+            status_code=409,
+        ) from exc
+    try:
+        payload = evidence.parse_payload(payload_raw)
+        report_bytes = evidence.join_report(body, evidence.sha256_hex(payload_raw))
+    except evidence.EvidenceError as exc:
+        raise ServiceError(f"Report blocked: {exc}", status_code=409) from exc
     try:
         out_path = resolve_contained_path(
             ctx.resolved_reports_dir(), f"{study_dir.name}/{effective_run}/{selected['filename']}"
@@ -692,33 +750,13 @@ def _generate_report(
             chart_dir.mkdir(parents=True, exist_ok=True)
             for name, data in linked_charts.items():
                 _write_once(chart_paths[name], data)
-        report_bytes = (content if content.endswith("\n") else content + "\n").encode("utf-8")
         atomic_write_bytes(out_path, report_bytes)
         fact_path = out_path.parent / "fact_check.md"
         existing = fact_path.read_text(encoding="utf-8") if fact_path.exists() else "# Fact Check\n"
-        # Bind this section to the exact report bytes just written (the report does not contain
-        # the fact check, so there is no circular digest). A section left from an earlier or
-        # interrupted generation then names a different digest, and the bundle refuses it.
-        section = (
-            f"{REPORT_DIGEST_LABEL} `{out_path.name}` "
-            f"sha256 `{hashlib.sha256(report_bytes).hexdigest()}`\n"
-        )
-        # The evidence inventory: exactly the companion files this generation wrote and
-        # linked, with full digests. The bundle packs these files and nothing else.
-        section += f"{EVIDENCE_LABEL} {len(linked_charts)}\n"
-        section += "".join(
-            f"- `{REPORT_CHART_DIR}/{name}` sha256 `{hashlib.sha256(data).hexdigest()}`\n"
-            for name, data in sorted(linked_charts.items())
-        )
-        section += "\n"
-        section += "| Claim | Source | Value | Status |\n|---|---|---:|---|\n"
-        section += (
-            "\n".join(
-                f"| {_table_cell(row['claim'])} | `{_table_cell(row['source'])}` | "
-                f"{_table_cell(row['value'])} | {_table_cell(row['status'])} |"
-                for row in facts
-            )
-            + "\n"
+        # Bound to the exact report bytes just written (the report does not contain the fact
+        # check, so there is no circular digest); the rest is rendered from the payload.
+        section = evidence.render_section(
+            selected["filename"], evidence.sha256_hex(report_bytes), payload_raw, payload
         )
         sections = re.split(r"(?m)^## ([^\n]+)\n", existing)
         section_map = {
@@ -739,7 +777,7 @@ def _generate_report(
         "file": f"{effective_run}/{selected['filename']}",
         "path": str(out_path),
         "fact_check": facts,
-        "content": content,
+        "content": report_bytes.decode("utf-8"),
     }
 
 

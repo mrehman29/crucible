@@ -12,6 +12,7 @@ from typing import Any
 import pytest
 from crucible.cli import app
 from crucible.service import ServiceContext, ServiceError, reports
+from crucible.service import report_evidence as evidence
 from crucible.service.analysis import get_analysis
 from typer.testing import CliRunner
 
@@ -361,10 +362,16 @@ def test_fact_check_gates_and_wording_ack(
     _fixture_root(tmp_path)
     ctx = ServiceContext(root_dir=tmp_path)
     get_analysis(ctx, "_ci_smoke", run_id="run1")
+    real_fact_rows = reports._fact_rows
+    # Keep the generator's own checked rows (its provenance rows among them); add one row
+    # with the status under test.
     monkeypatch.setattr(
         reports,
         "_fact_rows",
-        lambda *_args: [{"claim": "claim", "source": "/x", "value": 1, "status": status}],
+        lambda *args: [
+            *real_fact_rows(*args),
+            {"claim": "claim", "source": "/x", "value": 1, "expected": 1, "status": status},
+        ],
     )
     get_analysis(ctx, "_ci_smoke", run_id="run1")
     with pytest.raises(ServiceError) as exc:
@@ -372,7 +379,7 @@ def test_fact_check_gates_and_wording_ack(
     assert exc.value.status_code == 409
     if status == "wording":
         output = reports.generate_report(ctx, "_ci_smoke", run_id="run1", ack_wording=True)
-        assert output["fact_check"][0]["status"] == "wording"
+        assert next(r for r in output["fact_check"] if r["source"] == "/x")["status"] == "wording"
 
 
 def test_multi_run_report_uses_inputs_fingerprint_instead_of_none(
@@ -760,8 +767,17 @@ def test_fact_check_table_keeps_multiline_values_in_one_row(
     # The section opens with the report digest and the (empty) evidence inventory, then
     # only table rows.
     assert lines[0].startswith("Report file: `blog.md` sha256 `")
-    assert lines[1] == "Evidence files: 0"
-    lines = lines[2:]
+    assert lines[1] == evidence.PAYLOAD_LABEL
+    assert lines[2] == evidence.PAYLOAD_FENCE
+    # The payload keeps the exact multi-line value; only the table cell is display text.
+    payload = evidence.parse_payload(lines[3].encode("ascii"))
+    assert (
+        next(r for r in payload["facts"] if r["source"] == "/surprises")["value"]
+        == (summary["surprises"])
+    )
+    assert lines[4] == "```"
+    assert lines[5] == "Evidence files: 0"
+    lines = lines[6:]
     assert all(line.startswith("|") and line.endswith("|") for line in lines)
     row = next(line for line in lines if line.startswith("| Surprises |"))
     assert "<br>" in row
@@ -1715,6 +1731,23 @@ def test_published_quantduel_generation_is_self_consistent() -> None:
     assert "report/quantduel/" not in readme
 
 
+def test_published_quantduel_is_labelled_as_a_historical_v14_generation() -> None:
+    """The reviewed folder predates the evidence payload and v15: kept as reviewed and
+    disclosed as historical, never presented as a current-format generation."""
+    folder = _published_quantduel()
+    from analysis import ANALYSIS_VERSION, CURRENT_METHOD_VERSIONS
+
+    assert ANALYSIS_VERSION == "wp6-analysis-v15"
+    assert {"wp6-analysis-v13", "wp6-analysis-v14", ANALYSIS_VERSION} == CURRENT_METHOD_VERSIONS
+    fact_check = (folder / "fact_check.md").read_text(encoding="utf-8")
+    assert evidence.PAYLOAD_FENCE not in fact_check
+    readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
+    assert "**Historical publication.**" in readme
+    assert (
+        "`wp6-analysis-v14`" in readme and "cannot bundle reports in the earlier format" in readme
+    )
+
+
 def test_report_generation_never_writes_a_published_copy(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -1732,37 +1765,127 @@ def test_report_generation_never_writes_a_published_copy(
     assert sorted(p.name for p in published.iterdir()) == ["summary.md"]
 
 
-def test_generation_marker_covers_statuses_caveat_source_and_chart_inventory() -> None:
-    base: dict[str, Any] = {
+def _payload_base() -> dict[str, Any]:
+    fingerprint = "a" * 64
+    return {
+        "format": evidence.EVIDENCE_FORMAT,
         "study": "s",
         "template": "limitations",
-        "scope": "run1",
-        "summary": {
-            "inputs_fingerprint": "a" * 64,
-            "analysis_version": "v",
-            "requested_scope": {"kind": "run", "run_id": "run1"},
+        "report": "limitations.md",
+        "output": "run1",
+        "requested_scope": {"kind": "run", "run_id": "run1"},
+        "run_id": "run1",
+        "inputs_fingerprint": fingerprint,
+        "analysis_version": "v",
+        "report_body_sha256": "e" * 64,
+        "template_sources": {"limitations.md.j2": "b" * 64},
+        "caveats": {
+            "source_sha256": "c" * 64,
+            "bound_inputs_fingerprint": fingerprint,
+            "status": "applied",
         },
         "facts": [
-            {"claim": "Study-specific caveats", "source": "x", "value": "v", "status": "applied"}
+            {
+                "claim": "Study-specific caveats",
+                "source": "x",
+                "value": "v",
+                "expected": "v",
+                "status": "applied",
+            },
+            {
+                "claim": "fp",
+                "source": "/inputs_fingerprint",
+                "value": fingerprint,
+                "expected": fingerprint,
+                "status": "match",
+            },
+            {
+                "claim": "run",
+                "source": "/run_id",
+                "value": "run1",
+                "expected": "run1",
+                "status": "match",
+            },
         ],
-        "caveat_source": "- caveat\n",
-        "template_sources": {"limitations.md.j2": "b" * 64},
-        "charts": {"speed-0123456789abcdef.png": b"png"},
+        "inventory": [{"path": "charts/speed-" + "d" * 16 + ".png", "sha256": "d" * 64}],
     }
-    marker = reports._generation_marker(**base)
-    assert reports.GENERATION_MARKER.fullmatch(marker)
-    assert reports._generation_marker(**base) == marker  # deterministic
-    variants: list[dict[str, Any]] = [
-        {"facts": [{**base["facts"][0], "status": "omitted"}]},
-        {"caveat_source": "- caveat \n"},
-        {"charts": {"speed-0123456789abcdef.png": b"other png"}},
-        {"charts": {}},
-        {"summary": {**base["summary"], "inputs_fingerprint": "c" * 64}},
-        {"summary": {**base["summary"], "requested_scope": {"kind": "pooled"}}},
-        {"template_sources": {"limitations.md.j2": "d" * 64}},
+
+
+def test_generation_marker_covers_statuses_caveat_source_and_chart_inventory() -> None:
+    """The marker is the SHA-256 of the canonical payload, which holds every input that
+    distinguishes a generation: a change to any of them is a different marker."""
+    base = _payload_base()
+    raw = evidence.canonical_bytes(base)
+    assert evidence.parse_payload(raw) == base
+    marker = hashlib.sha256(raw).hexdigest()
+    assert hashlib.sha256(evidence.canonical_bytes(_payload_base())).hexdigest() == marker
+
+    def variant(change: Any) -> dict[str, Any]:
+        payload = _payload_base()
+        change(payload)
+        return payload
+
+    variants = [
+        lambda p: p["facts"][0].update(status="omitted"),
+        lambda p: p["caveats"].update(source_sha256="f" * 64),
+        lambda p: p["inventory"].__setitem__(
+            0, {"path": p["inventory"][0]["path"], "sha256": "d" * 16 + "0" * 48}
+        ),
+        lambda p: p.update(inventory=[]),
+        lambda p: p.update(requested_scope=None, output="latest"),
+        lambda p: p.update(template_sources={"limitations.md.j2": "0" * 64}),
+        lambda p: p.update(report_body_sha256="0" * 64),
+        lambda p: p.update(analysis_version=None),
     ]
     for change in variants:
-        assert reports._generation_marker(**{**base, **change}) != marker, change
+        payload = variant(change)
+        raw_variant = evidence.canonical_bytes(payload)
+        evidence.validate_payload(payload)  # each variant is itself a valid payload
+        assert hashlib.sha256(raw_variant).hexdigest() != marker
+
+
+@pytest.mark.parametrize(
+    ("raw", "message"),
+    [
+        (b'{"a":NaN}', "non-JSON constant"),
+        (b'{"a":Infinity}', "non-JSON constant"),
+        (b'{"a":1,"a":2}', "repeats the key"),
+        (b'{"b":1, "a":2}', "canonical"),
+        (b"[]", "required fields"),
+    ],
+)
+def test_payload_parser_refuses_non_strict_or_non_canonical_json(raw: bytes, message: str) -> None:
+    with pytest.raises(evidence.EvidenceError, match=message):
+        evidence.parse_payload(raw)
+
+
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [
+        (lambda p: p.update(extra=1), "required fields"),
+        (lambda p: p.update(format="crucible-report-evidence/0"), "unknown format"),
+        (lambda p: p["facts"][0].update(status="mismatch"), "unchecked fact row"),
+        (lambda p: p["facts"].pop(1), "lacks a checked provenance row"),
+        (lambda p: p["facts"][2].update(value="run2"), "disagrees with its provenance"),
+        (lambda p: p.update(output="latest"), "contradictory run-scope"),
+        (lambda p: p.update(requested_scope={"kind": "pooled"}), "run report folder"),
+        (lambda p: p.update(requested_scope={"kind": "run"}), "invalid requested scope"),
+        (lambda p: p.update(inputs_fingerprint="A" * 64), "inputs fingerprint"),
+        (lambda p: p.update(analysis_version=""), "invalid analysis version"),
+        (
+            lambda p: p["caveats"].update(bound_inputs_fingerprint="0" * 64),
+            "bound to another analysis",
+        ),
+        (lambda p: p["inventory"].append(p["inventory"][0]), "duplicated or unsorted"),
+        (lambda p: p.update(template_sources={}), "template-source digests"),
+    ],
+)
+def test_payload_rules_refuse_inconsistent_payloads(change: Any, message: str) -> None:
+    payload = _payload_base()
+    evidence.validate_payload(payload)  # control
+    change(payload)
+    with pytest.raises(evidence.EvidenceError, match=message):
+        evidence.validate_payload(payload)
 
 
 def test_summary_states_the_direction_reason_only_after_both_gates(
@@ -1777,6 +1900,416 @@ def test_summary_states_the_direction_reason_only_after_both_gates(
     ]
     assert (
         "when a row passes both the CI and Holm gates but the two favor different models, the "
-        "direction is withheld and the verdict cell gives that reason, while a row that fails "
-        "either gate is reported as no significant difference with no reason."
+        "direction is withheld and the verdict cell gives that reason, while a row that has a "
+        "CI but fails either gate is reported as no significant difference with no reason. A "
+        "row without a CI (no matched pairs, or a single task cluster, where resampling cannot "
+        "vary) is reported as insufficient data: the CI gate cannot be evaluated, so this is "
+        "not evidence of no difference"
     ) in content
+    # C12 oracle: the smoke fixture has one task per suite, so its suite rows have no CI and
+    # are insufficient_data; they are rendered as such, never as no significant difference.
+    summary = json.loads(
+        (tmp_path / "results/_ci_smoke/analysis/summary.json").read_text(encoding="utf-8")
+    )
+    verdicts = {
+        row["verdict"]
+        for rows in summary["comparison_summaries"].values()
+        for comparison in rows
+        for row in comparison["rows"]
+        if row.get("kind") == "suite"
+    }
+    assert verdicts == {"insufficient_data"}
+
+
+# --- PR8 correction: provenance shapes, scope, template capture and payload privacy ---
+
+_TEMPLATE_IDS = ("summary", "leaderboard", "hypotheses", "limitations", "blog")
+
+
+def _report_tree(root: Path) -> dict[str, bytes]:
+    base = root / "report"
+    return (
+        {
+            str(path.relative_to(root)): path.read_bytes()
+            for path in sorted(base.rglob("*"))
+            if path.is_file() and "templates" not in path.parts
+        }
+        if base.exists()
+        else {}
+    )
+
+
+def _rewrite_summary(root: Path, change: Any) -> None:
+    path = root / "results/_ci_smoke/analysis/summary.json"
+    summary = json.loads(path.read_text(encoding="utf-8"))
+    change(summary)
+    path.write_text(json.dumps(summary), encoding="utf-8")
+
+
+_MALFORMED = [
+    ("inputs_fingerprint", None, "no valid inputs fingerprint"),
+    ("inputs_fingerprint", "not-a-sha256", "no valid inputs fingerprint"),
+    ("inputs_fingerprint", "A" * 64, "no valid inputs fingerprint"),
+    ("inputs_fingerprint", "a" * 63, "no valid inputs fingerprint"),
+    ("inputs_fingerprint", "a" * 65, "no valid inputs fingerprint"),
+    ("inputs_fingerprint", "g" * 64, "no valid inputs fingerprint"),
+    ("inputs_fingerprint", "", "no valid inputs fingerprint"),
+    ("inputs_fingerprint", ["a" * 64], "no valid inputs fingerprint"),
+    ("inputs_fingerprint", 7, "no valid inputs fingerprint"),
+    ("analysis_version", None, "invalid analysis version"),
+    ("analysis_version", [], "invalid analysis version"),
+    ("analysis_version", {}, "invalid analysis version"),
+    ("analysis_version", 15, "invalid analysis version"),
+    ("analysis_version", True, "invalid analysis version"),
+    ("analysis_version", "", "invalid analysis version"),
+    ("analysis_version", "v 15", "invalid analysis version"),
+    ("analysis_version", "x" * 129, "invalid analysis version"),
+    ("requested_scope", None, "invalid requested scope"),
+    ("requested_scope", "pooled", "invalid requested scope"),
+    ("requested_scope", {"kind": "pooled", "extra": 1}, "invalid requested scope"),
+    ("requested_scope", {"kind": "run"}, "invalid requested scope"),
+    ("requested_scope", {"kind": "run", "run_id": "../x"}, "invalid requested scope"),
+    ("requested_scope", {"kind": "all"}, "invalid requested scope"),
+    ("run_id", 5, "invalid run id"),
+    ("run_id", "../escape", "invalid run id"),
+]
+
+
+@pytest.mark.parametrize(("field", "value", "message"), _MALFORMED)
+@pytest.mark.parametrize("scope", ["run", "pooled"])
+def test_malformed_provenance_is_refused_before_any_render_or_write(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    scope: str,
+    field: str,
+    value: Any,
+    message: str,
+) -> None:
+    """C02/C04: every malformed provenance shape is a typed 409 with the rerun command of
+    the validated request, for all five templates and both scopes, and writes nothing."""
+    _fixture_root(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    ctx = ServiceContext(root_dir=tmp_path)
+    run_id = "run1" if scope == "run" else None
+    get_analysis(ctx, "_ci_smoke", run_id=run_id)
+    # Control: the valid summary generates.
+    reports.generate_report(ctx, "_ci_smoke", template="summary", run_id=run_id)
+    _rewrite_summary(tmp_path, lambda summary: summary.__setitem__(field, value))
+    before = _report_tree(tmp_path)
+    rerun = "crucible analyze --study _ci_smoke" + (" --run-id run1" if run_id else "") + " --force"
+    rendered: list[str] = []
+
+    def record_read(path: Path) -> bytes:
+        rendered.append(path.name)
+        return path.read_bytes()
+
+    monkeypatch.setattr(reports, "_read_template_bytes", record_read)
+    for template in _TEMPLATE_IDS:
+        with pytest.raises(ServiceError, match=message) as excinfo:
+            reports.generate_report(ctx, "_ci_smoke", template=template, run_id=run_id)
+        assert excinfo.value.status_code == 409, template
+        assert rerun in str(excinfo.value), template
+    assert rendered == []  # refused before any template was read
+    assert _report_tree(tmp_path) == before
+
+
+def test_contradictory_run_identities_are_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _fixture_root(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    ctx = ServiceContext(root_dir=tmp_path)
+    get_analysis(ctx, "_ci_smoke", run_id="run1")
+    _rewrite_summary(
+        tmp_path, lambda s: s.__setitem__("requested_scope", {"kind": "run", "run_id": "run2"})
+    )
+    with pytest.raises(ServiceError, match="contradictory run identities") as excinfo:
+        reports.generate_report(ctx, "_ci_smoke", template="summary", run_id="run1")
+    assert excinfo.value.status_code == 409
+
+
+def test_absent_version_is_legacy_but_present_null_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _fixture_root(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    ctx = ServiceContext(root_dir=tmp_path)
+    get_analysis(ctx, "_ci_smoke")
+    _rewrite_summary(tmp_path, lambda s: s.pop("analysis_version"))
+    legacy = reports.generate_report(ctx, "_ci_smoke", template="summary")
+    assert "does not record its analysis version" in legacy["content"]
+    payload = _section_payload(tmp_path / "report/_ci_smoke/latest", "summary")
+    assert payload["analysis_version"] is None
+    _rewrite_summary(tmp_path, lambda s: s.__setitem__("analysis_version", None))
+    with pytest.raises(ServiceError, match="invalid analysis version") as excinfo:
+        reports.generate_report(ctx, "_ci_smoke", template="summary")
+    assert excinfo.value.status_code == 409
+
+
+def _section_payload(folder: Path, template: str) -> dict[str, Any]:
+    text = (folder / "fact_check.md").read_text(encoding="utf-8")
+    section = text.split(f"## {template}\n\n", 1)[1].split("\n## ", 1)[0]
+    return evidence.parse_payload(evidence.section_payload(section.strip() + "\n"))
+
+
+def test_pooled_request_against_a_run_scoped_analysis_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """P4: a latest/pooled report from an analysis requested for one run is refused with
+    both recovery commands; the run report of the same analysis is the control."""
+    _fixture_root(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    ctx = ServiceContext(root_dir=tmp_path)
+    get_analysis(ctx, "_ci_smoke", run_id="run1")
+    for template in _TEMPLATE_IDS:
+        with pytest.raises(ServiceError, match="not all runs pooled") as excinfo:
+            reports.generate_report(ctx, "_ci_smoke", template=template)
+        assert excinfo.value.status_code == 409
+        assert "crucible analyze --study _ci_smoke --force" in str(excinfo.value)
+        assert "--run-id run1" in str(excinfo.value)
+    assert not (tmp_path / "report/_ci_smoke/latest").exists()
+    assert reports.generate_report(ctx, "_ci_smoke", template="summary", run_id="run1")
+
+
+@pytest.mark.parametrize("template", _TEMPLATE_IDS)
+def test_legacy_pooled_analysis_without_a_scope_is_disclosed_not_inferred(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, template: str
+) -> None:
+    _fixture_root(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    ctx = ServiceContext(root_dir=tmp_path)
+    summary = get_analysis(ctx, "_ci_smoke")
+    # A one-run study: the pooled analysis has a source run id, which is not a scope.
+    assert summary["run_id"] == "run1"
+    recorded = reports.generate_report(ctx, "_ci_smoke", template=template)
+    assert "Scope not recorded" not in recorded["content"]
+    _rewrite_summary(tmp_path, lambda s: s.pop("requested_scope"))
+    legacy = reports.generate_report(ctx, "_ci_smoke", template=template)
+    assert "**Scope not recorded.**" in legacy["content"]
+    assert "`crucible analyze --study _ci_smoke --force`" in legacy["content"]
+    payload = _section_payload(tmp_path / "report/_ci_smoke/latest", template)
+    assert payload["requested_scope"] is None and payload["output"] == "latest"
+    # Never inferred from run_id: the scope is not presented as run run1 (the blog may still
+    # name run1 as the run whose records the analysis read, which is true).
+    assert "requested for run" not in legacy["content"]
+    assert "describes run `run1`" not in legacy["content"]
+
+
+def test_omission_notice_names_the_requested_scope_not_the_source_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """C06: a pooled analysis of a one-run study has run_id run1; an omitted-caveat notice
+    names the requested pooled scope (and an explicit run scope by its id)."""
+    _fixture_root(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    ctx = ServiceContext(root_dir=tmp_path)
+    pooled = get_analysis(ctx, "_ci_smoke")
+    assert pooled["run_id"] == "run1"
+    _write_caveats(tmp_path, "- Other snapshot caveat.\n", fingerprint="0" * 64)
+    for template in ("limitations", "summary", "blog"):
+        content = reports.generate_report(ctx, "_ci_smoke", template=template)["content"]
+        assert "this report's analysis (all runs pooled) has inputs fingerprint" in content
+        assert "this report's analysis (run `run1`)" not in content, template
+    get_analysis(ctx, "_ci_smoke", run_id="run1")
+    scoped = reports.generate_report(ctx, "_ci_smoke", template="limitations", run_id="run1")
+    assert "this report's analysis (run `run1`) has inputs fingerprint" in scoped["content"]
+    # A legacy pooled analysis without a recorded scope: the notice says so.
+    get_analysis(ctx, "_ci_smoke")
+    _rewrite_summary(tmp_path, lambda s: s.pop("requested_scope"))
+    legacy = reports.generate_report(ctx, "_ci_smoke", template="limitations")["content"]
+    assert "this report's analysis (an unrecorded scope) has inputs fingerprint" in legacy
+
+
+def _copy_templates(root: Path) -> Path:
+    templates = root / "report/templates"
+    shutil.copytree(REPO_ROOT / "report/templates", templates)
+    return templates
+
+
+def test_templates_and_native_includes_are_read_once_and_hashed_as_compiled(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """C07: every template (include_file and native, repeated includes) is read once per
+    generation; a file replaced after its first read changes neither the render nor the
+    recorded digest."""
+    _fixture_root(tmp_path)
+    templates = _copy_templates(tmp_path)
+    original_part = b"Native include part ORIGINAL.\n"
+    (templates / "part.md.j2").write_bytes(original_part)
+    summary_j2 = templates / "summary.md.j2"
+    summary_j2.write_text(
+        summary_j2.read_text(encoding="utf-8")
+        + '\n{% include "part.md.j2" %}\n{% include "part.md.j2" %}\n',
+        encoding="utf-8",
+    )
+    original_summary = summary_j2.read_bytes()
+    monkeypatch.chdir(tmp_path)
+    ctx = ServiceContext(root_dir=tmp_path)
+    get_analysis(ctx, "_ci_smoke", run_id="run1")
+    reads: list[str] = []
+    real = reports._read_template_bytes
+
+    def read_then_replace(path: Path) -> bytes:
+        data = real(path)
+        reads.append(path.name)
+        # Another writer replaces the file right after this read.
+        path.write_bytes(data.replace(b"ORIGINAL", b"REPLACED") + b"\nREPLACED\n")
+        return data
+
+    monkeypatch.setattr(reports, "_read_template_bytes", read_then_replace)
+    content = reports.generate_report(ctx, "_ci_smoke", template="summary", run_id="run1")[
+        "content"
+    ]
+    assert sorted(reads) == sorted(set(reads))  # each name once
+    assert {
+        "summary.md.j2",
+        "part.md.j2",
+        "leaderboard.md.j2",
+        "hypotheses.md.j2",
+        "limitations.md.j2",
+    } <= set(reads)
+    assert content.count("Native include part ORIGINAL.") == 2
+    assert "REPLACED" not in content
+    payload = _section_payload(tmp_path / "report/_ci_smoke/run1", "summary")
+    sources = payload["template_sources"]
+    assert sources["part.md.j2"] == hashlib.sha256(original_part).hexdigest()
+    assert sources["summary.md.j2"] == hashlib.sha256(original_summary).hexdigest()
+    assert set(sources) == set(reads)
+
+
+def test_packaged_templates_are_read_once_per_generation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Without a local report/templates folder, the packaged templates are used, through
+    the same once-per-name capture."""
+    _fixture_root(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    ctx = ServiceContext(root_dir=tmp_path)
+    folder = reports._template_dir(ctx)
+    assert not str(folder).startswith(str(tmp_path))
+    get_analysis(ctx, "_ci_smoke", run_id="run1")
+    reads: list[Path] = []
+    real = reports._read_template_bytes
+
+    def record_read(path: Path) -> bytes:
+        reads.append(path)
+        return real(path)
+
+    monkeypatch.setattr(reports, "_read_template_bytes", record_read)
+    reports.generate_report(ctx, "_ci_smoke", template="blog", run_id="run1")
+    names = [path.name for path in reads]
+    assert len(names) == len(set(names)) and "blog.md.j2" in names
+    assert all(path.parent == folder for path in reads)
+    payload = _section_payload(tmp_path / "report/_ci_smoke/run1", "blog")
+    assert payload["template_sources"] == {
+        path.name: hashlib.sha256(path.read_bytes()).hexdigest() for path in reads
+    }
+
+
+def test_non_finite_fact_values_are_refused_before_any_write(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _fixture_root(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    ctx = ServiceContext(root_dir=tmp_path)
+    get_analysis(ctx, "_ci_smoke", run_id="run1")
+    real_fact_rows = reports._fact_rows
+    for bad in (float("nan"), float("inf"), object()):
+        monkeypatch.setattr(
+            reports,
+            "_fact_rows",
+            lambda *args, bad=bad: [
+                *real_fact_rows(*args),
+                {"claim": "c", "source": "/x", "value": bad, "expected": bad, "status": "match"},
+            ],
+        )
+        before = _report_tree(tmp_path)
+        with pytest.raises(ServiceError, match="not finite JSON") as excinfo:
+            reports.generate_report(ctx, "_ci_smoke", template="summary", run_id="run1")
+        assert excinfo.value.status_code == 409
+        assert _report_tree(tmp_path) == before
+
+
+def test_private_canary_text_never_enters_the_payload_or_manifest(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """P10: source text is represented by digests only. A canary in the caveat source (an
+    omitted snapshot caveat), a template comment and a raw prompt never reaches the payload,
+    fact_check.md or a bundle manifest."""
+    canary = "PRIVATE-SEED-CANARY-5f2c9e"
+    shutil.copytree(REPO_ROOT / "models", tmp_path / "models")
+    shutil.copytree(REPO_ROOT / "studies", tmp_path / "studies")
+    records = [
+        result(label=label, score=score).model_copy(
+            update={"study": "_ci_smoke", "prompt": f"{canary} prompt"}
+        )
+        for label, score in (("A", 1.0), ("B", 0.5))
+    ]
+    write_jsonl(tmp_path / "results/_ci_smoke/raw/run1/results.jsonl", records)
+    templates = _copy_templates(tmp_path)
+    limitations = templates / "limitations.md.j2"
+    limitations.write_text(
+        "{# " + canary + " #}\n" + limitations.read_text(encoding="utf-8"), encoding="utf-8"
+    )
+    _write_caveats(tmp_path, f"- {canary} caveat.\n", fingerprint="0" * 64)
+    monkeypatch.chdir(tmp_path)
+    ctx = ServiceContext(root_dir=tmp_path)
+    get_analysis(ctx, "_ci_smoke", run_id="run1")
+    for template in _TEMPLATE_IDS:
+        reports.generate_report(ctx, "_ci_smoke", template=template, run_id="run1")
+    folder = tmp_path / "report/_ci_smoke/run1"
+    assert canary not in (folder / "fact_check.md").read_text(encoding="utf-8")
+    for template in _TEMPLATE_IDS:
+        raw = evidence.canonical_bytes(_section_payload(folder, template)).decode()
+        assert canary not in raw, template
+
+
+def _rename_suite_rows(summary: dict[str, Any], name: str) -> None:
+    for rows in summary["comparison_summaries"].values():
+        for comparison in rows:
+            for row in comparison["rows"]:
+                if row.get("kind", "suite") == "suite" and row is not comparison["rows"][0]:
+                    row["metric"] = name
+                    if "suite" in row:
+                        row["suite"] = name
+
+
+def test_summary_rows_use_identity_not_metric_names(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """C03: a suite row whose metric equals the overall metric keeps its own label and
+    claim; a v13/v14 summary without kind/suite (overall row first) renders the same."""
+    _fixture_root(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    ctx = ServiceContext(root_dir=tmp_path)
+    get_analysis(ctx, "_ci_smoke", run_id="run1")
+    _rewrite_summary(tmp_path, lambda s: _rename_suite_rows(s, "crucible_score"))
+    current = reports.generate_report(ctx, "_ci_smoke", template="summary", run_id="run1")
+    table_rows = [
+        line for line in current["content"].splitlines() if line.startswith("| crucible_score")
+    ]
+    assert any(line.startswith("| crucible_score (overall) |") for line in table_rows)
+    assert any(line.startswith("| crucible_score |") for line in table_rows)
+    claims = [row["claim"] for row in current["fact_check"]]
+    assert "C1 overall difference" in claims and "C1 suite crucible_score difference" in claims
+    assert len(claims) == len(set((row["claim"], row["source"]) for row in current["fact_check"]))
+
+    # Legacy fallback: the same summary without the v15 identity fields.
+    def strip(summary: dict[str, Any]) -> None:
+        summary["analysis_version"] = "wp6-analysis-v14"
+        for rows in summary["comparison_summaries"].values():
+            for comparison in rows:
+                for row in comparison["rows"]:
+                    row.pop("kind", None)
+                    row.pop("suite", None)
+
+    _rewrite_summary(tmp_path, strip)
+    legacy = reports.generate_report(ctx, "_ci_smoke", template="summary", run_id="run1")
+
+    def table(content: str) -> list[str]:
+        return [line for line in content.splitlines() if line.startswith("| crucible_score")]
+
+    assert table(legacy["content"]) == table(current["content"])
+    assert [r["claim"] for r in legacy["fact_check"] if r["claim"].startswith("C1 ")] == [
+        r["claim"] for r in current["fact_check"] if r["claim"].startswith("C1 ")
+    ]

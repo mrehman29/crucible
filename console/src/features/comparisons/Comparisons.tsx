@@ -1,5 +1,5 @@
 import { Link, useParams } from 'react-router-dom';
-import { analysisComparisons, analysisHypotheses, analysisRows, isStub, type ComparisonRow, type ComparisonView, type HypothesisView, type ModelRow } from '../../api/adapters';
+import { analysisComparisons, analysisHypotheses, analysisRows, isStub, overallRow, type ComparisonRow, type ComparisonView, type HypothesisView, type ModelRow } from '../../api/adapters';
 import { usePageMeta, useShellData } from '../../app/shellData';
 import { Banner, Busy, Card, ErrorBanner, SkeletonCard, StateMessage, StatusBadge, TabPanel, Tabs } from '../../components/ui';
 import { Icon } from '../../components/Icon';
@@ -26,7 +26,7 @@ export function rowVerdict(r: ComparisonRow, a: string, b: string): { status: st
       : { status: 'unknown', text: 'no CI / p in payload' };
   }
   const includesZero = r.ci[0] <= 0 && r.ci[1] >= 0;
-  if (r.metric === 'crucible_score' && r.pHolm === null) {
+  if (r.kind === 'overall' && r.pHolm === null) {
     return includesZero
       ? { status: 'inconclusive', text: 'CI includes 0 (CI only)' }
       : { status: 'pass', text: `${r.diff > 0 ? a : b} higher (CI only)` };
@@ -65,8 +65,20 @@ export function comparisonForestSub(overall: { pHolm: number | null } | undefine
 
 /** `−2.1` / `2.5`: signed only below zero (typographic minus). */
 const fmtPlain = (v: number) => (v < 0 ? `${MINUS}${Math.abs(v).toFixed(1)}` : v.toFixed(1));
-const metricName = (m: string) => (m === 'crucible_score' ? 'Crucible Score' : m);
-const metricCode = (m: string) => (m === 'crucible_score' ? 'Crucible' : (m.split('_')[0] ?? m).toUpperCase());
+/** Row labels by identity: a suite named like the overall metric keeps its suite label. */
+export const rowName = (r: Pick<ComparisonRow, 'kind' | 'suite' | 'metric'>) => (r.kind === 'overall' ? 'Crucible Score' : r.suite ?? r.metric);
+export const rowCode = (r: Pick<ComparisonRow, 'kind' | 'suite' | 'metric'>) => {
+  if (r.kind === 'overall') return 'Crucible';
+  const id = r.suite ?? r.metric;
+  return (id.split('_')[0] || id).toUpperCase();
+};
+export const rowTitle = (r: Pick<ComparisonRow, 'kind' | 'suite' | 'metric'>) => (r.kind === 'overall' ? 'Crucible Score (overall)' : `suite ${r.suite ?? r.metric}`);
+
+/** Unpaired mean of model `m` for this row: the overall score, or that suite's own score. */
+export function scoreOf(m: ModelRow | undefined, r: Pick<ComparisonRow, 'kind' | 'suite'>): number | null | undefined {
+  if (r.kind === 'overall') return m?.crucible.score;
+  return r.kind === 'suite' && r.suite !== null ? m?.suites[r.suite]?.score : undefined;
+}
 
 export function Comparisons() {
   const { study = '' } = useParams();
@@ -141,10 +153,9 @@ function ComparisonView({ c, study, rows: models, nameOf }: { c: ComparisonView;
   const rows = c.rows;
   const A = models.find((m) => m.label === c.a);
   const B = models.find((m) => m.label === c.b);
-  const overall = rows.find((r) => r.metric === 'crucible_score');
+  const overall = overallRow(c);
   const overallV = overall ? rowVerdict(overall, c.a, c.b) : null;
   const sub = [`A = ${c.a} ${nameOf(c.a)}`, `B = ${c.b} ${nameOf(c.b)}`, c.isolates ? `isolates ${c.isolates}` : null, 'paired by task, seed and thinking mode'].filter(Boolean).join(' · ');
-  const scoreOf = (m: ModelRow | undefined, metric: string) => (metric === 'crucible_score' ? m?.crucible.score : m?.suites[metric]?.score);
   const fair = c.fairness && !c.fairness.withheld;
   return (
     <>
@@ -171,7 +182,7 @@ function ComparisonView({ c, study, rows: models, nameOf }: { c: ComparisonView;
         </Card>
       ) : (
         <div className="grid compare-grid">
-          <Card title={`Paired difference A ${MINUS} B (points)`} sub={comparisonForestSub(rows.find((r) => r.metric === 'crucible_score'))}>
+          <Card title={`Paired difference A ${MINUS} B (points)`} sub={comparisonForestSub(overall)}>
             <ForestPlot rows={rows} a={c.a} b={c.b} />
             <div className="t-small t-secondary forest-foot">
               <span>
@@ -234,12 +245,12 @@ function ComparisonView({ c, study, rows: models, nameOf }: { c: ComparisonView;
                   {rows.map((r) => {
                     const v = rowVerdict(r, c.a, c.b);
                     return (
-                      <tr key={r.metric}>
-                        <td className="mono" title={r.metric}>
-                          {metricCode(r.metric)}
+                      <tr key={r.key}>
+                        <td className="mono" title={rowTitle(r)}>
+                          {rowCode(r)}
                         </td>
-                        <td className="num mono">{fmtScore(scoreOf(A, r.metric))}</td>
-                        <td className="num mono">{fmtScore(scoreOf(B, r.metric))}</td>
+                        <td className="num mono">{fmtScore(scoreOf(A, r))}</td>
+                        <td className="num mono">{fmtScore(scoreOf(B, r))}</td>
                         <td className="num mono">{fmtSigned(r.diff)}</td>
                         <td className="num mono">{r.ci ? `${fmtPlain(r.ci[0])} – ${fmtPlain(r.ci[1])}` : '—'}</td>
                         <td className="num mono">{fmtP(r.p)}</td>
@@ -300,7 +311,7 @@ function ForestPlot({ rows, a, b, width = 526 }: { rows: ComparisonRow[]; a: str
   const ticks: number[] = [];
   for (let t = -span; t <= span; t += 5) ticks.push(t);
   return (
-    <svg className="chart-svg score-chart" viewBox={`0 0 ${width} ${plotH + 24}`} width={width} height={plotH + 24} role="img" aria-label={`Forest plot of ${a} minus ${b}: ${withCi.map((r) => `${r.metric} ${fmtSigned(r.diff)}`).join(', ')}`}>
+    <svg className="chart-svg score-chart" viewBox={`0 0 ${width} ${plotH + 24}`} width={width} height={plotH + 24} role="img" aria-label={`Forest plot of ${a} minus ${b}: ${withCi.map((r) => `${rowName(r)} ${fmtSigned(r.diff)}`).join(', ')}`}>
       {ticks.map((t) => (
         <g key={t}>
           <rect x={x(t)} y={0} width={1} height={plotH} fill="var(--color-chart-grid)" />
@@ -314,9 +325,9 @@ function ForestPlot({ rows, a, b, width = 526 }: { rows: ComparisonRow[]; a: str
         const y = i * rowH;
         const sig = isNotSignificant(r.ci, r.pHolm) === false;
         return (
-          <g key={r.metric}>
+          <g key={r.key}>
             <text x={0} y={y + 18}>
-              {metricName(r.metric)}
+              {rowName(r)}
             </text>
             <rect x={x(r.ci[0])} y={y + 13} width={x(r.ci[1]) - x(r.ci[0])} height={2} fill="var(--color-text-primary)" />
             {sig ? (

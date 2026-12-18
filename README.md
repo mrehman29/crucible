@@ -30,6 +30,8 @@ Add a model with one YAML file, define a pre-registered study in one folder, and
 
 Generated analysis, hypotheses, limitations and claim checks: [`docs/publications/quantduel/analysis-c37e84cb81fe/summary.md`](docs/publications/quantduel/analysis-c37e84cb81fe/summary.md) · [`docs/publications/quantduel/analysis-c37e84cb81fe/hypotheses.md`](docs/publications/quantduel/analysis-c37e84cb81fe/hypotheses.md) · [`docs/publications/quantduel/analysis-c37e84cb81fe/limitations.md`](docs/publications/quantduel/analysis-c37e84cb81fe/limitations.md) · [`docs/publications/quantduel/analysis-c37e84cb81fe/fact_check_publish.md`](docs/publications/quantduel/analysis-c37e84cb81fe/fact_check_publish.md).
 
+> **Historical publication.** This reviewed folder was generated with analysis method `wp6-analysis-v14` and the earlier fact-check format (a report-digest table, before reports carried a canonical evidence payload). It is kept byte for byte as reviewed and is not regenerated. The current Crucible (`wp6-analysis-v15`) only adds row identities, so its statistics and verdicts are the same, but a fresh analysis records a different inputs fingerprint, and `scripts/report_bundle.py` cannot bundle reports in the earlier format.
+
 ---
 
 ## Run It Yourself (mock backend smoke run)

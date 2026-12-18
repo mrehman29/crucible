@@ -277,6 +277,33 @@ function scoreCI(v: unknown): ScoreCI {
 
 export type Analysis = Schemas['AnalysisResponse'];
 
+/**
+ * Scope of the analysis payload being displayed: its recorded `requested_scope`. Never the
+ * URL's new run selection (a refetch may still be pending or may have failed) and never the
+ * run that supplied the data (`run_id`: a pooled analysis of one run has one too).
+ */
+export type DisplayedScope = { kind: 'pooled' } | { kind: 'run'; runId: string } | { kind: 'unrecorded' };
+
+export function analysisScope(a: Analysis): DisplayedScope {
+  const s = (a as Obj).requested_scope;
+  if (isObj(s) && s.kind === 'pooled') return { kind: 'pooled' };
+  if (isObj(s) && s.kind === 'run' && typeof s.run_id === 'string' && s.run_id) return { kind: 'run', runId: s.run_id };
+  return { kind: 'unrecorded' };
+}
+
+/** Run id of a run-scoped payload, else undefined. */
+export const scopeRunId = (scope: DisplayedScope | null | undefined): string | undefined => (scope?.kind === 'run' ? scope.runId : undefined);
+
+/** Human label of a displayed scope. */
+export function scopeLabel(scope: DisplayedScope): string {
+  return scope.kind === 'run' ? `run ${scope.runId}` : scope.kind === 'pooled' ? 'all runs pooled' : 'scope not recorded';
+}
+
+/** File-name token of a displayed scope. */
+export function scopeToken(scope: DisplayedScope): string {
+  return scope.kind === 'run' ? scope.runId : scope.kind === 'pooled' ? 'pooled' : 'scope-not-recorded';
+}
+
 /** Seed sets the persisted analysis actually covers (`seed_sets`), public first; null when absent. */
 export function analysisSeedSets(a: Analysis): string[] | null {
   const raw = (a as Obj).seed_sets;
@@ -364,7 +391,20 @@ export function analysisErrors(a: Analysis): { byModel: Record<string, Record<st
   return { byModel: null, totals };
 }
 
+/**
+ * Row identity: the overall (Crucible Score) row or one suite's row. A suite may be named like
+ * the overall metric, so code never identifies a row by its metric string. v15+ payloads carry
+ * `kind`/`suite`; older payloads (v13/v14 and earlier) list the overall row first and suite
+ * rows after it, which is the explicit legacy fallback here.
+ */
+export type ComparisonRowKind = 'overall' | 'suite' | 'other';
+
 export interface ComparisonRow {
+  kind: ComparisonRowKind;
+  /** Suite id of a suite row; null for the overall row. */
+  suite: string | null;
+  /** Stable key within one comparison (React keys, lookups). */
+  key: string;
   metric: string;
   diff: number | null;
   ci: CI | null;
@@ -387,9 +427,12 @@ export interface ComparisonView {
   speed: ComparisonRow | null;
 }
 
-function toRow(metric: string, v: unknown): ComparisonRow {
+function toRow(metric: string, v: unknown, identity: { kind: ComparisonRowKind; suite: string | null }): ComparisonRow {
   const r = isObj(v) ? v : {};
   return {
+    kind: identity.kind,
+    suite: identity.suite,
+    key: identity.kind === 'suite' ? `suite:${identity.suite ?? metric}` : identity.kind === 'overall' ? 'overall' : `other:${metric}`,
     metric,
     diff: num(r.diff),
     ci: asCI(r.ci),
@@ -398,6 +441,19 @@ function toRow(metric: string, v: unknown): ComparisonRow {
     verdict: str(r.verdict),
     reason: str(r.reason),
   };
+}
+
+/** Identity of one comparison row: its own `kind`/`suite` (v15+), else the legacy order (overall first). */
+function rowIdentity(v: unknown, index: number, metric: string): { kind: ComparisonRowKind; suite: string | null } {
+  const r = isObj(v) ? v : {};
+  if (r.kind === 'overall') return { kind: 'overall', suite: null };
+  if (r.kind === 'suite' && typeof r.suite === 'string') return { kind: 'suite', suite: r.suite };
+  return index === 0 ? { kind: 'overall', suite: null } : { kind: 'suite', suite: metric };
+}
+
+/** The comparison's overall (Crucible Score) row, by identity. */
+export function overallRow<T extends { rows: ComparisonRow[] }>(c: T): ComparisonRow | undefined {
+  return c.rows.find((r) => r.kind === 'overall');
 }
 
 /** Comparisons: frozen schema says array of objects; G14 proposes keyed `{C1: {...}}`; stats.py emits `comparison_summaries`. */
@@ -412,11 +468,11 @@ export function analysisComparisons(a: Analysis, mode: string | null = null): Co
       : [];
   return entries.map(([id, c]) => {
     const rows: ComparisonRow[] = isObj(c.rows)
-      ? Object.entries(c.rows).map(([k, v]) => toRow(k, v))
+      ? Object.entries(c.rows).map(([k, v], i) => toRow(k, v, rowIdentity(v, i, k)))
       : Array.isArray(c.rows)
-        ? c.rows.filter(isObj).map((r) => toRow(String(r.metric ?? ''), r))
+        ? c.rows.filter(isObj).map((r, i) => toRow(String(r.metric ?? ''), r, rowIdentity(r, i, String(r.metric ?? ''))))
         : 'diff' in c
-          ? [toRow(str(c.suite) ?? 'crucible_score', c)]
+          ? [toRow(str(c.suite) ?? 'crucible_score', c, str(c.suite) !== null ? { kind: 'suite', suite: str(c.suite) } : { kind: 'overall', suite: null })]
           : [];
     const f = isObj(c.fairness) ? c.fairness : null;
     return {
@@ -428,7 +484,7 @@ export function analysisComparisons(a: Analysis, mode: string | null = null): Co
       rows,
       verdict: str(c.verdict),
       fairness: f ? { withheld: f.withheld === true || f.speed_withheld === true || f.comparable === false, reason: str(f.reason), engine: str(f.engine) } : null,
-      speed: isObj(c.speed) ? toRow('speed', c.speed) : null,
+      speed: isObj(c.speed) ? toRow('speed', c.speed, { kind: 'other', suite: null }) : null,
     };
   });
 }
@@ -511,9 +567,9 @@ export function efficiencyScope(a: Analysis, mode: string | null = null): string
   return mode && modesStats && isObj(modesStats[mode]) ? mode : 'all';
 }
 
-/** File name of the efficiency CSV: study, run (or latest) and the thinking scope of its numbers. */
-export function efficiencyCsvName(study: string, runId: string | null | undefined, scope: string): string {
-  return `${study}-${runId ?? 'latest'}-thinking-${scope}-efficiency.csv`;
+/** File name of the efficiency CSV: study, the displayed analysis scope and the thinking scope of its numbers. */
+export function efficiencyCsvName(study: string, scope: DisplayedScope, thinking: string): string {
+  return `${study}-${scopeToken(scope)}-thinking-${thinking}-efficiency.csv`;
 }
 
 export function analysisEfficiency(a: Analysis, mode: string | null = null): EfficiencyRow[] {
