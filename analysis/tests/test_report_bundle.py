@@ -292,7 +292,7 @@ def test_bundle_parses_and_packs_the_same_report_bytes(
     stale = report.parent / "charts" / "suite_scores-0000000000000000.png"
     stale.write_bytes(b"earlier private aggregate chart")
     os.chmod(report, 0o644)
-    real_read_bytes, real_read_text = Path.read_bytes, Path.read_text
+    real_capture = bundle_tool.read_regular_bytes
     touched: list[str] = []
 
     def edit_after_first_read(path: Path) -> None:
@@ -303,18 +303,12 @@ def test_bundle_parses_and_packs_the_same_report_bytes(
                 original + b"\n- [stale](charts/suite_scores-0000000000000000.png)\n"
             )
 
-    def read_bytes(self: Path) -> bytes:
-        data = real_read_bytes(self)
+    def capture(self: Path, **kwargs: Any) -> bytes:
+        data = real_capture(self, **kwargs)
         edit_after_first_read(self)
         return data
 
-    def read_text(self: Path, *args: Any, **kwargs: Any) -> str:
-        text = real_read_text(self, *args, **kwargs)
-        edit_after_first_read(self)
-        return text
-
-    monkeypatch.setattr(Path, "read_bytes", read_bytes)
-    monkeypatch.setattr(Path, "read_text", read_text)
+    monkeypatch.setattr(bundle_tool, "read_regular_bytes", capture)
     out = _bundle(tmp_path, str(report), tmp_path / "share.tgz")
     monkeypatch.undo()
     assert touched == ["edited"]
@@ -785,10 +779,10 @@ def test_concurrent_replacement_between_reads_is_refused(
     other_report, other_fact = report.read_bytes(), fact.read_bytes()
     report.write_bytes(original_report)
     fact.write_bytes(original_fact)
-    real_read_bytes = Path.read_bytes
+    real_capture = bundle_tool.read_regular_bytes
 
-    def read_bytes(self: Path) -> bytes:
-        data = real_read_bytes(self)
+    def capture(self: Path, **kwargs: Any) -> bytes:
+        data = real_capture(self, **kwargs)
         if self == report and replaced == "fact_check":
             # Between the bundler's report read and its fact-check read, the other
             # generation's section lands.
@@ -798,7 +792,7 @@ def test_concurrent_replacement_between_reads_is_refused(
     if replaced == "report":
         # The other generation's report landed, its section not yet.
         report.write_bytes(other_report)
-    monkeypatch.setattr(Path, "read_bytes", read_bytes)
+    monkeypatch.setattr(bundle_tool, "read_regular_bytes", capture)
     with pytest.raises(bundle_tool.BundleError, match="different generation"):
         _bundle(tmp_path, str(report), tmp_path / "share.tgz")
     monkeypatch.undo()

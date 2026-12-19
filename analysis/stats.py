@@ -7,6 +7,7 @@ import random
 import re
 from collections import Counter, defaultdict
 from collections.abc import Callable
+from fractions import Fraction
 from typing import Any, cast
 
 from crucible.metrics import (
@@ -14,9 +15,8 @@ from crucible.metrics import (
     is_supported_hypothesis_metric,
     unsupported_metric_message,
 )
-from crucible.runner import atomic_write_json
 
-from ._io import atomic_write_text
+from ._io import atomic_write_json, atomic_write_text, strict_json_text
 from .load import AnalysisError, Dataset
 
 BOOTSTRAP_RESAMPLES = 10_000
@@ -32,11 +32,12 @@ NO_CI_NO_SUITE_VARIES = (
 )
 
 
-def _no_ci_undefined_draws(undefined: int) -> str:
+def _no_ci_undefined_draws(undefined: int, *, nonfinite: bool = False) -> str:
     return (
-        "no confidence interval: the ratio denominator was not positive in "
-        f"{undefined} of {BOOTSTRAP_RESAMPLES} bootstrap draws"
-    )
+        "no confidence interval: an aggregate was not representable in "
+        if nonfinite
+        else "no confidence interval: the ratio denominator was not positive in "
+    ) + f"{undefined} of {BOOTSTRAP_RESAMPLES} bootstrap draws"
 
 
 def _finite_float(value: Any) -> float | None:
@@ -47,6 +48,68 @@ def _finite_float(value: Any) -> float | None:
         # OverflowError: an integer too large for a float (for example 10**400).
         return None
     return number if math.isfinite(number) else None
+
+
+def _finite_mean(values: list[float]) -> float | None:
+    """Keep the historical expression; recover only overflowing finite sums."""
+    if not values or any(_finite_float(value) is None for value in values):
+        return None
+    ordinary = sum(values) / len(values)
+    if math.isfinite(ordinary):
+        return ordinary
+    return _finite_float(sum((Fraction(value) for value in values), Fraction()) / len(values))
+
+
+def _finite_ratio(numerators: list[float], denominators: list[float]) -> float | None:
+    """Never divide by an overflowed intermediate denominator."""
+    if not numerators or not denominators:
+        return None
+    if any(_finite_float(value) is None for value in numerators + denominators):
+        return None
+    numerator, denominator = sum(numerators), sum(denominators)
+    if math.isfinite(numerator) and math.isfinite(denominator):
+        return _finite_float(numerator / denominator) if denominator > 0 else None
+    exact_denominator = sum((Fraction(value) for value in denominators), Fraction())
+    if exact_denominator <= 0:
+        return None
+    return _finite_float(
+        sum((Fraction(value) for value in numerators), Fraction()) / exact_denominator
+    )
+
+
+def _ratio_failure(numerators: list[float], denominators: list[float]) -> str:
+    """A precise cause, evaluated only after a ratio is unavailable."""
+    if any(_finite_float(value) is None for value in numerators + denominators):
+        return "aggregate not representable"
+    if sum((Fraction(value) for value in denominators), Fraction()) <= 0:
+        return "ratio denominator nonpositive"
+    return "aggregate not representable"
+
+
+def _finite_divide(numerator: int | float, denominator: int | float) -> float | None:
+    try:
+        return _finite_float(numerator / denominator) if denominator > 0 else None
+    except OverflowError:
+        return _finite_float(Fraction(numerator) / Fraction(denominator))
+
+
+def _finite_weighted_mean(values: list[tuple[float, float]]) -> float | None:
+    """Preserve ordinary product/sum order, recovering finite weighted results."""
+    if not values or any(
+        _finite_float(value) is None or _finite_float(weight) is None for value, weight in values
+    ):
+        return None
+    numerator = sum(value * weight for value, weight in values)
+    denominator = sum(weight for _, weight in values)
+    if math.isfinite(numerator) and math.isfinite(denominator):
+        return _finite_divide(numerator, denominator)
+    exact_denominator = sum((Fraction(weight) for _, weight in values), Fraction())
+    if exact_denominator <= 0:
+        return None
+    return _finite_float(
+        sum((Fraction(value) * Fraction(weight) for value, weight in values), Fraction())
+        / exact_denominator
+    )
 
 
 def _valid_ttft(row: dict[str, Any]) -> float | None:
@@ -98,6 +161,7 @@ def bootstrap_ci(
     *,
     task_ids: list[str] | None = None,
     seed: int = BOOTSTRAP_SEED,
+    reasons: list[str] | None = None,
 ) -> list[float]:
     """Return a deterministic percentile bootstrap CI clustered by task.
 
@@ -126,11 +190,23 @@ def bootstrap_ci(
         return [None, None]  # type: ignore[list-item]
     n = len(strata)
     estimates = []
+    undefined = 0
     for _ in range(BOOTSTRAP_RESAMPLES):
         sampled = [strata[rng.randrange(n)] for _ in range(n)]
-        estimates.append(
-            sum(sum(group) for group in sampled) / sum(len(group) for group in sampled)
+        ordinary = sum(sum(group) for group in sampled) / sum(len(group) for group in sampled)
+        estimate = (
+            ordinary
+            if math.isfinite(ordinary)
+            else _finite_mean([value for group in sampled for value in group])
         )
+        if estimate is None or not math.isfinite(estimate):
+            undefined += 1
+            continue
+        estimates.append(estimate)
+    if undefined:
+        if reasons is not None:
+            reasons.append(_no_ci_undefined_draws(undefined, nonfinite=True))
+        return [None, None]  # type: ignore[list-item]
     estimates.sort()
     return [estimates[int(0.025 * len(estimates))], estimates[int(0.975 * len(estimates)) - 1]]
 
@@ -171,8 +247,8 @@ def _group_stats(rows: list[dict[str, Any]]) -> dict[str, Any]:
         "seed_sets": sorted({str(row["seed_set"]) for row in rows}),
         "tasks": len({str(row["task_id"]) for row in rows}),
         "errors": dict(sorted(errors.items())),
-        "gen_tok_per_s": sum(valid_speed) / len(valid_speed) if valid_speed else None,
-        "ttft_s": sum(valid_ttft) / len(valid_ttft) if valid_ttft else None,
+        "gen_tok_per_s": _finite_mean(valid_speed),
+        "ttft_s": _finite_mean(valid_ttft),
     }
 
 
@@ -423,7 +499,7 @@ def _weighted_score(rows: list[dict[str, Any]], dataset: Dataset) -> float | Non
             )
     if not values:
         return None
-    return sum(value * weight for value, weight in values) / sum(weight for _, weight in values)
+    return _finite_weighted_mean(values)
 
 
 def _weighted_score_totals(totals: dict[str, tuple[float, int]], dataset: Dataset) -> float | None:
@@ -433,11 +509,7 @@ def _weighted_score_totals(totals: dict[str, tuple[float, int]], dataset: Datase
         for suite, (total, count) in totals.items()
         if suite in weights and count and weights[suite] > 0
     ]
-    return (
-        sum(value * weight for value, weight in values) / sum(weight for _, weight in values)
-        if values
-        else None
-    )
+    return _finite_weighted_mean(values) if values else None
 
 
 def _weighted_score_ci(rows: list[dict[str, Any]], dataset: Dataset) -> list[float | None]:
@@ -467,9 +539,9 @@ def _weighted_score_ci(rows: list[dict[str, Any]], dataset: Dataset) -> list[flo
                 sum(item[1] for item in sampled),
             )
         est = _weighted_score_totals(sampled_totals, dataset)
-        if est is not None:
+        if est is not None and math.isfinite(est):
             estimates.append(est)
-    if not estimates:
+    if len(estimates) != BOOTSTRAP_RESAMPLES:
         return [None, None]
     estimates.sort()
     return [
@@ -504,11 +576,22 @@ def _cluster_score_differences(
     """
 
     def contrast(a_value: float | None, b_value: float | None) -> float | None:
-        if a_value is None or b_value is None:
+        if (
+            a_value is None
+            or b_value is None
+            or not (math.isfinite(a_value) and math.isfinite(b_value))
+        ):
             return None
         if ratio:
-            return a_value / b_value if b_value > 0 else None
-        return a_value - b_value
+            return _finite_divide(a_value, b_value)
+        return _finite_float(a_value - b_value)
+
+    def aggregate_failure(a_value: float | None, b_value: float | None) -> bool:
+        if a_value is None or b_value is None:
+            return True
+        if not (math.isfinite(a_value) and math.isfinite(b_value)):
+            return True
+        return not ratio or b_value > 0
 
     def keys(row: dict[str, Any]) -> tuple[Any, ...]:
         return (
@@ -538,7 +621,13 @@ def _cluster_score_differences(
         # Resampling is stratified by suite, so with no suite holding two task clusters
         # every replicate repeats the same tasks: keep the estimate, report no CI.
         if reasons is not None:
-            reasons.append(NO_CI_NO_SUITE_VARIES)
+            if observed is None and aggregate_failure(observed_left, observed_right):
+                reasons.append(
+                    "undefined estimate: aggregate not representable "
+                    f"({len(pairs)} matched pairs); {NO_CI_NO_SUITE_VARIES}"
+                )
+            else:
+                reasons.append(NO_CI_NO_SUITE_VARIES)
         return (
             observed,
             cast(list[float], [None, None]),
@@ -557,6 +646,7 @@ def _cluster_score_differences(
         ]
     rng = random.Random(BOOTSTRAP_SEED)
     estimates: list[float] = []
+    nonfinite = 0
     for _ in range(BOOTSTRAP_RESAMPLES):
         sampled_totals: dict[str, tuple[float, int, float, int]] = {}
         for suite, task_values in task_summaries.items():
@@ -576,15 +666,30 @@ def _cluster_score_differences(
         estimate = contrast(a_score, b_score)
         if estimate is not None:
             estimates.append(estimate)
+        elif aggregate_failure(a_score, b_score):
+            nonfinite += 1
     undefined = BOOTSTRAP_RESAMPLES - len(estimates)
     estimates.sort()
     ci = (
         [estimates[int(0.025 * len(estimates))], estimates[int(0.975 * len(estimates)) - 1]]
-        if estimates and not undefined
+        if estimates and not undefined and observed is not None
         else [None, None]
     )
     if undefined and reasons is not None:
-        reasons.append(_no_ci_undefined_draws(undefined))
+        if nonfinite:
+            reasons.append(
+                f"no confidence interval: undefined estimates in {undefined} of "
+                f"{BOOTSTRAP_RESAMPLES} bootstrap draws "
+                f"({undefined - nonfinite} denominator nonpositive; "
+                f"{nonfinite} aggregate not representable)"
+            )
+        else:
+            reasons.append(_no_ci_undefined_draws(undefined))
+    elif observed is None and reasons is not None:
+        reasons.append(
+            "undefined estimate: aggregate not representable "
+            f"({len(pairs)} matched pairs); whole confidence interval withheld"
+        )
     return observed, cast(list[float], ci), [str(pair[0]["task_id"]) for pair in pairs]
 
 
@@ -603,10 +708,13 @@ def _cluster_ratio(
     """
     if not pairs:
         return None, [None, None], 0
-    denominator_total = sum(value(pair[1]) for pair in pairs)
-    if denominator_total <= 0:
+    numerators = [value(pair[0]) for pair in pairs]
+    denominators = [value(pair[1]) for pair in pairs]
+    observed = _finite_ratio(numerators, denominators)
+    if observed is None:
+        if reasons is not None:
+            reasons.append(f"undefined estimate: {_ratio_failure(numerators, denominators)}")
         return None, [None, None], len(pairs)
-    observed = sum(value(pair[0]) for pair in pairs) / denominator_total
     clusters: dict[tuple[str, str], list[tuple[dict[str, Any], dict[str, Any]]]] = defaultdict(list)
     for pair in pairs:
         clusters[(str(pair[0]["suite"]), str(pair[0]["task_id"]))].append(pair)
@@ -618,15 +726,22 @@ def _cluster_ratio(
         return observed, [None, None], len(pairs)
     rng = random.Random(BOOTSTRAP_SEED)
     estimates: list[float] = []
+    nonfinite = 0
     for _ in range(BOOTSTRAP_RESAMPLES):
         sampled = [
             pair
             for _ in cluster_keys
             for pair in clusters[cluster_keys[rng.randrange(len(cluster_keys))]]
         ]
-        denominator = sum(value(pair[1]) for pair in sampled)
-        if denominator > 0:
-            estimates.append(sum(value(pair[0]) for pair in sampled) / denominator)
+        sampled_numerators = [value(pair[0]) for pair in sampled]
+        sampled_denominators = [value(pair[1]) for pair in sampled]
+        estimate = _finite_ratio(sampled_numerators, sampled_denominators)
+        if estimate is not None:
+            estimates.append(estimate)
+        elif _ratio_failure(sampled_numerators, sampled_denominators) != (
+            "ratio denominator nonpositive"
+        ):
+            nonfinite += 1
     undefined = BOOTSTRAP_RESAMPLES - len(estimates)
     estimates.sort()
     ci: list[float | None] = (
@@ -635,7 +750,15 @@ def _cluster_ratio(
         else [None, None]
     )
     if undefined and reasons is not None:
-        reasons.append(_no_ci_undefined_draws(undefined))
+        if nonfinite:
+            reasons.append(
+                f"no confidence interval: undefined estimates in {undefined} of "
+                f"{BOOTSTRAP_RESAMPLES} bootstrap draws "
+                f"({undefined - nonfinite} denominator nonpositive; "
+                f"{nonfinite} aggregate not representable)"
+            )
+        else:
+            reasons.append(_no_ci_undefined_draws(undefined))
     return observed, ci, len(pairs)
 
 
@@ -653,6 +776,17 @@ def _cluster_speed_ratio(
     ]
     if not valid_pairs:
         return None, [None, None], 0
+    undefined = sum(
+        _finite_divide(float(pair[0]["tok_per_s"]), float(pair[1]["tok_per_s"])) is None
+        for pair in valid_pairs
+    )
+    if undefined:
+        if reasons is not None:
+            reasons.append(
+                f"undefined estimate: per-pair quotient not representable in {undefined} pairs; "
+                "whole confidence interval withheld"
+            )
+        return None, [None, None], len(valid_pairs)
     return _cluster_ratio(valid_pairs, lambda row: float(row["tok_per_s"]), reasons)
 
 
@@ -688,22 +822,55 @@ def _efficiency(rows: list[dict[str, Any]]) -> dict[str, Any]:
         int(row.get("completion_tokens", 0)) + int(row.get("reasoning_tokens", 0)) for row in graded
     )
     return {
-        "gen_tok_per_s": sum(float(row["tok_per_s"]) for row in speed) / len(speed)
-        if speed
-        else None,
-        "ttft_s": sum(ttft) / len(ttft) if ttft else None,
-        "peak_vram_gb": sum(float(x) for x in vram if isinstance(x, (int, float)))
-        / len([x for x in vram if isinstance(x, (int, float))])
-        if any(isinstance(x, (int, float)) for x in vram)
-        else None,
-        "offload_layers": sum(float(x) for x in offload if isinstance(x, (int, float)))
-        / len([x for x in offload if isinstance(x, (int, float))])
-        if any(isinstance(x, (int, float)) for x in offload)
-        else None,
-        "tokens_per_correct": token_total / len(correct) if correct else None,
+        "gen_tok_per_s": _finite_mean([float(row["tok_per_s"]) for row in speed]),
+        "ttft_s": _finite_mean(ttft),
+        "peak_vram_gb": _finite_mean([x for x in vram if isinstance(x, (int, float))]),
+        "offload_layers": _finite_mean([x for x in offload if isinstance(x, (int, float))]),
+        "tokens_per_correct": _finite_divide(token_total, len(correct)) if correct else None,
         "excluded_speed_records": len(rows) - len(speed),
         "runs": s6_runs or None,
     }
+
+
+def _telemetry_warnings(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Explain unavailable admitted telemetry without changing speed exclusions."""
+    warnings: list[dict[str, Any]] = []
+    for label in sorted({str(row["model_label"]) for row in records}):
+        rows = [row for row in records if row["model_label"] == label]
+        metrics = _efficiency(rows)
+        for metric in ("peak_vram_gb", "offload_layers", "tokens_per_correct"):
+            if metrics[metric] is not None:
+                continue
+            if metric == "tokens_per_correct":
+                contributing = [
+                    row
+                    for row in rows
+                    if row.get("suite") != "s6_efficiency" and row.get("error") is None
+                ]
+                unavailable = any(float(row["score"]) == 1 for row in contributing)
+            else:
+                contributing = [
+                    row
+                    for row in rows
+                    if isinstance(row.get("server_stats"), dict)
+                    and isinstance(row["server_stats"].get(metric), (int, float))
+                ]
+                unavailable = bool(contributing)
+            if unavailable:
+                path = f"efficiency/{label}/{metric}"
+                warnings.append(
+                    {
+                        "code": "aggregate_not_representable",
+                        "source": path,
+                        "path": path,
+                        "count": len(contributing),
+                        "message": (
+                            f"{path}: aggregate not representable "
+                            f"({len(contributing)} contributing records)"
+                        ),
+                    }
+                )
+    return warnings
 
 
 def _fairness(
@@ -847,9 +1014,13 @@ def _hypotheses(dataset: Dataset) -> list[dict[str, Any]]:
                 )
                 if ratio_check and right_value <= 0:
                     continue
-                samples.append(
-                    left_value / right_value if ratio_check else left_value - right_value
+                sample = (
+                    _finite_divide(left_value, right_value)
+                    if ratio_check
+                    else _finite_float(left_value - right_value)
                 )
+                # Retain the undefined sample rather than trimming its tail.
+                samples.append(sample if sample is not None else math.nan)
                 # Cluster by suite and task, as the cluster count and ratio bootstrap do: two
                 # suites may share a task id.
                 task_ids.append(_cluster_id(key[0], key[1]))
@@ -895,13 +1066,13 @@ def _hypotheses(dataset: Dataset) -> list[dict[str, Any]]:
 
         values: list[float | None] = (
             [
-                sum(value(pair[0]) for pair in valid_pairs) / len(valid_pairs),
-                sum(value(pair[1]) for pair in valid_pairs) / len(valid_pairs),
+                _finite_mean([value(pair[0]) for pair in valid_pairs]),
+                _finite_mean([value(pair[1]) for pair in valid_pairs]),
             ]
             if valid_pairs and not ratio
             else [
-                sum(value(pair[0]) for pair in valid_pairs) / len(valid_pairs),
-                sum(value(pair[1]) for pair in valid_pairs) / len(valid_pairs),
+                _finite_mean([value(pair[0]) for pair in valid_pairs]),
+                _finite_mean([value(pair[1]) for pair in valid_pairs]),
             ]
             if valid_pairs and ratio and sum(value(pair[1]) for pair in valid_pairs) > 0
             else [None, None]
@@ -949,7 +1120,7 @@ def _hypotheses(dataset: Dataset) -> list[dict[str, Any]]:
                     mode_diff, mode_ci, mode_n = _cluster_score_ratio(mode_pairs)
                 else:
                     mode_values = [value(lrow) - value(rrow) for lrow, rrow in mode_pairs]
-                    mode_diff = sum(mode_values) / len(mode_values) if mode_values else None
+                    mode_diff = _finite_mean(mode_values)
                     task_ids = [
                         _cluster_id(left_row["suite"], left_row["task_id"])
                         for left_row, _ in mode_pairs
@@ -987,11 +1158,15 @@ def _hypotheses(dataset: Dataset) -> list[dict[str, Any]]:
             )
             observed, ci, ratio_n = ratio_helper(valid_pairs, ci_reasons)
         else:
-            ci = cast(list[float | None], bootstrap_ci(diffs, task_ids=task_ids))
+            ci = cast(
+                list[float | None], bootstrap_ci(diffs, task_ids=task_ids, reasons=ci_reasons)
+            )
             if _task_clusters(valid_pairs) < 2:
                 ci = [None, None]
             observed = (
-                values[0] - values[1] if values[0] is not None and values[1] is not None else None
+                _finite_float(values[0] - values[1])
+                if values[0] is not None and values[1] is not None
+                else None
             )
         if (
             values[0] is None
@@ -1103,12 +1278,7 @@ def analyze_dataset(
             for suite in quality_suites
             if suite_values.get(suite) is not None and weights.get(suite, 0.0) > 0
         ]
-        score = (
-            sum(value * weight for value, weight in available)
-            / sum(weight for _, weight in available)
-            if available
-            else None
-        )
+        score = _finite_weighted_mean(available) if available else None
         metrics = {
             "crucible_score": score,
             "gen_tok_per_s": _efficiency([row for row in records if row["model_label"] == label])[
@@ -1573,6 +1743,22 @@ def analyze_dataset(
             else {"kind": "run", "run_id": requested_run_id}
         )
     summary["hypotheses"] = _hypotheses(dataset)
+    summary["warnings"].extend(_telemetry_warnings(records))
+    for index, hypothesis in enumerate(summary["hypotheses"]):
+        reason = hypothesis.get("reason", "")
+        if "not representable" in reason:
+            path = f"hypotheses/{index}"
+            summary["warnings"].append(
+                {
+                    "code": "aggregate_not_representable",
+                    "source": path,
+                    "path": path,
+                    "count": hypothesis["evidence"][0]["n"],
+                    "message": reason,
+                }
+            )
+    # Refuse invalid numerical output before any analysis artifact is published.
+    strict_json_text(summary)
     directory = dataset.analysis_dir
     directory.mkdir(parents=True, exist_ok=True)
     atomic_write_text(directory / "leaderboard.md", _leaderboard_markdown(summary))

@@ -1,10 +1,11 @@
 import { Link, useParams } from 'react-router-dom';
-import { analysisComparisons, analysisHypotheses, analysisRows, isStub, overallRow, type ComparisonRow, type ComparisonView, type HypothesisView, type ModelRow } from '../../api/adapters';
+import { analysisComparisons, analysisHypotheses, analysisRows, analysisScope, scopeLabel, isStub, overallRow, type Analysis, type ComparisonRow, type ComparisonView, type HypothesisView, type ModelRow } from '../../api/adapters';
 import { usePageMeta, useShellData } from '../../app/shellData';
 import { Banner, Busy, Card, ErrorBanner, SkeletonCard, StateMessage, StatusBadge, TabPanel, Tabs } from '../../components/ui';
 import { Icon } from '../../components/Icon';
 import { fmtP, fmtScore, fmtSigned, isNotSignificant, MINUS } from '../../lib/format';
 import { ModeSegment, useAnalysisQuery } from '../common/analysis';
+import { evidenceHref } from '../common/evidenceLinks';
 
 /** Suite verdicts require Holm significance; overall score verdicts use CI only. */
 /** Both CI endpoints present and finite. */
@@ -98,7 +99,7 @@ export function Comparisons() {
     return n.replace(/\s*\([^)]*\)$/, '').replace(/ · /g, ' ');
   };
 
-  const segment = <ModeSegment modes={modes} value={mode} onChange={(m) => set('thinking', m)} />;
+  const segment = <div className="row"><ModeSegment modes={modes} value={mode} onChange={(m) => set('thinking', m)} />{a ? <span className="t-small t-secondary">Showing {scopeLabel(analysisScope(a))}</span> : null}</div>;
   if (analysis.error && !a) return (<>{segment}<ErrorBanner error={analysis.error} onRetry={analysis.reload} what="Analysis" /></>);
   if (!a) return <Busy busy={analysis.slow} label="comparisons">{analysis.slow ? <SkeletonCard rows={6} /> : <div aria-busy="true" />}</Busy>;
 
@@ -134,13 +135,13 @@ export function Comparisons() {
           </div>
           {current ? (
             <TabPanel id={current.id}>
-              <ComparisonView c={current} study={study} rows={rows} nameOf={nameOf} />
-              <HypothesesCard hyps={hyps} study={study} />
+              <ComparisonView c={current} study={study} rows={rows} nameOf={nameOf} payload={a} mode={mode} />
+              <HypothesesCard hyps={hyps} study={study} payload={a} mode={mode} />
             </TabPanel>
           ) : null}
           {tab === 'hypotheses' ? (
             <TabPanel id="hypotheses">
-              <HypothesesCard hyps={hyps} study={study} />
+              <HypothesesCard hyps={hyps} study={study} payload={a} mode={mode} />
             </TabPanel>
           ) : null}
         </>
@@ -149,7 +150,7 @@ export function Comparisons() {
   );
 }
 
-function ComparisonView({ c, study, rows: models, nameOf }: { c: ComparisonView; study: string; rows: ModelRow[]; nameOf: (l: string) => string }) {
+function ComparisonView({ c, study, rows: models, nameOf, payload, mode }: { c: ComparisonView; study: string; rows: ModelRow[]; nameOf: (l: string) => string; payload: Analysis; mode: string | null }) {
   const rows = c.rows;
   const A = models.find((m) => m.label === c.a);
   const B = models.find((m) => m.label === c.b);
@@ -288,7 +289,7 @@ function ComparisonView({ c, study, rows: models, nameOf }: { c: ComparisonView;
               </div>
             ) : (
               <p className="t-small t-secondary" style={{ margin: 0 }}>
-                — No speed comparison in the analysis payload. <Link to={`/efficiency/${encodeURIComponent(study)}`}>Open Efficiency</Link>
+                — No speed comparison in the analysis payload. <Link to={evidenceHref('efficiency', study, payload, mode)}>Open Efficiency</Link>
               </p>
             )}
           </Card>
@@ -345,7 +346,7 @@ function ForestPlot({ rows, a, b, width = 526 }: { rows: ComparisonRow[]; a: str
   );
 }
 
-function HypothesesCard({ hyps, study }: { hyps: HypothesisView[]; study: string }) {
+function HypothesesCard({ hyps, study, payload, mode }: { hyps: HypothesisView[]; study: string; payload: Analysis; mode: string | null }) {
   if (!hyps.length) return <p className="t-secondary">No hypotheses in this study.</p>;
   return (
     <Card title="Hypotheses" sub="Stated before the run (study.yaml). Verdicts are computed only where a check is defined; the rest show their evidence.">
@@ -372,7 +373,9 @@ function HypothesesCard({ hyps, study }: { hyps: HypothesisView[]; study: string
             {hyps.map((h) => {
               const verdict = h.hasCheck ? (h.verdict && h.verdict !== 'text_only' ? h.verdict : 'inconclusive') : 'text_only';
               const ev = h.evidence[0];
-              const to = ev?.ref.startsWith('comparisons.') ? `/comparisons/${encodeURIComponent(study)}?c=${encodeURIComponent(ev.ref.split('.')[1] ?? '')}` : `/results/${encodeURIComponent(study)}`;
+              const to = ev?.ref.startsWith('comparisons.')
+                ? evidenceHref('comparisons', study, payload, mode, ev.ref.split('.')[1])
+                : evidenceHref('results', study, payload, mode);
               const values = h.values ? Object.entries(h.values).map(([k, v]) => `${k} ${typeof v === 'number' ? v.toFixed(3).replace(/\.?0+$/, '') : JSON.stringify(v)}`).join(' · ') : null;
               return (
                 <tr key={h.id}>

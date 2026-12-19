@@ -16,7 +16,7 @@ from jinja2.loaders import split_template_path
 
 from crucible.config import load_raw_yaml
 from crucible.runner import validate_run_id
-from crucible.security import PathContainmentError, resolve_contained_path
+from crucible.security import PathContainmentError, read_regular_bytes, resolve_contained_path
 from crucible.service import ServiceContext, ServiceError
 from crucible.service import report_evidence as evidence
 from crucible.service.analysis import analysis_lock, publication_lock
@@ -69,7 +69,7 @@ def _fact_rows(
     for claim in claims:
         try:
             expected = _pointer(summary, claim["source"])
-            status = "match" if expected == claim["value"] else "mismatch"
+            status = "match" if evidence.json_equal(expected, claim["value"]) else "mismatch"
         except (KeyError, IndexError, StopIteration, ValueError, TypeError, AttributeError):
             expected = None
             status = "mismatch"
@@ -159,9 +159,11 @@ def read_study_caveats(study_dir: Path) -> str | None:
     if path.stat().st_size > _STUDY_CAVEATS_MAX_BYTES:
         raise ServiceError("Study caveats file is too large", status_code=422)
     try:
-        return path.read_bytes().decode("utf-8")
+        return read_regular_bytes(candidate, max_bytes=_STUDY_CAVEATS_MAX_BYTES).decode("utf-8")
     except UnicodeDecodeError as exc:
         raise ServiceError("Study caveats file is not valid UTF-8", status_code=422) from exc
+    except (OSError, ValueError) as exc:
+        raise ServiceError("Study caveats file cannot be captured safely", status_code=422) from exc
 
 
 _FACT_TOKEN_START = re.compile(r"\{\{\s*fact:")
@@ -373,7 +375,8 @@ def _generate_report(
         raise ServiceError("Analysis summary is incomplete", status_code=409)
     try:
         summary = json.loads(summary_path.read_text(encoding="utf-8"))
-    except (OSError, ValueError) as exc:
+        evidence.require_plain_json(summary)
+    except (OSError, ValueError, RecursionError) as exc:
         raise ServiceError("Analysis summary is incomplete", status_code=409) from exc
     required = {
         "study",
@@ -644,13 +647,17 @@ def _generate_report(
         )
 
     def numeric_values(value: Any) -> set[str]:
-        if isinstance(value, (int, float)) and not isinstance(value, bool):
-            return {str(value)}
-        if isinstance(value, dict):
-            return set().union(*(numeric_values(item) for item in value.values()))
-        if isinstance(value, list):
-            return set().union(*(numeric_values(item) for item in value))
-        return set()
+        numbers: set[str] = set()
+        pending = [value]
+        while pending:
+            item = pending.pop()
+            if isinstance(item, (int, float)) and not isinstance(item, bool):
+                numbers.add(str(item))
+            elif isinstance(item, dict):
+                pending.extend(item.values())
+            elif isinstance(item, list):
+                pending.extend(item)
+        return numbers
 
     tracked_numbers = numeric_values(summary)
     untracked = [
@@ -723,6 +730,16 @@ def _generate_report(
     # sidecar are written together, so a concurrent writer of another template cannot read
     # the old sidecar and drop this section (or the reverse).
     with publication_lock(ctx, study_dir.name):
+        fact_path = out_path.parent / "fact_check.md"
+        try:
+            existing = read_regular_bytes(fact_path, max_bytes=16 * 1024 * 1024).decode("utf-8")
+        except FileNotFoundError:
+            existing = "# Fact Check\n"
+        except (OSError, ValueError) as exc:
+            raise ServiceError(
+                "Report blocked: existing fact_check.md cannot be captured as regular UTF-8",
+                status_code=409,
+            ) from exc
         if linked_charts:
             # Confine the folder and every destination to this report's own folder (out_path
             # was already validated against the reports root) before any write: a `charts` or
@@ -751,8 +768,6 @@ def _generate_report(
             for name, data in linked_charts.items():
                 _write_once(chart_paths[name], data)
         atomic_write_bytes(out_path, report_bytes)
-        fact_path = out_path.parent / "fact_check.md"
-        existing = fact_path.read_text(encoding="utf-8") if fact_path.exists() else "# Fact Check\n"
         # Bound to the exact report bytes just written (the report does not contain the fact
         # check, so there is no circular digest); the rest is rendered from the payload.
         section = evidence.render_section(

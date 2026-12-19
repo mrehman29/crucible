@@ -135,7 +135,9 @@ extra row in the visible section is refused too. `MANIFEST.json` takes its prove
 (evidence format, requested scope, run id, inputs fingerprint) only from that verified
 payload. Whatever a template displays, the generator checks the summary's
 `/inputs_fingerprint` in every section, and `/run_id` when the summary records one (a pooled
-analysis has no run-id row and the manifest says `null`); the payload must hold those
+analysis with no source run id has no run-id row and the manifest says `null`; a one-run
+pooled analysis records that source run id while its requested scope remains all runs
+pooled); the payload must hold those
 checked rows and they must equal its own fields. Reports from an older Crucible have no
 payload (or no marker): regenerate them (`uv run crucible report …`) before bundling.
 
@@ -144,6 +146,10 @@ payload (or no marker): regenerate them (`uv run crucible report …`) before bu
 consistent rewrite of the body, payload, marker and section together, which anyone who can
 write the files can produce. Authenticity comes from the captured review copy and its pinned
 digests, not from the sidecar.
+
+For both direct report and captured-review inputs, selected lexical components beneath
+the reports/review root cannot be symlinks. Ancestor symlinks above the permitted root
+may resolve to that root; this is not a guarantee against replacement of ancestor directories.
 
 A summary without a valid inputs fingerprint, or with a malformed `analysis_version`,
 `requested_scope` or `run_id`, cannot be reported: HTTP 409 with the `crucible analyze …

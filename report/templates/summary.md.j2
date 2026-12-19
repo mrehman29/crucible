@@ -33,7 +33,7 @@ Analysis version: `{{ fact('Analysis version', '/analysis_version', summary.anal
 {#- Row identity: `kind`/`suite` (v15+), else the legacy order (overall row first); never the metric name, which a suite may share. -#}
 {%- set row_overall = (row.kind == 'overall') if row.kind is defined else loop.first -%}
 {%- set row_label = (row.metric ~ ' (overall)') if row_overall else (row.suite if row.suite is defined and row.suite is not none else row.metric) -%}
-{%- set row_claim = comparison.id ~ (' overall' if row_overall else ' suite ' ~ row_label) -%}
+{%- set row_claim = comparison.id ~ (' [pooled]' if family_name == 'all' else ' [thinking ' ~ family_name ~ ']') ~ (' overall' if row_overall else ' suite ' ~ row_label) -%}
 | {{ row_label | cell }} | {{ fact(row_claim ~ ' difference', '/comparison_summaries/' ~ family_name ~ '/' ~ comparison_index ~ '/rows/' ~ loop.index0 ~ '/diff', row.diff) }} | {% if row.ci is defined %}{{ fact(row_claim ~ ' CI', '/comparison_summaries/' ~ family_name ~ '/' ~ comparison_index ~ '/rows/' ~ loop.index0 ~ '/ci', row.ci) }}{% else %}—{% endif %} | {% if row.n is defined %}{{ fact(row_claim ~ ' n', '/comparison_summaries/' ~ family_name ~ '/' ~ comparison_index ~ '/rows/' ~ loop.index0 ~ '/n', row.n) }}{% else %}—{% endif %} | {% if row.p_holm is defined %}{{ fact(row_claim ~ ' Holm p', '/comparison_summaries/' ~ family_name ~ '/' ~ comparison_index ~ '/rows/' ~ loop.index0 ~ '/p_holm', row.p_holm) }}{% else %}—{% endif %} | {{ row.verdict | default('not reported') | cell }}{% if row.reason is defined and row.reason %} ({{ row.reason | cell }}){% endif %} |
 {% endfor %}
 {% endfor %}

@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import re
 from typing import Any
 
@@ -80,9 +81,58 @@ def canonical_bytes(payload: Any) -> bytes:
 
     Raises TypeError or ValueError for a value that is not plain finite JSON.
     """
-    return json.dumps(
-        payload, sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False
-    ).encode("ascii")
+    require_plain_json(payload)
+    try:
+        return json.dumps(
+            payload, sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False
+        ).encode("ascii")
+    except (ValueError, TypeError, RecursionError) as exc:
+        raise EvidenceError("evidence payload is not valid canonical JSON") from exc
+
+
+def require_plain_json(value: Any) -> None:
+    """Bounded iterative validation; never coerce Python containers or keys."""
+    pending = [(value, 0)]
+    while pending:
+        item, depth = pending.pop()
+        if depth > 100:
+            raise EvidenceError("evidence payload exceeds the JSON depth limit")
+        if type(item) is dict:
+            if not all(type(key) is str for key in item):
+                raise EvidenceError("evidence payload is not plain JSON")
+            pending.extend((child, depth + 1) for child in item.values())
+        elif type(item) is list:
+            pending.extend((child, depth + 1) for child in item)
+        elif type(item) is float:
+            if not math.isfinite(item):
+                raise EvidenceError("evidence payload is not finite JSON")
+        elif item is not None and type(item) not in (str, int, bool):
+            raise EvidenceError("evidence payload is not plain JSON")
+
+
+def json_equal(left: Any, right: Any) -> bool:
+    """JSON numbers compare numerically, but booleans are not numbers."""
+    require_plain_json(left)
+    require_plain_json(right)
+    pending = [(left, right)]
+    while pending:
+        a, b = pending.pop()
+        if type(a) in (int, float) and type(b) in (int, float):
+            if a != b:
+                return False
+        elif type(a) is not type(b):
+            return False
+        elif type(a) is dict:
+            if a.keys() != b.keys():
+                return False
+            pending.extend((a[key], b[key]) for key in a)
+        elif type(a) is list:
+            if len(a) != len(b):
+                return False
+            pending.extend(zip(a, b, strict=True))
+        elif a != b:
+            return False
+    return True
 
 
 def _reject_constant(token: str) -> Any:
@@ -107,7 +157,7 @@ def parse_payload(raw: bytes) -> dict[str, Any]:
         )
     except EvidenceError:
         raise
-    except (UnicodeDecodeError, ValueError) as exc:
+    except (UnicodeDecodeError, ValueError, RecursionError) as exc:
         raise EvidenceError("evidence payload is not valid canonical JSON") from exc
     try:
         canonical = canonical_bytes(payload)
@@ -145,6 +195,7 @@ def validate_payload(payload: Any) -> None:
     def fail(reason: str) -> None:
         raise EvidenceError(f"evidence payload {reason}")
 
+    require_plain_json(payload)
     if not isinstance(payload, dict) or set(payload) != _PAYLOAD_KEYS:
         fail("does not have exactly the required fields")
     if payload["format"] != EVIDENCE_FORMAT:
@@ -195,7 +246,7 @@ def validate_payload(payload: Any) -> None:
             caveats["source_sha256"],
             caveats["bound_inputs_fingerprint"],
         )
-        if status not in CAVEAT_STATUSES:
+        if not isinstance(status, str) or status not in CAVEAT_STATUSES:
             fail("records an invalid caveat status")
         if (source is None) != (status == "absent") or (source is not None and not _is_hex(source)):
             fail("records an invalid caveat source digest")
@@ -214,6 +265,7 @@ def validate_payload(payload: Any) -> None:
             or set(row) != _FACT_KEYS
             or not isinstance(row["claim"], str)
             or not isinstance(row["source"], str)
+            or not isinstance(row["status"], str)
             or row["status"] not in FACT_STATUSES
         ):
             fail("has an invalid or unchecked fact row")

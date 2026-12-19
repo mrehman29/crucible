@@ -1399,9 +1399,9 @@ def test_concurrent_report_writers_keep_both_fact_sections(
                     state.notify_all()
         real_flock(fd, operation)
 
-    real_read_text = Path.read_text
+    real_capture = reports.read_regular_bytes
 
-    def observed_read_text(self: Path, *args: Any, **kwargs: Any) -> str:
+    def observed_capture(self: Path, *args: Any, **kwargs: Any) -> bytes:
         if self == sidecar:
             with state:
                 readers.append(threading.current_thread().name)
@@ -1409,7 +1409,7 @@ def test_concurrent_report_writers_keep_both_fact_sections(
                 state.notify_all()
             if first:
                 assert release_first.wait(timeout=60)
-        return real_read_text(self, *args, **kwargs)
+        return real_capture(self, *args, **kwargs)
 
     # Every sidecar commit must happen while its writer still holds the publication lock
     # (released only after the write): probe the lock file through a new open file, which
@@ -1431,7 +1431,7 @@ def test_concurrent_report_writers_keep_both_fact_sections(
         real_atomic_write_text(path, text, *args, **kwargs)
 
     monkeypatch.setattr(fcntl, "flock", observed_flock)
-    monkeypatch.setattr(Path, "read_text", observed_read_text)
+    monkeypatch.setattr(reports, "read_regular_bytes", observed_capture)
     monkeypatch.setattr(_io, "atomic_write_text", observed_atomic_write_text)
     errors: list[BaseException] = []
 
@@ -1464,7 +1464,7 @@ def test_concurrent_report_writers_keep_both_fact_sections(
         release_first.set()
         for thread in threads:
             thread.join(timeout=60)
-    monkeypatch.setattr(Path, "read_text", real_read_text)
+    monkeypatch.setattr(reports, "read_regular_bytes", real_capture)
     assert not errors and not any(thread.is_alive() for thread in threads)
     assert unlocked_commits == [], (
         f"sidecar committed after the lock was released: {unlocked_commits}"
@@ -2291,7 +2291,8 @@ def test_summary_rows_use_identity_not_metric_names(
     assert any(line.startswith("| crucible_score (overall) |") for line in table_rows)
     assert any(line.startswith("| crucible_score |") for line in table_rows)
     claims = [row["claim"] for row in current["fact_check"]]
-    assert "C1 overall difference" in claims and "C1 suite crucible_score difference" in claims
+    assert "C1 [pooled] overall difference" in claims
+    assert "C1 [pooled] suite crucible_score difference" in claims
     assert len(claims) == len(set((row["claim"], row["source"]) for row in current["fact_check"]))
 
     # Legacy fallback: the same summary without the v15 identity fields.

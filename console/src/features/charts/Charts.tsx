@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { useParams } from 'react-router-dom';
 import { apiUrl } from '../../api/client';
-import { analysisCharts, analysisComparisons, analysisEfficiency, analysisRows, overallRow, type ModelRow } from '../../api/adapters';
+import { analysisCharts, analysisComparisons, analysisEfficiency, analysisRows, analysisScope, scopeLabel, overallRow, type ModelRow } from '../../api/adapters';
 import { usePageMeta, useShellData } from '../../app/shellData';
 import { Busy, Card, ErrorBanner, Segment, SkeletonCard, StateMessage } from '../../components/ui';
 import { Icon } from '../../components/Icon';
@@ -70,7 +70,7 @@ export function Charts() {
           />
         ) : null}
         <span className="t-small t-secondary charts-note">
-          {charts.length} charts from GET /api/analysis/{study} · rendered by the analysis engine (A8), same files as report/
+          {a ? `Showing ${scopeLabel(analysisScope(a))} · ` : ''}{charts.length} charts · engine-rendered, same files as report/
         </span>
       </div>
       <a className={`btn${charts.length ? '' : ' disabled'}`} href={charts.length ? zip : undefined} aria-disabled={!charts.length} download>

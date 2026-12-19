@@ -1,6 +1,6 @@
 import { Link, useParams } from 'react-router-dom';
 import { call, client } from '../../api/client';
-import { analysisEfficiency, analysisRows, analysisScope, efficiencyCsvName, efficiencyScope, toStudy, type EfficiencyRow } from '../../api/adapters';
+import { analysisEfficiency, analysisRows, analysisScope, scopeLabel, efficiencyCsvName, efficiencyScope, toStudy, type EfficiencyRow } from '../../api/adapters';
 import { usePageMeta, useShellData } from '../../app/shellData';
 import { useApi } from '../../lib/useApi';
 import { Banner, Busy, Card, ErrorBanner, SkeletonCard, Stat, StateMessage, StatusBadge } from '../../components/ui';
@@ -45,9 +45,9 @@ export function Efficiency() {
       <div className="row toolbar-row">
         <RunSelect study={study} value={runId} onChange={(v) => set('run', v)} />
         <ModeSegment modes={modes} value={mode} onChange={(m) => set('thinking', m)} />
-        {rows.length ? (
+        {a ? (
           <span className="t-small t-secondary charts-note">
-            Mean generation throughput (filtered records){engines.length ? ` · engine ${engines.join(' · ')}` : ''}
+            Showing {a ? scopeLabel(analysisScope(a)) : 'scope not recorded'} · Mean throughput{engines.length ? ` · engine ${engines.join(' · ')}` : ''}
           </span>
         ) : null}
       </div>
@@ -88,6 +88,7 @@ export function Efficiency() {
     <>
       <h1 className="sr-only">Efficiency</h1>
       {toolbar}
+      {analysis.error ? <ErrorBanner error={analysis.error} onRetry={analysis.reload} what="Efficiency refresh" /> : null}
       {!hasEfficiencySuite ? (
         <Banner tone="info" title="This study has no efficiency suite">
           Speed below comes from per-task timings of the quality suites. Peak VRAM, offload and controlled speed runs need an efficiency suite (for example s6_efficiency) in the study.

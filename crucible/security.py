@@ -6,6 +6,7 @@ import hashlib
 import hmac
 import ipaddress
 import os
+import stat
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -26,6 +27,24 @@ def strip_private_seed_meta(meta: object) -> None:
 
 class PathContainmentError(PermissionError):
     """Raised when a relative path escapes its configured root directory."""
+
+
+def read_regular_bytes(path: Path, *, max_bytes: int | None = None) -> bytes:
+    """Capture one regular-file descriptor without following a final link or blocking."""
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode):
+            raise ValueError("input is not a regular file")
+        if max_bytes is not None and info.st_size > max_bytes:
+            raise ValueError("input exceeds the size limit")
+        with os.fdopen(fd, "rb", closefd=False) as stream:
+            data = stream.read() if max_bytes is None else stream.read(max_bytes + 1)
+        if max_bytes is not None and len(data) > max_bytes:
+            raise ValueError("input exceeds the size limit")
+        return data
+    finally:
+        os.close(fd)
 
 
 def hash_private_seed(

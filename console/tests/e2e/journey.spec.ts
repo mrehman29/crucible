@@ -16,6 +16,54 @@ test('mock-backed console opens the setup and analysis workflow', async ({ page 
 // shows the previous payload, so every label, link and export must describe that payload.
 const PRIVATE_RUN = '2026-12-12T09-30Z_private';
 
+for (const view of ['results', 'efficiency', 'comparisons', 'charts'] as const) {
+  for (const direction of ['pooled-to-run', 'run-to-pooled'] as const) {
+    test(`${view} independently retains scope through held, failed and recovered ${direction}`, async ({ page }) => {
+      const initialRun = direction === 'run-to-pooled' ? PRIVATE_RUN : null;
+      const nextRun = initialRun ? null : PRIVATE_RUN;
+      await page.goto(`/#/${view}/${SAMPLE_STUDY}${initialRun ? `?run=${encodeURIComponent(initialRun)}` : ''}`);
+      const initialLabel = initialRun ? `run ${initialRun}` : 'all runs pooled';
+      const nextLabel = nextRun ? `run ${nextRun}` : 'all runs pooled';
+      const scope = (label: string) => page.getByRole('main').getByText(new RegExp(label)).filter({ visible: true }).first();
+      await expect(scope(initialLabel)).toBeVisible();
+      const content = page.getByRole('main').locator(view === 'charts' ? 'svg.chart-svg' : 'table').first();
+      await expect(content).toBeVisible();
+      const before = await content.textContent();
+      let release!: () => void;
+      const held = new Promise<void>((resolve) => { release = resolve; });
+      let fail = true;
+      await page.route('**/api/analysis/**', async (route) => {
+        if (new URL(route.request().url()).searchParams.get('run_id') !== nextRun || !fail) return route.fallback();
+        await held;
+        return route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ detail: 'controlled refresh failure' }) });
+      });
+      const request = page.waitForRequest((req) => req.url().includes('/api/analysis/') && new URL(req.url()).searchParams.get('run_id') === nextRun);
+      await page.evaluate((run) => {
+        window.location.hash = `${window.location.hash.split('?')[0]}${run ? `?run=${encodeURIComponent(run)}` : ''}`;
+      }, nextRun);
+      await request;
+      await expect(scope(initialLabel)).toBeVisible();
+      expect(await content.textContent()).toBe(before);
+      const assertLinks = async () => {
+        for (const href of await page.getByRole('main').locator('a[href*="/comparisons/"], a[href*="/efficiency/"]').evaluateAll((links) => links.map((link) => link.getAttribute('href') ?? ''))) {
+          const url = new URL(href.replace(/^#/, ''), 'http://localhost');
+          expect(url.searchParams.get('run')).toBe(initialRun);
+        }
+      };
+      await assertLinks();
+      release();
+      await expect(page.getByRole('main').getByRole('alert').filter({ hasText: /refresh/ })).toBeVisible();
+      await expect(scope(initialLabel)).toBeVisible();
+      expect(await content.textContent()).toBe(before);
+      await assertLinks();
+      fail = false;
+      await page.getByRole('main').getByRole('button', { name: 'Retry', exact: true }).click();
+      await expect(scope(nextLabel)).toBeVisible();
+      await expect(page.getByRole('main').getByRole('alert').filter({ hasText: /refresh/ })).toHaveCount(0);
+    });
+  }
+}
+
 for (const outcome of ['held', 'failed'] as const) {
   test(`retained pooled analysis keeps its own scope while a run refetch is ${outcome}`, async ({ page }) => {
     test.setTimeout(60_000);

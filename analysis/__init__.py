@@ -2,11 +2,11 @@
 
 import hashlib
 import json
+import math
 from pathlib import Path
 from typing import Any
 
-from crucible.runner import atomic_write_json
-
+from ._io import atomic_write_json
 from .load import load_dataset
 from .stats import analyze_dataset
 
@@ -18,6 +18,19 @@ from .stats import analyze_dataset
 # TTFT means instead of aborting the analysis or producing an infinite mean. Estimators,
 # thresholds and finite-timing results are unchanged.
 ANALYSIS_VERSION = "wp6-analysis-v15"
+
+
+def _reject_nonfinite_constant(token: str) -> Any:
+    raise ValueError("cached analysis contains a nonfinite JSON constant")
+
+
+def _parse_finite_float(token: str) -> float:
+    value = float(token)
+    if not math.isfinite(value):
+        raise ValueError("cached analysis contains an unrepresentable JSON number")
+    return value
+
+
 # Analysis versions whose suite-row p-values use the task-cluster sign-flip test and whose
 # directional verdicts require the mean-score and exact-pass directions to agree. Reports
 # describe that method only for summaries that record one of these versions (v14 changed
@@ -125,8 +138,12 @@ def analyze_study(
     summary_path = dataset.analysis_dir / "summary.json"
     if not force and summary_path.is_file():
         try:
-            cached = json.loads(summary_path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
+            cached = json.loads(
+                summary_path.read_text(encoding="utf-8"),
+                parse_constant=_reject_nonfinite_constant,
+                parse_float=_parse_finite_float,
+            )
+        except (OSError, ValueError, RecursionError):
             cached = None
         if (
             isinstance(cached, dict)

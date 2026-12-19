@@ -82,7 +82,7 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 from urllib.parse import unquote
 
-from crucible.security import PathContainmentError, resolve_contained_path
+from crucible.security import PathContainmentError, read_regular_bytes, resolve_contained_path
 from crucible.service import ServiceContext
 from crucible.service import report_evidence as evidence
 from markdown_it import MarkdownIt
@@ -121,6 +121,22 @@ def _regular_file_inside(folder: Path, relative: str) -> Path:
     if not stat.S_ISREG(os.lstat(target).st_mode):
         raise BundleError(f"linked path {relative!r} is not a regular file")
     return target
+
+
+def _read_regular_inside(folder: Path, relative: str) -> bytes:
+    try:
+        _regular_file_inside(folder, relative)
+        # Open the lexical path: resolving again would hide a swapped final symlink.
+        return read_regular_bytes(folder / relative)
+    except (OSError, ValueError) as exc:
+        raise BundleError(f"cannot capture regular file {relative!r}: {exc}") from exc
+
+
+def _utf8(data: bytes, name: str) -> str:
+    try:
+        return data.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise BundleError(f"{name} is not UTF-8 Markdown") from exc
 
 
 _HTML_SPACE = " \t\n\r\f"
@@ -309,10 +325,10 @@ def _fact_section(
     must have exactly one section, verified by ``_verified_section``.
     """
     try:
-        fact_path = _regular_file_inside(folder, "fact_check.md")
+        fact_bytes = _read_regular_inside(folder, "fact_check.md")
     except BundleError as exc:
         raise BundleError("the report folder has no regular fact_check.md") from exc
-    sections = re.split(r"(?m)^## ([^\n]+)\n", fact_path.read_bytes().decode("utf-8"))
+    sections = re.split(r"(?m)^## ([^\n]+)\n", _utf8(fact_bytes, "fact_check.md"))
     bodies = [
         sections[index + 1].strip() + "\n"
         for index in range(1, len(sections) - 1, 2)
@@ -408,6 +424,16 @@ def _collect(
     report_path = Path(report)
     if not report_path.is_absolute():
         report_path = root / report_path
+    selected = report_path.absolute()
+    for ancestor in selected.parents:
+        if ancestor.resolve() == reports_dir:
+            lexical = selected.relative_to(ancestor)
+            current = ancestor
+            for part in lexical.parts:
+                current = current / part
+                if current.is_symlink():
+                    raise BundleError(f"selected report path {report!r} is a symlink")
+            break
     try:
         relative = report_path.resolve().relative_to(reports_dir)
     except ValueError as exc:
@@ -417,7 +443,7 @@ def _collect(
     folder = reports_dir.joinpath(*relative.parts[:-1])
     report_file = _regular_file_inside(folder, relative.parts[-1])
     # Read once: the links are parsed from exactly the bytes that are bundled.
-    report_bytes = report_file.read_bytes()
+    report_bytes = _read_regular_inside(folder, relative.parts[-1])
     try:
         markdown = report_bytes.decode("utf-8")
     except UnicodeDecodeError as exc:
@@ -439,7 +465,7 @@ def _collect(
     fact, payload, inventory = _fact_section(folder, template, relative.parts, report_bytes)
     _check_links(markdown, inventory)
     for path, digest in sorted(inventory.items()):
-        data = _regular_file_inside(folder, path).read_bytes()
+        data = _read_regular_inside(folder, path)
         if hashlib.sha256(data).hexdigest() != digest:
             raise BundleError(f"evidence file {path!r} does not match its inventory digest")
         files[path] = data
@@ -462,11 +488,17 @@ def _destination(raw: str | Path, flag: str) -> Path:
     text = os.fspath(raw)
     name = text.rsplit("/", 1)[-1]
     if not text or text.endswith("/") or name in {"", ".", ".."}:
-        raise BundleError(f"{flag} {text!r} names a directory; give the name of a new {flag[2:]}")
+        noun = "archive" if flag == "--out" else "review folder"
+        raise BundleError(f"{flag} {text!r} names a directory; give the name of a new {noun}")
     path = Path(text)
     parent = path.parent
     try:
         resolved = parent.resolve(strict=True)
+    except PermissionError as exc:
+        raise BundleError(
+            f"cannot access the folder for {flag} ({exc.strerror or exc}); "
+            "choose an accessible writable folder"
+        ) from exc
     except OSError:
         resolved = None
     if resolved is None or not resolved.is_dir():
@@ -483,6 +515,8 @@ def _exists(path: Path) -> bool:
         os.lstat(path)
     except FileNotFoundError:
         return False
+    except OSError as exc:
+        raise BundleError(f"cannot inspect {path} ({exc.strerror or exc})") from exc
     return True
 
 
@@ -507,6 +541,10 @@ def capture_review(root: Path, report: str, review_dir: str | Path) -> tuple[Pat
         target_dir.mkdir()  # never follows or replaces an existing entry
     except FileExistsError as exc:
         raise BundleError(f"{target_dir} already exists; choose a new review folder") from exc
+    except OSError as exc:
+        raise BundleError(
+            f"cannot create {target_dir} ({exc.strerror or exc}); choose a writable folder"
+        ) from exc
     created: list[Path] = [target_dir]
     try:
         for name in sorted(files):
@@ -568,7 +606,7 @@ def collect_review(
     if folder.is_symlink() or not folder.is_dir():
         raise BundleError(f"{review_dir} is not a review folder")
     try:
-        manifest_bytes = _regular_file_inside(folder, "MANIFEST.json").read_bytes()
+        manifest_bytes = _read_regular_inside(folder, "MANIFEST.json")
     except BundleError as exc:
         raise BundleError(f"{review_dir} has no MANIFEST.json") from exc
     if hashlib.sha256(manifest_bytes).hexdigest() != expected_manifest_sha256.strip().lower():
@@ -581,7 +619,7 @@ def collect_review(
         listed = manifest["files"]
         template = manifest["template"]
         report_parts = tuple(str(manifest["report"]).split("/"))
-    except (ValueError, KeyError, TypeError) as exc:
+    except (ValueError, KeyError, TypeError, RecursionError) as exc:
         raise BundleError(f"{review_dir} has no valid MANIFEST.json") from exc
     if (
         not isinstance(listed, dict)
@@ -593,10 +631,17 @@ def collect_review(
         raise BundleError(f"{review_dir} has an invalid MANIFEST.json")
     report_name = f"{template}.md"
     present: set[str] = set()
-    for current, dirs, names in os.walk(folder, followlinks=False):
+
+    def walk_error(exc: OSError) -> None:
+        raise BundleError("cannot walk review folder") from exc
+
+    for current, dirs, names in os.walk(folder, followlinks=False, onerror=walk_error):
         for name in dirs + names:
             entry = Path(current) / name
-            mode = os.lstat(entry).st_mode
+            try:
+                mode = os.lstat(entry).st_mode
+            except OSError as exc:
+                raise BundleError("cannot inspect review folder entry") from exc
             relative = entry.relative_to(folder).as_posix()
             if stat.S_ISLNK(mode):
                 raise BundleError(f"review folder entry {relative!r} is a symlink")
@@ -609,7 +654,7 @@ def collect_review(
         raise BundleError(f"the review folder does not match its manifest: {extra[0]!r}")
     files: dict[str, bytes] = {}
     for name, digest in sorted(listed.items()):
-        data = _regular_file_inside(folder, name).read_bytes()
+        data = _read_regular_inside(folder, name)
         if hashlib.sha256(data).hexdigest() != digest:
             raise BundleError(f"review file {name!r} does not match its manifest digest")
         files[name] = data
@@ -622,7 +667,7 @@ def collect_review(
             "from --expected-report-sha256)"
         )
     prefix = f"# Fact Check\n\n## {template}\n\n"
-    fact = files["FACT_CHECK.md"].decode("utf-8")
+    fact = _utf8(files["FACT_CHECK.md"], "FACT_CHECK.md")
     if not fact.startswith(prefix):
         raise BundleError("the review folder's FACT_CHECK.md is not bound to its report")
     # The same verification as a capture: digest line, canonical payload, marker, body
@@ -727,7 +772,12 @@ def _write_archive(
             info.mode = 0o444
             info.mtime = 0
             archive.addfile(info, io.BytesIO(files[name]))
-    fd, tmp_name = tempfile.mkstemp(dir=dest.parent, prefix=f".{dest.name}.", suffix=".tmp")
+    try:
+        fd, tmp_name = tempfile.mkstemp(dir=dest.parent, prefix=f".{dest.name}.", suffix=".tmp")
+    except OSError as exc:
+        raise BundleError(
+            f"cannot write in {dest.parent} ({exc.strerror or exc}); choose a writable folder"
+        ) from exc
     tmp = Path(tmp_name)
     try:
         with os.fdopen(fd, "wb") as handle:

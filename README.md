@@ -30,7 +30,7 @@ Add a model with one YAML file, define a pre-registered study in one folder, and
 
 Generated analysis, hypotheses, limitations and claim checks: [`docs/publications/quantduel/analysis-c37e84cb81fe/summary.md`](docs/publications/quantduel/analysis-c37e84cb81fe/summary.md) · [`docs/publications/quantduel/analysis-c37e84cb81fe/hypotheses.md`](docs/publications/quantduel/analysis-c37e84cb81fe/hypotheses.md) · [`docs/publications/quantduel/analysis-c37e84cb81fe/limitations.md`](docs/publications/quantduel/analysis-c37e84cb81fe/limitations.md) · [`docs/publications/quantduel/analysis-c37e84cb81fe/fact_check_publish.md`](docs/publications/quantduel/analysis-c37e84cb81fe/fact_check_publish.md).
 
-> **Historical publication.** This reviewed folder was generated with analysis method `wp6-analysis-v14` and the earlier fact-check format (a report-digest table, before reports carried a canonical evidence payload). It is kept byte for byte as reviewed and is not regenerated. The current Crucible (`wp6-analysis-v15`) only adds row identities, so its statistics and verdicts are the same, but a fresh analysis records a different inputs fingerprint, and `scripts/report_bundle.py` cannot bundle reports in the earlier format.
+> **Historical publication.** This reviewed folder was generated with analysis method `wp6-analysis-v14` and the earlier fact-check format (a report-digest table, before reports carried a canonical evidence payload). It is kept byte for byte as reviewed and is not regenerated. The current Crucible (`wp6-analysis-v15`) adds row identities and finite-telemetry safeguards; this publication's ordinary-data statistics and verdicts are unchanged, but a fresh analysis records a different inputs fingerprint, and `scripts/report_bundle.py` cannot bundle reports in the earlier format.
 
 ---
 
@@ -113,6 +113,12 @@ Preview and export vector (`SVG`), high-DPI (`PNG`), and social-square (`1080×1
 Generate `summary`, `leaderboard`, `hypotheses`, `limitations`, and `blog` Markdown artifacts. Key numeric claims are validated via JSON Pointer against `summary.json`—any mismatch blocks export (`HTTP 409`).
 
 > **Export .md is Markdown only:** a generated `summary` links companion chart files (`charts/<id>-<hash>.png`, content-addressed and never overwritten) that are written next to the report on the server but are not part of the Console download. To share a report with working chart links, generate it with the CLI and capture that exact generation with `uv run python scripts/report_bundle.py --report report/<study>/latest/summary.md --capture-review review/<study>-summary` (it prints the SHA-256 of the captured report and of its `MANIFEST.json`, which lists every captured file's digest; record both), review the captured folder, then pack it with `uv run python scripts/report_bundle.py --review review/<study>-summary --expected-report-sha256 <report sha256> --expected-manifest-sha256 <manifest sha256> --out <study>-report.tgz`, which refuses any file changed after capture. The bundle includes only the evidence files listed in that report generation's digest-bound fact-check section, refuses any other local link, and refuses a report whose fact-check digest does not match it (regenerate reports made by an older Crucible first). Do not archive the whole report folder: it keeps earlier reports' charts. See [`report/templates/README.md`](report/templates/README.md#chart-links).
+
+Direct report and captured-review inputs refuse selected symlinks and symlinked components
+beneath their permitted roots. Ancestor symlinks above those roots may resolve to the root;
+this does not protect against replacement of ancestor directories.
+Create the capture's parent folder first (for the example above, `mkdir -p review`);
+the review folder and final archive names must not already exist.
 
 ![Fact-Checked Reports](docs/screenshots/06-fact-checked-reports.png)
 
