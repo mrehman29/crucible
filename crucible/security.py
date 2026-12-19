@@ -29,6 +29,26 @@ class PathContainmentError(PermissionError):
     """Raised when a relative path escapes its configured root directory."""
 
 
+def regular_input_path(root: Path, ref: str) -> Path:
+    """Keep the selected leaf; refuse links below a trusted root before capture.
+
+    Root ancestors may be links. This is not a mutable-parent race sandbox.
+    """
+    rel = Path(ref)
+    if rel.is_absolute() or ".." in rel.parts or not rel.parts:
+        raise PathContainmentError("Invalid relative input path")
+    current = root.resolve()
+    for part in rel.parts:
+        current = current / part
+        try:
+            info = current.lstat()
+        except FileNotFoundError:
+            continue
+        if stat.S_ISLNK(info.st_mode):
+            raise PathContainmentError("Input path is a symlink")
+    return current
+
+
 def read_regular_bytes(path: Path, *, max_bytes: int | None = None) -> bytes:
     """Capture one regular-file descriptor without following a final link or blocking."""
     fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)

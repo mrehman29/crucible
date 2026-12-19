@@ -6,7 +6,9 @@ import math
 from pathlib import Path
 from typing import Any
 
-from ._io import atomic_write_json
+from crucible.security import read_regular_bytes
+
+from ._io import atomic_write_json, preflight_artifact_destinations
 from .load import load_dataset
 from .stats import analyze_dataset
 
@@ -96,11 +98,16 @@ def _inputs_fingerprint(
 
 
 def _charts_are_complete(analysis_dir: Path) -> bool:
+    from crucible.service.report_evidence import require_plain_json
+
     manifest_path = analysis_dir / "charts" / "manifest.json"
-    if not manifest_path.is_file():
-        return False
     try:
-        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        manifest = json.loads(
+            read_regular_bytes(manifest_path).decode("utf-8"),
+            parse_constant=_reject_nonfinite_constant,
+            parse_float=_parse_finite_float,
+        )
+        require_plain_json(manifest)
         charts = manifest["charts"]
         return all(
             analysis_dir.joinpath("charts", f"{chart['id']}{suffix}").is_file()
@@ -108,7 +115,7 @@ def _charts_are_complete(analysis_dir: Path) -> bool:
             if chart.get("status") == "ok"
             for suffix in (".png", ".svg", "_1080.png")
         )
-    except (OSError, TypeError, KeyError, ValueError):
+    except (OSError, TypeError, KeyError, ValueError, RecursionError):
         return False
 
 
@@ -136,13 +143,17 @@ def analyze_study(
         requested_run_id=run_id,
     )
     summary_path = dataset.analysis_dir / "summary.json"
-    if not force and summary_path.is_file():
+    preflight_artifact_destinations(dataset.analysis_dir, dataset.study_name, run_id)
+    if not force:
         try:
+            from crucible.service.report_evidence import require_plain_json
+
             cached = json.loads(
-                summary_path.read_text(encoding="utf-8"),
+                read_regular_bytes(summary_path).decode("utf-8"),
                 parse_constant=_reject_nonfinite_constant,
                 parse_float=_parse_finite_float,
             )
+            require_plain_json(cached)
         except (OSError, ValueError, RecursionError):
             cached = None
         if (

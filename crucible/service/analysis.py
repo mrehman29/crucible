@@ -11,7 +11,12 @@ from contextlib import contextmanager
 from typing import Any
 
 from crucible.registry import get_chart
-from crucible.security import PathContainmentError, resolve_contained_path
+from crucible.security import (
+    PathContainmentError,
+    read_regular_bytes,
+    regular_input_path,
+    resolve_contained_path,
+)
 from crucible.service import ServiceContext, ServiceError
 
 
@@ -66,6 +71,7 @@ def get_analysis(
     """Run or load the generic WP4 analysis for a study."""
     try:
         from analysis import analyze_study
+        from analysis._io import ArtifactDestinationError
         from analysis.load import AnalysisError, StudyNotFoundError
 
         from crucible.service.studies import _resolve_study_dir
@@ -84,6 +90,8 @@ def get_analysis(
             )
     except PathContainmentError as exc:
         raise ServiceError("Invalid study path", status_code=403) from exc
+    except ArtifactDestinationError as exc:
+        raise ServiceError(str(exc), status_code=409) from exc
     except AnalysisError as exc:
         # Typed, not text-matched: only a missing study is 404; an existing study whose
         # diagnostics say "not found" (for example a missing model file) is a 422.
@@ -113,6 +121,10 @@ def get_chart_bytes(ctx: ServiceContext, study: str, chart_id: str, ext: str) ->
         raise ServiceError(str(exc), status_code=404) from exc
     except PathContainmentError as exc:
         raise ServiceError("Invalid study path", status_code=403) from exc
+    except (OSError, ValueError, RecursionError) as exc:
+        raise ServiceError(
+            "Unsafe or invalid analysis summary; run analyze --force", status_code=409
+        ) from exc
     except Exception as exc:
         raise ServiceError(
             f"Chart {chart_id!r} failed for study {study!r}", status_code=500
@@ -132,22 +144,31 @@ def get_charts_zip(ctx: ServiceContext, study: str) -> bytes:
             raise ServiceError(
                 "Analysis charts are not available; run analyze first", status_code=404
             )
-        manifest = chart_dir / "manifest.json"
         allowed = None
-        if manifest.exists():
-            loaded = json.loads(manifest.read_text(encoding="utf-8"))
-            allowed = {
-                f"{item['id']}{suffix}"
-                for item in loaded.get("charts", [])
-                if item.get("status") == "ok"
-                for suffix in (".png", ".svg", "_1080.png")
-            }
+        try:
+            manifest_bytes = read_regular_bytes(regular_input_path(chart_dir, "manifest.json"))
+        except FileNotFoundError:
+            manifest_bytes = None
+        except (OSError, ValueError) as exc:
+            raise ServiceError("Unsafe chart manifest", status_code=409) from exc
+        if manifest_bytes is not None:
+            try:
+                from .report_evidence import require_plain_json
+
+                loaded = json.loads(manifest_bytes.decode("utf-8"))
+                require_plain_json(loaded)
+                allowed = {
+                    f"{item['id']}{suffix}"
+                    for item in loaded.get("charts", [])
+                    if item.get("status") == "ok"
+                    for suffix in (".png", ".svg", "_1080.png")
+                }
+            except (ValueError, RecursionError, TypeError, KeyError, AttributeError) as exc:
+                raise ServiceError("Invalid chart manifest", status_code=409) from exc
         files = sorted(
             path
             for path in chart_dir.iterdir()
-            if path.is_file()
-            and path.name != "manifest.json"
-            and (allowed is None or path.name in allowed)
+            if path.name != "manifest.json" and (allowed is None or path.name in allowed)
         )
         if not files:
             raise ServiceError("Analysis produced no chart files", status_code=500)
@@ -157,10 +178,14 @@ def get_charts_zip(ctx: ServiceContext, study: str) -> bytes:
                 info = zipfile.ZipInfo(path.name)
                 info.date_time = (1980, 1, 1, 0, 0, 0)
                 info.compress_type = zipfile.ZIP_DEFLATED
-                archive.writestr(info, path.read_bytes())
-            if manifest.exists():
+                try:
+                    data = read_regular_bytes(regular_input_path(chart_dir, path.name))
+                except (OSError, ValueError) as exc:
+                    raise ServiceError("Unsafe chart file", status_code=409) from exc
+                archive.writestr(info, data)
+            if manifest_bytes is not None:
                 info = zipfile.ZipInfo("manifest.json")
                 info.date_time = (1980, 1, 1, 0, 0, 0)
                 info.compress_type = zipfile.ZIP_DEFLATED
-                archive.writestr(info, manifest.read_bytes())
+                archive.writestr(info, manifest_bytes)
         return buf.getvalue()

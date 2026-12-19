@@ -16,7 +16,12 @@ from crucible.metrics import (
     unsupported_metric_message,
 )
 
-from ._io import atomic_write_json, atomic_write_text, strict_json_text
+from ._io import (
+    atomic_write_json,
+    atomic_write_text,
+    preflight_artifact_destinations,
+    strict_json_text,
+)
 from .load import AnalysisError, Dataset
 
 BOOTSTRAP_RESAMPLES = 10_000
@@ -1247,6 +1252,7 @@ def analyze_dataset(
     "run_id": ...}``), additive metadata written in the same atomic publication. The scope is
     what was asked for; ``run_id`` stays the run that supplied the data.
     """
+    preflight_artifact_destinations(dataset.analysis_dir, dataset.study_name, requested_run_id)
     records = list(dataset.records)
     groups: dict[tuple[str, bool, str], list[dict[str, Any]]] = defaultdict(list)
     for row in records:

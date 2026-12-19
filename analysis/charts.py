@@ -12,7 +12,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from crucible.registry import register_chart
-from crucible.security import resolve_contained_path
+from crucible.security import read_regular_bytes, regular_input_path, resolve_contained_path
 from matplotlib.figure import Figure
 
 from ._io import atomic_write_bytes, atomic_write_text
@@ -32,10 +32,11 @@ PALETTE = ("#165DFF", "#E35D6A", "#16A085", "#8E6BBE", "#F39C12", "#34495E")
 
 
 def _summary(results_dir: Path, study: str) -> dict[str, Any]:
-    path = resolve_contained_path(results_dir, f"{study}/analysis/summary.json")
-    if not path.is_file():
-        raise FileNotFoundError(f"Analysis summary not found for {study!r}")
-    loaded = json.loads(path.read_text(encoding="utf-8"))
+    from crucible.service.report_evidence import require_plain_json
+
+    path = regular_input_path(results_dir, f"{study}/analysis/summary.json")
+    loaded = json.loads(read_regular_bytes(path).decode("utf-8"))
+    require_plain_json(loaded)
     if not isinstance(loaded, dict):
         raise ValueError("analysis summary must be an object")
     return loaded

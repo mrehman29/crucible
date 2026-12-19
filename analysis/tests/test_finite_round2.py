@@ -146,6 +146,11 @@ def test_nonfinite_v15_cache_recomputed_and_lenient_mutation(tmp_path, monkeypat
     json.loads(target.read_text(), parse_constant=lambda token: pytest.fail(token))
     target.write_text(planted)
     monkeypatch.setattr(analysis, "_reject_nonfinite_constant", lambda token: math.inf)
+    # Round3 adds a second strictness gate after captured-cache parsing. Restore both
+    # lenient gates to model the original unsafe reuse rather than weakening the control.
+    from crucible.service import report_evidence
+
+    monkeypatch.setattr(report_evidence, "require_plain_json", lambda value: None)
     assert "bad" in analysis.analyze_study(study="fixture")
 
 

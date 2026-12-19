@@ -16,7 +16,12 @@ from jinja2.loaders import split_template_path
 
 from crucible.config import load_raw_yaml
 from crucible.runner import validate_run_id
-from crucible.security import PathContainmentError, read_regular_bytes, resolve_contained_path
+from crucible.security import (
+    PathContainmentError,
+    read_regular_bytes,
+    regular_input_path,
+    resolve_contained_path,
+)
 from crucible.service import ServiceContext, ServiceError
 from crucible.service import report_evidence as evidence
 from crucible.service.analysis import analysis_lock, publication_lock
@@ -255,7 +260,7 @@ _table_cell = evidence.table_cell
 
 def _read_template_bytes(path: Path) -> bytes:
     """Read one template file. Called once per template name per generation."""
-    return path.read_bytes()
+    return read_regular_bytes(path)
 
 
 class _CapturedTemplates(BaseLoader):
@@ -274,12 +279,17 @@ class _CapturedTemplates(BaseLoader):
 
     def get_source(self, environment: Environment, template: str) -> tuple[str, str | None, Any]:
         if template not in self.sources:
-            path = self.directory.joinpath(*split_template_path(template))
             try:
+                path = regular_input_path(self.directory, "/".join(split_template_path(template)))
                 data = _read_template_bytes(path)
-            except OSError as exc:
+                source = data.decode("utf-8")
+            except FileNotFoundError as exc:
                 raise TemplateNotFound(template) from exc
-            self.sources[template] = data.decode("utf-8")
+            except (OSError, ValueError, TemplateNotFound) as exc:
+                raise ServiceError(
+                    f"Unsafe or invalid report template {template!r}", status_code=422
+                ) from exc
+            self.sources[template] = source
             self.digests[template] = evidence.sha256_hex(data)
         return self.sources[template], None, lambda: True
 
@@ -370,14 +380,19 @@ def _generate_report(
         )
     except PathContainmentError as exc:
         raise ServiceError("Invalid analysis path", status_code=403) from exc
-    summary_path = analysis_dir / "summary.json"
-    if not summary_path.is_file():
-        raise ServiceError("Analysis summary is incomplete", status_code=409)
+    command = f"crucible analyze --study {study_dir.name}"
+    if run_id is not None:
+        command += f" --run-id {effective_run}"
+    command += " --force"
     try:
-        summary = json.loads(summary_path.read_text(encoding="utf-8"))
+        summary_path = regular_input_path(analysis_dir, "summary.json")
+        summary = json.loads(read_regular_bytes(summary_path).decode("utf-8"))
         evidence.require_plain_json(summary)
     except (OSError, ValueError, RecursionError) as exc:
-        raise ServiceError("Analysis summary is incomplete", status_code=409) from exc
+        raise ServiceError(
+            f"Analysis summary is incomplete; re-run `{command}` and regenerate the report",
+            status_code=409,
+        ) from exc
     required = {
         "study",
         "run_id",
@@ -802,9 +817,12 @@ def get_report(ctx: ServiceContext, study: str, file_rel: str) -> str:
     if not root.exists():
         raise ServiceError(f"No reports found for study {study_dir.name!r}", status_code=404)
     try:
-        target = resolve_contained_path(root, file_rel)
+        target = regular_input_path(root, file_rel)
     except PathContainmentError as exc:
         raise ServiceError("Invalid report path", status_code=403) from exc
-    if not target.is_file():
-        raise ServiceError("Report file not found", status_code=404)
-    return target.read_text(encoding="utf-8")
+    try:
+        return read_regular_bytes(target).decode("utf-8")
+    except FileNotFoundError as exc:
+        raise ServiceError("Report file not found", status_code=404) from exc
+    except (OSError, ValueError) as exc:
+        raise ServiceError("Unsafe or invalid report file", status_code=409) from exc

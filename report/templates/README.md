@@ -226,3 +226,20 @@ SHA-256 equals the digest its `fact_check.md` section records, and add the folde
 explicitly. A later regeneration writes only to `report/`, so it can never modify a
 published copy. To share one report as an archive, use the capture and bundle workflow
 above on the runtime generation, not on the published folder.
+
+## Input identity boundary
+
+Report summaries, cached summaries, chart summaries, previews and ZIP inputs use
+single regular-file descriptor captures. Unsafe replaceable caches recompute; unsafe report
+inputs refuse with typed errors. Templates and native include/import/extends sources
+are captured once per name; only a genuinely missing source is TemplateNotFound.
+Links beneath the template root are refused; root ancestors may be links.
+No new summary/template size limit is imposed. Existing caveat/sidecar limits remain.
+Before analysis writes any artifact, occupied nonregular, nonsymlink summary/Markdown/
+chart-manifest destinations are refused with 409 and a scope-preserving recovery command.
+Missing destinations and symlinks retain atomic entry replacement, never target writes.
+
+Selected external report aliases into descendants are refused. A configured report
+root link or ancestor alias to the root or its ancestors is permitted, but linked
+study/run/leaf components below it are not. These checks do not make mutable-parent
+races safe or serialized multi-file publication atomic.

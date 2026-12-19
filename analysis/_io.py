@@ -4,9 +4,42 @@ from __future__ import annotations
 
 import json
 import os
+import stat
 import tempfile
 from contextlib import suppress
 from pathlib import Path
+
+from .load import AnalysisError
+
+
+class ArtifactDestinationError(AnalysisError):
+    """Static occupied analysis destination refusal (not atomic multiwrite safety)."""
+
+
+def preflight_artifact_destinations(directory: Path, study: str, run_id: str | None) -> None:
+    command = f"crucible analyze --study {study}"
+    if run_id is not None:
+        command += f" --run-id {run_id}"
+    command += " --force"
+    for name in (
+        "summary.json",
+        "leaderboard.md",
+        "hypotheses.md",
+        "surprises.md",
+        "charts/manifest.json",
+    ):
+        try:
+            mode = (directory / name).lstat().st_mode
+        except FileNotFoundError:
+            continue
+        except OSError as exc:
+            raise ArtifactDestinationError(
+                f"Cannot inspect analysis destination {name}; re-run `{command}`"
+            ) from exc
+        if not (stat.S_ISREG(mode) or stat.S_ISLNK(mode)):
+            raise ArtifactDestinationError(
+                f"Analysis destination {name} is not a regular file; re-run `{command}`"
+            )
 
 
 def atomic_write_bytes(path: Path, data: bytes) -> None:

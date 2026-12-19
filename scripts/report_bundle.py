@@ -425,18 +425,24 @@ def _collect(
     if not report_path.is_absolute():
         report_path = root / report_path
     selected = report_path.absolute()
-    for ancestor in selected.parents:
-        if ancestor.resolve() == reports_dir:
-            lexical = selected.relative_to(ancestor)
-            current = ancestor
-            for part in lexical.parts:
-                current = current / part
-                if current.is_symlink():
-                    raise BundleError(f"selected report path {report!r} is a symlink")
-            break
     try:
+        if ".." in selected.parts:
+            raise BundleError("selected report path contains traversal")
+        current = Path(selected.anchor)
+        below_root = False
+        for part in selected.parts[1:]:
+            current = current / part
+            info = current.lstat()
+            if stat.S_ISLNK(info.st_mode):
+                target = current.resolve(strict=True)
+                if below_root or (target != reports_dir and target not in reports_dir.parents):
+                    raise BundleError(f"selected report path {report!r} is a symlink")
+            if current.resolve(strict=True) == reports_dir:
+                below_root = True
         relative = report_path.resolve().relative_to(reports_dir)
-    except ValueError as exc:
+    except BundleError:
+        raise
+    except (OSError, RuntimeError, ValueError) as exc:
         raise BundleError(f"{report} is not inside the reports folder {reports_dir}") from exc
     if report_path.suffix != ".md" or len(relative.parts) != 3:
         raise BundleError("select a generated report: report/<study>/<run>/<template>.md")
