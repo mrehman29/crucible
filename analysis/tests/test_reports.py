@@ -1688,13 +1688,17 @@ def test_runtime_report_root_tracks_only_templates() -> None:
             capture_output=True,
             check=True,
         ).stdout
-        listed = [path for path in output.decode("utf-8").split("\0") if path]
+        listed = [
+            path.decode("utf-8", errors="surrogateescape") for path in output.split(b"\0") if path
+        ]
     except (OSError, subprocess.CalledProcessError):
         pytest.skip("not a git checkout")
     assert listed, "expected tracked report templates"
     # Every report/<study>/<run>/ path (charts, latest, release ...) is a legal runtime
     # destination, so no curated file may be tracked there.
-    assert [path for path in listed if not path.startswith("report/templates/")] == []
+    assert [
+        path for path in output.split(b"\0") if path and not path.startswith(b"report/templates/")
+    ] == []
 
 
 def test_published_quantduel_generation_is_self_consistent() -> None:
@@ -2241,11 +2245,13 @@ def test_private_canary_text_never_enters_the_payload_or_manifest(
     shutil.copytree(REPO_ROOT / "studies", tmp_path / "studies")
     records = [
         result(label=label, score=score).model_copy(
-            update={"study": "_ci_smoke", "prompt": f"{canary} prompt"}
+            update={"study": "_ci_smoke", "meta": {"canary": f"{canary} prompt"}}
         )
         for label, score in (("A", 1.0), ("B", 0.5))
     ]
-    write_jsonl(tmp_path / "results/_ci_smoke/raw/run1/results.jsonl", records)
+    raw_path = tmp_path / "results/_ci_smoke/raw/run1/results.jsonl"
+    write_jsonl(raw_path, records)
+    assert canary in raw_path.read_text(encoding="utf-8")
     templates = _copy_templates(tmp_path)
     limitations = templates / "limitations.md.j2"
     limitations.write_text(

@@ -2,6 +2,8 @@
 
 import functools
 import multiprocessing
+import queue
+import threading
 import time
 import traceback
 
@@ -39,10 +41,27 @@ def bounded_call(action, *, timeout=12):
             remaining = deadline - time.monotonic()
             if remaining <= 0 or not parent.poll(remaining):
                 raise AssertionError(f"IO child deadline exceeded; consumer readiness={ready!r}")
-            try:
-                kind, payload = parent.recv()
-            except EOFError as exc:
-                raise AssertionError("IO child exited without a completed assertion") from exc
+            received: queue.Queue[tuple[str, object] | BaseException] = queue.Queue(maxsize=1)
+
+            def receive(received=received) -> None:
+                try:
+                    received.put(parent.recv())
+                except BaseException as exc:
+                    received.put(exc)
+
+            thread = threading.Thread(target=receive, daemon=True)
+            thread.start()
+            thread.join(max(0, deadline - time.monotonic()))
+            if thread.is_alive():
+                raise AssertionError(f"IO child deadline exceeded; consumer readiness={ready!r}")
+            message = received.get_nowait()
+            if isinstance(message, BaseException):
+                if isinstance(message, EOFError):
+                    raise AssertionError(
+                        "IO child exited without a completed assertion"
+                    ) from message
+                raise message
+            kind, payload = message
             if kind == "ready":
                 ready.append(payload)
             elif kind == "failure":

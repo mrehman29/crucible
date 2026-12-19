@@ -1,0 +1,452 @@
+# ruff: noqa
+# Source: f4d0e50:crucible/service/reports.py
+def _generate_report(
+    ctx: ServiceContext,
+    study: str,
+    *,
+    template: str = "summary",
+    run_id: str | None = None,
+    ack_wording: bool = False,
+) -> dict[str, Any]:
+    """Render a selected generic template only after analysis and fact checks pass."""
+    selected = next((item for item in _TEMPLATES if item["id"] == template), None)
+    if selected is None:
+        raise ServiceError(f"Unknown report template {template!r}", status_code=422)
+    study_dir = _resolve_study_dir(ctx.resolved_studies_dir(), study, field="study")
+    if run_id is not None:
+        try:
+            effective_run = validate_run_id(run_id)
+        except ValueError as exc:
+            raise ServiceError(str(exc), status_code=422) from exc
+    else:
+        effective_run = "latest"
+    try:
+        analysis_dir = resolve_contained_path(
+            ctx.resolved_results_dir(), f"{study_dir.name}/analysis"
+        )
+    except PathContainmentError as exc:
+        raise ServiceError("Invalid analysis path", status_code=403) from exc
+    summary_path = analysis_dir / "summary.json"
+    if not summary_path.is_file():
+        raise ServiceError("Analysis summary is incomplete", status_code=409)
+    try:
+        summary = json.loads(summary_path.read_text(encoding="utf-8"))
+        evidence.require_plain_json(summary)
+    except (OSError, ValueError, RecursionError) as exc:
+        raise ServiceError("Analysis summary is incomplete", status_code=409) from exc
+    required = {
+        "study",
+        "run_id",
+        "stub",
+        "total_results",
+        "leaderboard",
+        "comparisons",
+        "hypotheses",
+        "charts",
+    }
+    if not isinstance(summary, dict) or not required <= set(summary) or summary.get("stub"):
+        raise ServiceError("Analysis summary is incomplete", status_code=409)
+    # Provenance shapes first: nothing below may hash, look up, render or write them unchecked.
+    _validate_provenance(summary, study_dir.name, run_id and effective_run)
+    if run_id is not None and summary.get("run_id") != effective_run:
+        raise ServiceError(
+            "Requested run_id does not match persisted analysis; re-analyse with --run-id",
+            status_code=409,
+        )
+    # The requested scope, when recorded, decides which reports this analysis may produce.
+    # ``run_id`` is only the run that supplied the data: a pooled analysis of a study with
+    # one run has it too, and that does not make the analysis run-scoped.
+    scope = summary.get("requested_scope")
+    if run_id is not None:
+        if scope is None:
+            raise ServiceError(
+                "The persisted analysis does not record its requested scope (it predates "
+                f"this Crucible); re-analyse with `crucible analyze --study {study_dir.name} "
+                f"--run-id {effective_run} --force` before a run-scoped report",
+                status_code=409,
+            )
+        if scope != {"kind": "run", "run_id": effective_run}:
+            raise ServiceError(
+                f"The persisted analysis was requested for {_scope_text(scope)}, not run "
+                f"{effective_run!r}; re-analyse with `crucible analyze --study "
+                f"{study_dir.name} --run-id {effective_run} --force`",
+                status_code=409,
+            )
+    elif scope is not None and scope.get("kind") == "run":
+        raise ServiceError(
+            f"The persisted analysis was requested for {_scope_text(scope)}, not all runs "
+            f"pooled; re-analyse with `crucible analyze --study {study_dir.name} --force` "
+            f"for a pooled report, or generate this run's report with `--run-id "
+            f"{scope['run_id']}`",
+            status_code=409,
+        )
+    from analysis import CURRENT_METHOD_VERSIONS
+
+    # Commands that reproduce this report's scope: the validated request only.
+    scope_args = f" --run-id {effective_run}" if run_id is not None else ""
+
+    def report_command(name: str) -> str:
+        return f"crucible report --study {study_dir.name} --template {name}{scope_args}"
+
+    analyze_command = f"crucible analyze --study {study_dir.name}{scope_args} --force"
+    if scope is None:
+        scope_label = "an unrecorded scope"
+    elif scope["kind"] == "pooled":
+        scope_label = "all runs pooled"
+    else:
+        scope_label = f"run `{scope['run_id']}`"
+
+    # Describe the current inference method only for an analysis that records it.
+    method_current = summary.get("analysis_version") in CURRENT_METHOD_VERSIONS
+    _, study_yaml = load_raw_yaml(study_dir / "study.yaml")
+    claims: list[dict[str, Any]] = []
+    wording_terms = re.compile(r"\b(better|wins|outperforms|faster)\b", re.I)
+
+    def fact(claim: str, pointer: str, value: Any, display: str | None = None) -> Any:
+        claims.append({"claim": claim, "source": pointer, "value": value})
+        # Fact values are checked by pointer; do not scan digits inside their
+        # rendered representation as separate prose claims (for example, a
+        # numeric task id in the fact-checked surprises block). ``display`` only
+        # changes how the checked value is shown (for example, rounded).
+        shown = value if display is None else display
+        return f"{prose_sentinel}{shown}{prose_sentinel}"
+
+    prose_sentinel = "\x1eSTUDY_PROSE\x1e"
+
+    def text(value: Any) -> str:
+        return f"{prose_sentinel}{value}{prose_sentinel}"
+
+    # One template folder per generation, every template read once (see _CapturedTemplates).
+    loader = _CapturedTemplates(_template_dir(ctx))
+    env = Environment(loader=loader, undefined=StrictUndefined, autoescape=False)
+    env.filters["text"] = text
+    # Text inside a Markdown table cell: pipes escaped and line breaks flattened, so a label
+    # such as ``A|B`` cannot add a column. Display only; fact pointers keep the raw values.
+    env.filters["cell"] = lambda value: text(_table_cell(value))
+
+    caveats_rel = f"studies/{study_dir.name}/{STUDY_CAVEATS_FILENAME}"
+    authored_numbers: list[str] = []
+    caveat_rows: list[dict[str, Any]] = []
+    caveats_read: list[str | None] = []
+    # The caveat binding as this generation evaluated it (None: no template rendered them).
+    caveat_state: dict[str, Any] = {}
+
+    def study_caveats(after_limitations: bool = True) -> str:
+        # Rendered only where a template asks for it, so its facts land in that
+        # template's fact check and nowhere else. The file is also read (and validated)
+        # only then, so a broken limitations.md cannot block a template without caveats.
+        if not caveats_read:
+            caveats_read.append(read_study_caveats(study_dir))
+        caveats_source = caveats_read[0]
+        if caveats_source is None:
+            caveat_state.update(source_sha256=None, bound_inputs_fingerprint=None, status="absent")
+            return ""
+        bound, body = split_caveats_binding(caveats_source)
+        current = summary.get("inputs_fingerprint")
+        caveat_state.update(
+            source_sha256=evidence.sha256_hex(caveats_source.encode("utf-8")),
+            bound_inputs_fingerprint=bound,
+            status="applied" if bound is not None and bound == current else "omitted",
+        )
+        if bound is None or bound != current:
+            # Caveats describe one analysis snapshot; never apply them to other data. The
+            # generic limitations and the rest of the report are still produced.
+            # The requested scope (never the run that supplied the data).
+            scope = scope_label
+            if bound is None:
+                reason = "they are not bound to an analysis snapshot"
+                note = (
+                    f"The study-specific caveats in `{caveats_rel}` are omitted because they "
+                    "do not name the analysis snapshot they describe (no `inputs_fingerprint` "
+                    "front matter)."
+                )
+            else:
+                reason = "they describe a different analysis snapshot"
+                note = (
+                    f"The study-specific caveats in `{caveats_rel}` are omitted because they "
+                    f"describe the analysis snapshot with inputs fingerprint `{bound}`, while "
+                    f"this report's analysis ({scope}) has inputs fingerprint "
+                    f"`{current if current is not None else 'unknown'}`."
+                )
+            caveat_rows.append(
+                {
+                    "claim": "Study-specific caveats",
+                    "source": caveats_rel,
+                    "value": f"omitted: {reason}",
+                    "status": "omitted",
+                }
+            )
+            tail = (
+                " The generic limitations above still apply to this report."
+                if after_limitations
+                else " For the generic limitations, generate the limitations template for "
+                f"the same analysis: `{report_command('limitations')}`."
+            )
+            return text(note + tail)
+        rendered, numbers = _render_caveats(body, summary, fact, text, prose_sentinel)
+        authored_numbers.extend(numbers)
+        caveat_rows.append(
+            {
+                "claim": "Study-specific caveats",
+                "source": caveats_rel,
+                "value": f"applied: bound to inputs fingerprint {bound}",
+                "status": "applied",
+            }
+        )
+        return rendered
+
+    # Companion PNGs, keyed by their content-addressed file name.
+    linked_charts: dict[str, bytes] = {}
+    listed_charts = {str(item) for item in summary.get("charts", [])}
+
+    def chart_link(chart_id: Any) -> str:
+        # Each linked chart is rendered here from this same persisted summary and named by
+        # its content hash, so the link pins the exact evidence this report was checked
+        # against: a later report never rewrites the file an earlier report points to.
+        chart = str(chart_id)
+        if chart not in listed_charts or not _CHART_ID.fullmatch(chart):
+            raise ServiceError(f"Unknown chart {chart!r} in analysis summary", status_code=409)
+        from analysis.charts import render_chart
+
+        try:
+            data = render_chart(
+                study=study_dir.name,
+                chart_id=chart,
+                ext="png",
+                results_dir=ctx.resolved_results_dir(),
+                summary=summary,
+            )
+        except (FileNotFoundError, ValueError, KeyError) as exc:
+            raise ServiceError(
+                f"Chart {chart!r} could not be rendered from the analysis summary",
+                status_code=409,
+            ) from exc
+        name = f"{chart}-{hashlib.sha256(data).hexdigest()[:16]}.png"
+        linked_charts[name] = data
+        return f"{REPORT_CHART_DIR}/{name}"
+
+    def render(name: str, *, standalone: bool = True) -> str:
+        # ``standalone`` is False when a template is included in another (the summary), so
+        # a section the host report already carries (study caveats) is not repeated.
+        loaded = env.get_template(f"{name}.md.j2")
+        return loaded.render(
+            standalone=standalone,
+            study=study_yaml,
+            summary=summary,
+            analysis=summary,
+            fact=fact,
+            include_file=include_file,
+            text=text,
+            study_caveats=study_caveats,
+            chart_link=chart_link,
+            method_current=method_current,
+            analyze_command=analyze_command,
+        )
+
+    def include_file(identifier: str) -> str:
+        if identifier in {"leaderboard", "limitations", "hypotheses"}:
+            return render(identifier, standalone=False)
+        return ""
+
+    raw_content = render(template)
+    if scope is None:
+        # A legacy analysis that predates recorded scopes (pooled requests only: a run-scoped
+        # report was refused above). Say so instead of inferring a scope from its run id.
+        raw_content = (
+            text(
+                "> **Scope not recorded.** This analysis does not record its requested scope, "
+                "so this report cannot confirm that it describes all runs pooled; re-run "
+                f"`{analyze_command}` to record it."
+            )
+            + "\n\n"
+            + raw_content
+        )
+    content = raw_content.replace(prose_sentinel, "")
+    # Producer-owned provenance, whatever the template displays: every section checks the
+    # inputs fingerprint, and the run id when the summary records one. They are fact rows
+    # of the evidence payload, which must hold them (and agree with them), so the payload,
+    # its marker and the bundle manifest always name the exact analysis snapshot.
+    checked = {claim["source"] for claim in claims}
+    if "/inputs_fingerprint" not in checked:
+        claims.append(
+            {
+                "claim": "Inputs fingerprint (report provenance)",
+                "source": "/inputs_fingerprint",
+                "value": summary["inputs_fingerprint"],
+            }
+        )
+    if summary.get("run_id") is not None and "/run_id" not in checked:
+        claims.append(
+            {
+                "claim": "Run id (report provenance)",
+                "source": "/run_id",
+                "value": summary["run_id"],
+            }
+        )
+    facts = _fact_rows(summary, claims)
+    facts.extend(caveat_rows)
+    if authored_numbers:
+        facts.append(
+            {
+                "claim": "Study-authored caveat numbers (not in summary.json)",
+                "source": caveats_rel,
+                "value": ", ".join(dict.fromkeys(authored_numbers)),
+                "status": "authored",
+            }
+        )
+    prose_stripped = re.sub(
+        re.escape(prose_sentinel) + r".*?" + re.escape(prose_sentinel), "", raw_content, flags=re.S
+    )
+    if wording_terms.search(content):
+        facts.append(
+            {"claim": "Comparative wording", "source": "", "value": "", "status": "wording"}
+        )
+
+    def numeric_values(value: Any) -> set[str]:
+        numbers: set[str] = set()
+        pending = [value]
+        while pending:
+            item = pending.pop()
+            if isinstance(item, (int, float)) and not isinstance(item, bool):
+                numbers.add(str(item))
+            elif isinstance(item, dict):
+                pending.extend(item.values())
+            elif isinstance(item, list):
+                pending.extend(item)
+        return numbers
+
+    tracked_numbers = numeric_values(summary)
+    untracked = [
+        token
+        for token in re.findall(r"(?<![A-Za-z])[0-9]+(?:\.[0-9]+)?", prose_stripped)
+        if token not in tracked_numbers and token not in {"0", "1", "95"}
+    ]
+    if untracked:
+        facts.append(
+            {
+                "claim": "Untracked numeric claim",
+                "source": "",
+                "value": untracked[0],
+                "status": "mismatch",
+            }
+        )
+    if any(row["status"] == "mismatch" for row in facts):
+        raise ServiceError("Report blocked: fact_check mismatch", status_code=409)
+    if any(row["status"] == "wording" for row in facts) and not ack_wording:
+        raise ServiceError("Report blocked: unacknowledged wording issue", status_code=409)
+    # The canonical evidence payload, built and verified before anything is written. The
+    # report is ``body + "\n" + marker`` and the marker is the payload's SHA-256, so the
+    # payload binds the exact body bytes, and the sidecar section is its rendering.
+    body = (content if content.endswith("\n") else content + "\n").encode("utf-8")
+    payload = {
+        "format": evidence.EVIDENCE_FORMAT,
+        "study": study_dir.name,
+        "template": template,
+        "report": selected["filename"],
+        "output": effective_run,
+        "requested_scope": scope,
+        "run_id": summary.get("run_id"),
+        "inputs_fingerprint": summary["inputs_fingerprint"],
+        "analysis_version": summary.get("analysis_version"),
+        "report_body_sha256": evidence.sha256_hex(body),
+        "template_sources": dict(sorted(loader.digests.items())),
+        "caveats": dict(caveat_state) if caveat_state else None,
+        "facts": [
+            {key: row.get(key) for key in ("claim", "source", "value", "expected", "status")}
+            for row in facts
+        ],
+        "inventory": [
+            {"path": f"{REPORT_CHART_DIR}/{name}", "sha256": evidence.sha256_hex(data)}
+            for name, data in sorted(linked_charts.items())
+        ],
+    }
+    try:
+        payload_raw = evidence.canonical_bytes(payload)
+    except (TypeError, ValueError) as exc:
+        raise ServiceError(
+            "Report blocked: a checked fact is not finite JSON (for example NaN or Infinity "
+            f"in summary.json), so its evidence cannot be recorded; re-run `{analyze_command}` "
+            "and regenerate the report",
+            status_code=409,
+        ) from exc
+    try:
+        payload = evidence.parse_payload(payload_raw)
+        report_bytes = evidence.join_report(body, evidence.sha256_hex(payload_raw))
+    except evidence.EvidenceError as exc:
+        raise ServiceError(f"Report blocked: {exc}", status_code=409) from exc
+    try:
+        out_path = resolve_contained_path(
+            ctx.resolved_reports_dir(), f"{study_dir.name}/{effective_run}/{selected['filename']}"
+        )
+    except PathContainmentError as exc:
+        raise ServiceError("Invalid report output path", status_code=403) from exc
+    from analysis._io import atomic_write_bytes, atomic_write_text
+
+    # One publication at a time per study: charts, report and the shared fact_check.md
+    # sidecar are written together, so a concurrent writer of another template cannot read
+    # the old sidecar and drop this section (or the reverse).
+    with publication_lock(ctx, study_dir.name):
+        fact_path = out_path.parent / "fact_check.md"
+        try:
+            existing = read_regular_bytes(fact_path, max_bytes=16 * 1024 * 1024).decode("utf-8")
+        except FileNotFoundError:
+            existing = "# Fact Check\n"
+        except (OSError, ValueError) as exc:
+            raise ServiceError(
+                "Report blocked: existing fact_check.md cannot be captured as regular UTF-8",
+                status_code=409,
+            ) from exc
+        if linked_charts:
+            # Confine the folder and every destination to this report's own folder (out_path
+            # was already validated against the reports root) before any write: a `charts` or
+            # chart-file symlink leading anywhere else, a sibling report included, is refused.
+            report_dir = out_path.parent
+            # First, before anything is resolved: no symlink at the chart folder or at any chart
+            # file, even one pointing at an identical file inside the folder. Resolution would
+            # hide the link, and the shareable bundle refuses linked paths, so a report written
+            # through one could never be bundled.
+            lexical_dir = report_dir / REPORT_CHART_DIR
+            if lexical_dir.is_symlink() or any(
+                (lexical_dir / name).is_symlink() for name in linked_charts
+            ):
+                raise ServiceError("Report chart paths must not be symlinks", status_code=403)
+            try:
+                chart_dir = resolve_contained_path(report_dir, REPORT_CHART_DIR)
+                chart_paths = {
+                    name: resolve_contained_path(report_dir, f"{REPORT_CHART_DIR}/{name}")
+                    for name in linked_charts
+                }
+                if not all(path.parent == chart_dir for path in chart_paths.values()):
+                    raise PathContainmentError("Chart file resolves outside the chart folder")
+            except PathContainmentError as exc:
+                raise ServiceError("Invalid report chart path", status_code=403) from exc
+            chart_dir.mkdir(parents=True, exist_ok=True)
+            for name, data in linked_charts.items():
+                _write_once(chart_paths[name], data)
+        atomic_write_bytes(out_path, report_bytes)
+        # Bound to the exact report bytes just written (the report does not contain the fact
+        # check, so there is no circular digest); the rest is rendered from the payload.
+        section = evidence.render_section(
+            selected["filename"], evidence.sha256_hex(report_bytes), payload_raw, payload
+        )
+        sections = re.split(r"(?m)^## ([^\n]+)\n", existing)
+        section_map = {
+            sections[index]: sections[index + 1].strip()
+            for index in range(1, len(sections) - 1, 2)
+            if sections[index] != template
+        }
+        section_map[template] = section.strip()
+        fact_content = (
+            "# Fact Check\n\n"
+            + "\n\n".join(f"## {item}\n\n{section_map[item]}" for item in sorted(section_map))
+            + "\n"
+        )
+        atomic_write_text(fact_path, fact_content)
+    return {
+        "study": study_dir.name,
+        "run_id": effective_run,
+        "file": f"{effective_run}/{selected['filename']}",
+        "path": str(out_path),
+        "fact_check": facts,
+        "content": report_bytes.decode("utf-8"),
+    }

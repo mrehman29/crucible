@@ -110,7 +110,8 @@ def _charts_are_complete(analysis_dir: Path) -> bool:
         require_plain_json(manifest)
         charts = manifest["charts"]
         return all(
-            analysis_dir.joinpath("charts", f"{chart['id']}{suffix}").is_file()
+            (p := analysis_dir.joinpath("charts", f"{chart['id']}{suffix}")).is_file()
+            and not p.is_symlink()
             for chart in charts
             if chart.get("status") == "ok"
             for suffix in (".png", ".svg", "_1080.png")
@@ -143,7 +144,9 @@ def analyze_study(
         requested_run_id=run_id,
     )
     summary_path = dataset.analysis_dir / "summary.json"
-    preflight_artifact_destinations(dataset.analysis_dir, dataset.study_name, run_id)
+    preflight_artifact_destinations(
+        dataset.analysis_dir, dataset.study_name, run_id, results_dir=results_dir
+    )
     if not force:
         try:
             from crucible.service.report_evidence import require_plain_json
@@ -161,6 +164,8 @@ def analyze_study(
             and cached.get("run_id") == dataset.run_id
             and cached.get("inputs_fingerprint") == fingerprint
             and cached.get("analysis_version") == ANALYSIS_VERSION
+            and cached.get("requested_scope")
+            == ({"kind": "run", "run_id": run_id} if run_id is not None else {"kind": "pooled"})
             and _charts_are_complete(dataset.analysis_dir)
         ):
             fresh_sources = list(dataset.source_files)

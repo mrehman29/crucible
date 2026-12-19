@@ -209,7 +209,7 @@ def _figure(summary: dict[str, Any], chart_id: str, *, social: bool = False) -> 
         rows = {
             label: value
             for label, value in summary.get("thinking_effect", {}).items()
-            if value.get("score_delta") is not None
+            if value.get("score_delta") is not None and value.get("latency_delta") is not None
         }
         if not rows:
             raise ChartNotApplicableError("chart is not applicable: no thinking-mode pairs")
@@ -312,7 +312,7 @@ def render_all(
 ) -> list[str]:
     summary = summary if summary is not None else _summary(results_dir, study)
     chart_dir = resolve_contained_path(results_dir, f"{study}/analysis/charts")
-    preflight_artifact_destinations(chart_dir.parent, study, None)
+    preflight_artifact_destinations(chart_dir.parent, study, None, results_dir=results_dir)
     chart_dir.mkdir(parents=True, exist_ok=True)
     applicable: list[str] = []
     skipped: list[dict[str, str]] = []

@@ -109,8 +109,10 @@ report file and report folder, the requested scope (or `null` for an analysis th
 record one), run id, the summary's `inputs_fingerprint` and `analysis_version`, the SHA-256
 of every template source the render read (native includes too), the study caveat file's
 SHA-256 and binding status, every fact-check row (claim, pointer, exact value, expected
-value, status) and the evidence inventory. Source text is represented only by digests: no
-prompt, caveat or template text and no private-seed content is copied into it. It also
+value, status) and the evidence inventory. Literal numbers from bound caveats are copied into
+an authored fact row and therefore into the payload; review those values before sharing. Source
+text is otherwise represented only by digests: no prompt, caveat or template text and no
+private-seed content is copied into it. It also
 records `report_body_sha256`, the SHA-256 of the report body.
 
 Every report ends with one line, written after the fact and wording checks:

@@ -806,20 +806,23 @@ def test_changes_after_both_reads_do_not_affect_the_verified_snapshot(
     report, _ = _summary_report(tmp_path)
     fact = report.parent / "fact_check.md"
     original_report, original_fact = report.read_bytes(), fact.read_bytes()
-    real_read_bytes = Path.read_bytes
+    real_capture = bundle_tool.read_regular_bytes
+    replaced = []
 
-    def read_bytes(self: Path) -> bytes:
-        data = real_read_bytes(self)
-        if self == fact:
-            # After both reads, a new generation replaces both files.
+    def capture(path: Path, **kwargs: Any) -> bytes:
+        data = real_capture(path, **kwargs)
+        if path == fact:
+            # After both descriptor captures, a new generation replaces both files.
             os.chmod(report, 0o644)
             report.write_bytes(original_report + b"\nlater\n")
             fact.write_bytes(b"# Fact Check\n\n## summary\n\nreplaced\n")
+            replaced.append(True)
         return data
 
-    monkeypatch.setattr(Path, "read_bytes", read_bytes)
+    monkeypatch.setattr(bundle_tool, "read_regular_bytes", capture)
     out = _bundle(tmp_path, str(report), tmp_path / "share.tgz")
     monkeypatch.undo()
+    assert replaced
     members = _members(out)
     prefix = "_ci_smoke-run1-summary/"
     assert members[prefix + "summary.md"] == original_report

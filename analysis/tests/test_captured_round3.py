@@ -220,18 +220,31 @@ def test_template_native_sources_are_typed(fixture, kind):
 
 
 def restore_function(module, name, monkeypatch):
-    relative = Path(module.__file__).relative_to(REPO_ROOT)
-    source = subprocess.check_output(
-        ["git", "show", f"f4d0e50:{relative}"], text=True, cwd=REPO_ROOT
-    )
-    import ast
-
-    node = next(
-        n for n in ast.parse(source).body if isinstance(n, ast.FunctionDef) and n.name == name
-    )
-    text = "\n".join(source.splitlines()[node.lineno - 1 : node.end_lineno])
+    """Restore a checked-in historical mutation, independent of Git object availability."""
+    paths = {
+        ("scripts.report_bundle", "_collect"): "f4d0e50_scripts_report_bundle__collect.py",
+        ("report_bundle_tool", "_collect"): "f4d0e50_scripts_report_bundle__collect.py",
+        ("analysis", "analyze_study"): "f4d0e50_analysis___init___analyze_study.py",
+        (
+            "crucible.service.reports",
+            "_generate_report",
+        ): "f4d0e50_crucible_service_reports__generate_report.py",
+        (
+            "crucible.service.reports",
+            "get_report",
+        ): "f4d0e50_crucible_service_reports_get_report.py",
+        ("analysis.charts", "_summary"): "f4d0e50_analysis_charts__summary.py",
+        (
+            "crucible.service.analysis",
+            "get_charts_zip",
+        ): "f4d0e50_crucible_service_analysis_get_charts_zip.py",
+        ("analysis", "_charts_are_complete"): "f4d0e50_analysis___init____charts_are_complete.py",
+    }
+    source = (
+        Path(__file__).parent / "fixtures/historical" / paths[(module.__name__, name)]
+    ).read_text()
     namespace = dict(module.__dict__)
-    exec(compile(text, "restored-base-mutant", "exec"), namespace)
+    exec(compile("\n".join(source.splitlines()[1:]), "historical-mutation", "exec"), namespace)
     monkeypatch.setattr(module, name, namespace[name])
 
 

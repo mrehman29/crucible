@@ -99,9 +99,11 @@ def _git(root: Path, *args: str, env: dict[str, str] | None = None) -> bytes:
 def _indexed_live_report_paths(root: Path, env: dict[str, str] | None = None) -> list[str]:
     """Paths the Git index holds under report/ outside report/templates/ (NUL-separated,
     so names with spaces or newlines are read whole)."""
-    listed = _git(root, "ls-files", "-z", "--", "report", env=env).decode("utf-8")
+    listed = _git(root, "ls-files", "-z", "--", "report", env=env)
     return [
-        path for path in listed.split("\0") if path and not path.startswith("report/templates/")
+        path.decode("utf-8", errors="surrogateescape")
+        for path in listed.split(b"\0")
+        if path and not path.startswith(b"report/templates/")
     ]
 
 

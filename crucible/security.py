@@ -7,6 +7,8 @@ import hashlib
 import hmac
 import ipaddress
 import os
+import re
+import shlex
 import stat
 from pathlib import Path
 from urllib.parse import urlparse
@@ -32,8 +34,12 @@ class PathContainmentError(PermissionError):
 
 def analysis_recovery_command(study: str, run_id: str | None = None) -> str:
     """Build recovery from the caller's validated request, never persisted metadata."""
-    scope = f" --run-id {run_id}" if run_id is not None else ""
-    return f"crucible analyze --study {study}{scope} --force"
+
+    def quote(value: str) -> str:
+        return value if re.fullmatch(r"[A-Za-z0-9._-]+", value) else shlex.quote(value)
+
+    scope = f" --run-id {quote(run_id)}" if run_id is not None else ""
+    return f"crucible analyze --study {quote(study)}{scope} --force"
 
 
 class NonRegularInputError(ValueError):

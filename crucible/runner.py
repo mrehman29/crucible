@@ -28,7 +28,7 @@ from crucible.registry import get_backend, get_suite, load_plugins
 from crucible.schema import Grade, ModelSpec, Result, StudySpec, Task
 from crucible.security import hash_private_seed
 
-RUN_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
+RUN_ID_RE = re.compile(r"\A[A-Za-z0-9][A-Za-z0-9._-]{0,127}\Z")
 
 
 class DriftError(RuntimeError):
@@ -37,7 +37,7 @@ class DriftError(RuntimeError):
 
 def validate_run_id(run_id: str) -> str:
     """Validate run_id against safe path-free identifier regex."""
-    if not run_id or not RUN_ID_RE.match(run_id):
+    if not run_id or not RUN_ID_RE.fullmatch(run_id):
         raise ValueError(
             f"Invalid run_id {run_id!r}: must match ^[A-Za-z0-9][A-Za-z0-9._-]{{0,127}}$"
         )

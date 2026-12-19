@@ -269,6 +269,15 @@ def validate_payload(payload: Any) -> None:
             or row["status"] not in FACT_STATUSES
         ):
             fail("has an invalid or unchecked fact row")
+        if (
+            row["status"] == "match"
+            and row["expected"] is not None
+            and not json_equal(row["value"], row["expected"])
+        ):
+            fail(
+                "has a matching fact row whose value differs from expected and "
+                "disagrees with its provenance"
+            )
     # Complete provenance: the producer checks the fingerprint (and a non-null run id) in
     # every section, and every provenance row must agree with the payload's own fields.
     provenance = {

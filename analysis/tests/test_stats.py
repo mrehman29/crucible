@@ -1844,6 +1844,7 @@ def test_raw_timings_that_overflow_are_excluded_and_the_summary_stays_strict_jso
             extra = json.loads(lines[1])
             extra["task_id"] = "task-9-False-quality"
             extra["seed"] = 9
+            extra["tok_per_s"] = 999.0
             text = json.dumps(extra)
             text = re.sub(rf'"{field}": [^,}}]+', f'"{field}": {token}', text)
             lines.append(text)

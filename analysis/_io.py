@@ -17,11 +17,13 @@ class ArtifactDestinationError(AnalysisError):
     """Static occupied analysis destination refusal (not atomic multiwrite safety)."""
 
 
-def preflight_artifact_destinations(directory: Path, study: str, run_id: str | None) -> None:
+def preflight_artifact_destinations(
+    directory: Path, study: str, run_id: str | None, *, results_dir: Path | None = None
+) -> None:
     from .charts import CHART_IDS
 
     command = analysis_recovery_command(study, run_id)
-    root = directory.parent.parent
+    root = results_dir if results_dir is not None else directory.parent.parent
 
     def refuse(name: str) -> None:
         raise ArtifactDestinationError(occupancy_recovery(name, command))

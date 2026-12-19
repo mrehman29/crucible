@@ -59,7 +59,10 @@ def _finite_mean(values: list[float]) -> float | None:
     """Keep the historical expression; recover only overflowing finite sums."""
     if not values or any(_finite_float(value) is None for value in values):
         return None
-    ordinary = sum(values) / len(values)
+    try:
+        ordinary = sum(values) / len(values)
+    except OverflowError:
+        ordinary = math.inf
     if math.isfinite(ordinary):
         return ordinary
     return _finite_float(sum((Fraction(value) for value in values), Fraction()) / len(values))
@@ -785,14 +788,14 @@ def _cluster_speed_ratio(
         _finite_divide(float(pair[0]["tok_per_s"]), float(pair[1]["tok_per_s"])) is None
         for pair in valid_pairs
     )
+    observed, ci, count = _cluster_ratio(valid_pairs, lambda row: float(row["tok_per_s"]), reasons)
     if undefined:
         if reasons is not None:
             reasons.append(
-                f"undefined estimate: per-pair quotient not representable in {undefined} pairs; "
-                "whole confidence interval withheld"
+                f"no confidence interval: per-pair quotient not representable in {undefined} pairs"
             )
-        return None, [None, None], len(valid_pairs)
-    return _cluster_ratio(valid_pairs, lambda row: float(row["tok_per_s"]), reasons)
+        ci = [None, None]
+    return observed, ci, count
 
 
 def _cluster_score_ratio(
@@ -1252,7 +1255,12 @@ def analyze_dataset(
     "run_id": ...}``), additive metadata written in the same atomic publication. The scope is
     what was asked for; ``run_id`` stays the run that supplied the data.
     """
-    preflight_artifact_destinations(dataset.analysis_dir, dataset.study_name, requested_run_id)
+    preflight_artifact_destinations(
+        dataset.analysis_dir,
+        dataset.study_name,
+        requested_run_id,
+        results_dir=dataset.analysis_dir.parent.parent,
+    )
     records = list(dataset.records)
     groups: dict[tuple[str, bool, str], list[dict[str, Any]]] = defaultdict(list)
     for row in records:
@@ -1402,8 +1410,10 @@ def analyze_dataset(
         keys = sorted(set(on_by_key) & set(off_by_key))
         deltas = [float(on_by_key[key]["score"]) - float(off_by_key[key]["score"]) for key in keys]
         latency_deltas = [
-            float(on_by_key[key].get("latency_s", 0)) - float(off_by_key[key].get("latency_s", 0))
+            on_latency - off_latency
             for key in keys
+            if math.isfinite(on_latency := float(on_by_key[key].get("latency_s", 0)))
+            and math.isfinite(off_latency := float(off_by_key[key].get("latency_s", 0)))
         ]
         format_deltas = [
             float(on_by_key[key].get("error") == "parse_error")

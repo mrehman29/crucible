@@ -78,6 +78,7 @@ import sys
 import tarfile
 import tempfile
 from collections.abc import Callable
+from contextlib import suppress
 from html.parser import HTMLParser
 from pathlib import Path, PurePosixPath
 from typing import Any
@@ -331,7 +332,11 @@ def _fact_section(
         raise BundleError("the report folder has no regular fact_check.md") from exc
     sections = re.split(r"(?m)^## ([^\n]+)\n", _utf8(fact_bytes, "fact_check.md"))
     bodies = [
-        sections[index + 1].strip() + "\n"
+        (
+            sections[index + 1][1:-1]
+            if sections[index + 1].endswith("\n\n")
+            else sections[index + 1][1:]
+        )
         for index in range(1, len(sections) - 1, 2)
         if sections[index] == template
     ]
@@ -464,9 +469,9 @@ def _collect(
     if report_path.suffix != ".md" or len(relative.parts) != 3:
         raise BundleError("select a generated report: report/<study>/<run>/<template>.md")
     folder = reports_dir.joinpath(*relative.parts[:-1])
-    report_file = _regular_file_inside(folder, relative.parts[-1])
     # Read once: the links are parsed from exactly the bytes that are bundled.
-    report_bytes = _read_regular_inside(folder, relative.parts[-1])
+    report_name = relative.parts[-1]
+    report_bytes = _read_regular_inside(folder, report_name)
     try:
         markdown = report_bytes.decode("utf-8")
     except UnicodeDecodeError as exc:
@@ -481,8 +486,8 @@ def _collect(
             f"{report} is not the reviewed report (its SHA-256 differs from "
             "--expected-report-sha256); capture a review copy, review it and bundle that copy"
         )
-    template = report_file.stem
-    files: dict[str, bytes] = {report_file.name: report_bytes}
+    template = Path(report_name).stem
+    files: dict[str, bytes] = {report_name: report_bytes}
     # Same-generation and evidence checks first: nothing is collected for a report whose
     # body, marker, payload or visible fact check do not verify.
     fact, payload, inventory = _fact_section(folder, template, relative.parts, report_bytes)
@@ -521,6 +526,10 @@ def _destination(raw: str | Path, flag: str) -> Path:
         raise BundleError(
             f"cannot access the folder for {flag} ({exc.strerror or exc}); "
             "choose an accessible writable folder"
+        ) from exc
+    except RuntimeError as exc:
+        raise BundleError(
+            f"the folder for {flag} contains a link loop; choose a different parent"
         ) from exc
     except OSError:
         resolved = None
@@ -832,10 +841,12 @@ def _write_archive(
         finally:
             os.close(directory)
     except OSError as exc:
-        warn(f"{dest} was created, but its folder could not be synced ({exc.strerror or exc})")
+        with suppress(Exception):
+            warn(f"{dest} was created, but its folder could not be synced ({exc.strerror or exc})")
     leftover = _remove_temporary(tmp)
     if leftover:
-        warn(f"{dest} was created; {leftover}")
+        with suppress(Exception):
+            warn(f"{dest} was created; {leftover}")
     return dest
 
 

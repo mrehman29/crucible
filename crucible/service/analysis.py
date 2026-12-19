@@ -5,6 +5,7 @@ from __future__ import annotations
 import fcntl
 import io
 import json
+import os
 import stat
 import zipfile
 from collections.abc import Iterator
@@ -38,7 +39,7 @@ def _known_chart_study(ctx: ServiceContext, study: str) -> str:
             "Study not found" if exc.status_code == 404 else "Invalid study path",
             status_code=exc.status_code,
         ) from exc
-    except OSError as exc:
+    except (OSError, RuntimeError) as exc:
         raise ServiceError("Invalid study path", status_code=403) from exc
     return directory.name
 
@@ -63,20 +64,26 @@ def analysis_lock(ctx: ServiceContext, study: str, *, exclusive: bool) -> Iterat
 
 @contextmanager
 def publication_lock(ctx: ServiceContext, study: str) -> Iterator[None]:
-    """Exclusive lock for publishing reports of one study.
-
-    Report writers hold the analysis lock shared (so they never see a half-written
-    analysis), which lets two of them run at once; this second, separate lock serializes
-    the chart, report and ``fact_check.md`` read-update-write so no section is lost. It is
-    always taken after the shared analysis lock and never by the analyzer, so the two
-    cannot deadlock.
-    """
+    """Serialize reports with a lock distinct from the analysis lock."""
     try:
         lock = resolve_contained_path(ctx.resolved_results_dir(), f"{study}/analysis/.publish.lock")
-    except PathContainmentError as exc:
-        raise ServiceError("Invalid study path", status_code=403) from exc
-    lock.parent.mkdir(parents=True, exist_ok=True)
-    with lock.open("a+") as handle:
+        lock.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            lock_info = lock.lstat()
+        except FileNotFoundError:
+            lock_info = None
+        if lock_info is not None and stat.S_ISLNK(lock_info.st_mode):
+            raise ServiceError("Invalid publication lock", status_code=403)
+        fd = os.open(lock, os.O_RDWR | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0), 0o600)
+    except (PathContainmentError, RuntimeError, OSError) as exc:
+        raise ServiceError("Invalid publication lock", status_code=403) from exc
+    with os.fdopen(fd, "a+") as handle:
+        analysis_lock_path = lock.parent / ".lock"
+        if analysis_lock_path.exists():
+            published = os.fstat(handle.fileno())
+            analysis = analysis_lock_path.stat()
+            if (published.st_dev, published.st_ino) == (analysis.st_dev, analysis.st_ino):
+                raise ServiceError("Invalid publication lock", status_code=403)
         fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
         try:
             yield
@@ -109,7 +116,9 @@ def get_analysis(
                 raise ServiceError("Invalid run id", status_code=422) from exc
         command = analysis_recovery_command(study_dir.name, run_id)
         directory = resolve_contained_path(ctx.resolved_results_dir(), f"{study_dir.name}/analysis")
-        preflight_artifact_destinations(directory, study_dir.name, run_id)
+        preflight_artifact_destinations(
+            directory, study_dir.name, run_id, results_dir=ctx.resolved_results_dir()
+        )
         with analysis_lock(ctx, study_dir.name, exclusive=True):
             return dict(
                 analyze_study(

@@ -1,6 +1,5 @@
 """Precise first-entry recovery, actual TCP/CLI, and intended identity mutants."""
 
-import ast
 import inspect
 import json
 import os
@@ -332,15 +331,21 @@ def test_report_link_status_policy(fixture, entry, status):
 
 
 def restore_base_function(module, name, monkeypatch):
-    relative = Path(module.__file__).relative_to(REPO_ROOT)
-    source = subprocess.check_output(
-        ["git", "show", f"acb7fd5:{relative}"], cwd=REPO_ROOT, text=True
-    )
-    node = next(
-        n for n in ast.parse(source).body if isinstance(n, ast.FunctionDef) and n.name == name
-    )
+    paths = {
+        (
+            "crucible.service.reports",
+            "_generate_report",
+        ): "acb7fd5_crucible_service_reports__generate_report.py",
+        (
+            "crucible.service.analysis",
+            "get_chart_bytes",
+        ): "acb7fd5_crucible_service_analysis_get_chart_bytes.py",
+    }
+    source = (
+        Path(__file__).parent / "fixtures/historical" / paths[(module.__name__, name)]
+    ).read_text()
     namespace = dict(module.__dict__)
-    exec("\n".join(source.splitlines()[node.lineno - 1 : node.end_lineno]), namespace)
+    exec("\n".join(source.splitlines()[1:]), namespace)
     monkeypatch.setattr(module, name, namespace[name])
 
 

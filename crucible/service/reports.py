@@ -294,7 +294,7 @@ def _preflight_report_destinations(
     entries = [
         (resolved_root / study, ".", True),
         (folder, ".", True),
-        (folder / REPORT_CHART_DIR, REPORT_CHART_DIR, True),
+        *([(folder / REPORT_CHART_DIR, REPORT_CHART_DIR, True)] if charts else []),
         (folder / filename, filename, False),
         (folder / "fact_check.md", "fact_check.md", False),
     ]
@@ -340,9 +340,12 @@ class _CapturedTemplates(BaseLoader):
         self.digests: dict[str, str] = {}
 
     def get_source(self, environment: Environment, template: str) -> tuple[str, str | None, Any]:
-        if template not in self.sources:
+        if ".." in template.split("/"):
+            raise ServiceError(f"Unsafe or invalid report template {template!r}", status_code=422)
+        normalized = "/".join(split_template_path(template))
+        if normalized not in self.sources:
             try:
-                path = regular_input_path(self.directory, "/".join(split_template_path(template)))
+                path = regular_input_path(self.directory, normalized)
                 data = _read_template_bytes(path)
                 source = data.decode("utf-8")
             except FileNotFoundError as exc:
@@ -351,9 +354,9 @@ class _CapturedTemplates(BaseLoader):
                 raise ServiceError(
                     f"Unsafe or invalid report template {template!r}", status_code=422
                 ) from exc
-            self.sources[template] = source
-            self.digests[template] = evidence.sha256_hex(data)
-        return self.sources[template], None, lambda: True
+            self.sources[normalized] = source
+            self.digests[normalized] = evidence.sha256_hex(data)
+        return self.sources[normalized], None, lambda: True
 
 
 def _validate_provenance(summary: dict[str, Any], study: str, request_run: str | None) -> None:
@@ -482,6 +485,12 @@ def _generate_report(
         raise incomplete()
     # Provenance shapes first: nothing below may hash, look up, render or write them unchecked.
     _validate_provenance(summary, study_dir.name, run_id and effective_run)
+    if summary.get("study") != study_dir.name:
+        raise ServiceError(
+            f"The persisted analysis names a different study; re-run `{command}` "
+            "and regenerate the report",
+            status_code=409,
+        )
     if run_id is not None and summary.get("run_id") != effective_run:
         raise ServiceError(
             "Requested run_id does not match persisted analysis; re-analyse with --run-id",
@@ -856,11 +865,8 @@ def _generate_report(
             except PathContainmentError as exc:
                 raise ServiceError("Invalid report chart path", status_code=403) from exc
             chart_dir.mkdir(parents=True, exist_ok=True)
-            for name, data in linked_charts.items():
-                _write_once(chart_paths[name], data)
-        atomic_write_bytes(out_path, report_bytes)
-        # Bound to the exact report bytes just written (the report does not contain the fact
-        # check, so there is no circular digest); the rest is rendered from the payload.
+        # Bound to the exact report bytes (the report does not contain the fact check, so
+        # there is no circular digest); assemble and bound the sidecar before any output write.
         section = evidence.render_section(
             selected["filename"], evidence.sha256_hex(report_bytes), payload_raw, payload
         )
@@ -876,6 +882,12 @@ def _generate_report(
             + "\n\n".join(f"## {item}\n\n{section_map[item]}" for item in sorted(section_map))
             + "\n"
         )
+        if len(fact_content.encode("utf-8")) > 16 * 1024 * 1024:
+            raise ServiceError("Report blocked: fact_check.md exceeds 16 MiB", status_code=409)
+        if linked_charts:
+            for name, data in linked_charts.items():
+                _write_once(chart_paths[name], data)
+        atomic_write_bytes(out_path, report_bytes)
         atomic_write_text(fact_path, fact_content)
     return {
         "study": study_dir.name,
@@ -891,6 +903,8 @@ def get_report(ctx: ServiceContext, study: str, file_rel: str) -> str:
     try:
         study_dir = _resolve_study_dir(ctx.resolved_studies_dir(), study, field="study")
         root = ctx.resolved_reports_dir() / study_dir.name
+        if root.is_symlink():
+            raise ServiceError("Invalid or unavailable report file", status_code=403)
         if not root.exists():
             raise ServiceError(f"No reports found for study {study_dir.name!r}", status_code=404)
         target = regular_input_path(root, file_rel)

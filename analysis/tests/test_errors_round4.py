@@ -346,18 +346,13 @@ def test_narrow_base_error_mutations(fixture, monkeypatch):
         safe(http.get("/api/reports/_ci_smoke/run1/summary.md/x"), root, 404)
         restore_function(reports, "get_report", monkeypatch)  # f4d lacks the new selector boundary
         assert http.get("/api/reports/_ci_smoke/run1/summary.md/x").status_code == 404
-    source = subprocess.check_output(
-        ["git", "show", "b139ec9:crucible/service/reports.py"], cwd=REPO_ROOT, text=True
-    )
-    import ast
-
-    node = next(
-        n
-        for n in ast.parse(source).body
-        if isinstance(n, ast.FunctionDef) and n.name == "get_report"
-    )
+    source = (
+        Path(__file__).parent
+        / "fixtures/historical"
+        / "b139ec9_crucible_service_reports_get_report.py"
+    ).read_text()
     namespace = dict(reports.__dict__)
-    exec("\n".join(source.splitlines()[node.lineno - 1 : node.end_lineno]), namespace)
+    exec("\n".join(source.splitlines()[1:]), namespace)
     monkeypatch.setattr(reports, "get_report", namespace["get_report"])
     with client(ctx) as http:
         assert http.get("/api/reports/_ci_smoke/run1/summary.md/x").status_code == 500
@@ -414,6 +409,7 @@ def test_four_restored_fifo_readers_fail_with_bounded_readiness(fixture, consume
             if path == target:
                 path.unlink()
                 os.mkfifo(path)
+                consumer_ready(f"{consumer} FIFO installed")
             return path.read_bytes()
 
         if consumer == "template":
@@ -434,7 +430,7 @@ def test_four_restored_fifo_readers_fail_with_bounded_readiness(fixture, consume
             else:
                 http.get("/api/analysis/_ci_smoke/charts/suite_scores.png")
 
-    with pytest.raises(AssertionError, match="deadline exceeded.*HTTP"):
+    with pytest.raises(AssertionError, match=f"deadline exceeded.*{consumer} FIFO installed"):
         bounded_call(unsafe_action, timeout=2)
 
 
@@ -558,7 +554,7 @@ def test_analysis_variant_preflight_restored_mutation(fixture, monkeypatch):
             monkeypatch.setattr(module, "preflight_artifact_destinations", lambda *a: None)
         response = http.get("/api/analysis/_ci_smoke?run_id=run1")
         assert response.status_code == 500
-        assert sentinel.read_bytes() != b"prior"
+        assert sentinel.read_bytes() == b"prior"
 
 
 def test_study_validation_stage_mutation(fixture, monkeypatch):

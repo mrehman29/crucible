@@ -2,8 +2,8 @@
 
 import json
 import math
-import subprocess
 from fractions import Fraction
+from pathlib import Path
 
 import pytest
 
@@ -70,8 +70,8 @@ def pair(task, a, b):
 def test_pair_quotient_overflow_whole_ci_and_mutation(monkeypatch):
     pairs = [pair("a", 1e308, 5e-324), pair("b", 1.0, 1.0)]
     reasons = []
-    assert stats._cluster_speed_ratio(pairs, reasons) == (None, [None, None], 2)
-    assert "per-pair quotient" in reasons[0] and "1 pairs" in reasons[0]
+    assert stats._cluster_speed_ratio(pairs, reasons) == (1e308, [None, None], 2)
+    assert any("per-pair quotient" in reason and "1 pairs" in reason for reason in reasons)
     exact = Fraction(1e308) / Fraction(5e-324)
     with pytest.raises(OverflowError):
         float(exact)
@@ -93,12 +93,9 @@ def test_ordinary_summary_bytes_identical_to_6bac(tmp_path, monkeypatch):
     import analysis.charts
 
     monkeypatch.setattr(analysis.charts, "render_all", lambda **kwargs: [])
-    original = subprocess.run(
-        ["git", "show", "6bac259:analysis/stats.py"],
-        check=True,
-        capture_output=True,
-        text=True,
-    ).stdout
+    original = (
+        Path(__file__).parent / "fixtures/historical" / "6bac259_analysis_stats.py"
+    ).read_text()
     namespace = {"__name__": "analysis._round2_original", "__package__": "analysis"}
     exec(compile(original, "6bac259:analysis/stats.py", "exec"), namespace)
     dataset = make_dataset(
@@ -136,6 +133,7 @@ def test_nonfinite_v15_cache_recomputed_and_lenient_mutation(tmp_path, monkeypat
         "inputs_fingerprint": "fixed",
         "analysis_version": analysis.ANALYSIS_VERSION,
         "source_files": list(dataset.source_files),
+        "requested_scope": {"kind": "pooled"},
         "bad": math.inf,
     }
     planted = json.dumps(cache)
@@ -170,6 +168,7 @@ def test_cached_source_rewrite_uses_strict_writer(tmp_path, monkeypatch):
             "inputs_fingerprint": "fixed",
             "analysis_version": analysis.ANALYSIS_VERSION,
             "source_files": ["old"],
+            "requested_scope": {"kind": "pooled"},
         },
     )
     calls = []
