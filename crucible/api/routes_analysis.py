@@ -39,6 +39,7 @@ def get_chart(request: Request, study: str, chart_id: str, ext: str) -> Response
     "/{study}/charts.zip", responses={404: {"model": ErrorResponse}, 422: {"model": ErrorResponse}}
 )
 def get_charts_zip(request: Request, study: str) -> Response:
+    study = svc_analysis._known_chart_study(request.app.state.ctx, study)
     data = svc_analysis.get_charts_zip(request.app.state.ctx, study)
     return Response(
         content=data,

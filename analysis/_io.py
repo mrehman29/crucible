@@ -9,6 +9,8 @@ import tempfile
 from contextlib import suppress
 from pathlib import Path
 
+from crucible.security import analysis_recovery_command
+
 from .load import AnalysisError
 
 
@@ -17,29 +19,43 @@ class ArtifactDestinationError(AnalysisError):
 
 
 def preflight_artifact_destinations(directory: Path, study: str, run_id: str | None) -> None:
-    command = f"crucible analyze --study {study}"
-    if run_id is not None:
-        command += f" --run-id {run_id}"
-    command += " --force"
-    for name in (
+    from .charts import CHART_IDS
+
+    command = analysis_recovery_command(study, run_id)
+
+    def refuse(name: str) -> None:
+        raise ArtifactDestinationError(
+            f"Analysis destination {study}/analysis/{name} is unavailable; remove or rename "
+            f"the occupying entry under the configured results directory, then run `{command}`"
+        )
+
+    for parent in (directory, directory / "charts"):
+        try:
+            mode = parent.stat().st_mode
+        except FileNotFoundError:
+            continue
+        except OSError:
+            refuse("." if parent == directory else "charts")
+        if not stat.S_ISDIR(mode):
+            refuse("." if parent == directory else "charts")
+    names = (
         "summary.json",
         "leaderboard.md",
         "hypotheses.md",
         "surprises.md",
         "charts/manifest.json",
-    ):
+    ) + tuple(
+        f"charts/{chart}{suffix}" for chart in CHART_IDS for suffix in (".png", ".svg", "_1080.png")
+    )
+    for name in names:
         try:
             mode = (directory / name).lstat().st_mode
         except FileNotFoundError:
             continue
-        except OSError as exc:
-            raise ArtifactDestinationError(
-                f"Cannot inspect analysis destination {name}; re-run `{command}`"
-            ) from exc
+        except OSError:
+            refuse(name)
         if not (stat.S_ISREG(mode) or stat.S_ISLNK(mode)):
-            raise ArtifactDestinationError(
-                f"Analysis destination {name} is not a regular file; re-run `{command}`"
-            )
+            refuse(name)
 
 
 def atomic_write_bytes(path: Path, data: bytes) -> None:

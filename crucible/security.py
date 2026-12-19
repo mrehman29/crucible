@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import errno
 import hashlib
 import hmac
 import ipaddress
@@ -29,13 +30,30 @@ class PathContainmentError(PermissionError):
     """Raised when a relative path escapes its configured root directory."""
 
 
+def analysis_recovery_command(study: str, run_id: str | None = None) -> str:
+    """Build recovery from the caller's validated request, never persisted metadata."""
+    scope = f" --run-id {run_id}" if run_id is not None else ""
+    return f"crucible analyze --study {study}{scope} --force"
+
+
+def input_error_status(error: Exception) -> int:
+    """Public expected input failures without exposing OS diagnostics."""
+    if isinstance(error, (FileNotFoundError, NotADirectoryError)):
+        return 404
+    if isinstance(error, PermissionError):
+        return 403
+    if isinstance(error, OSError) and error.errno == errno.ENAMETOOLONG:
+        return 422
+    return 409
+
+
 def regular_input_path(root: Path, ref: str) -> Path:
     """Keep the selected leaf; refuse links below a trusted root before capture.
 
     Root ancestors may be links. This is not a mutable-parent race sandbox.
     """
     rel = Path(ref)
-    if rel.is_absolute() or ".." in rel.parts or not rel.parts:
+    if rel.is_absolute() or ".." in rel.parts or not rel.parts or "\0" in ref:
         raise PathContainmentError("Invalid relative input path")
     current = root.resolve()
     for part in rel.parts:

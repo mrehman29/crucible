@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 import re
+import stat
 import tempfile
 from importlib import resources
 from pathlib import Path
@@ -18,6 +19,8 @@ from crucible.config import load_raw_yaml
 from crucible.runner import validate_run_id
 from crucible.security import (
     PathContainmentError,
+    analysis_recovery_command,
+    input_error_status,
     read_regular_bytes,
     regular_input_path,
     resolve_contained_path,
@@ -245,13 +248,68 @@ def _write_once(path: Path, data: bytes) -> None:
         try:
             os.link(tmp, path)  # atomic and never replaces an existing entry
         except FileExistsError:
-            if path.is_symlink() or not path.is_file() or path.read_bytes() != data:
+            try:
+                existing = read_regular_bytes(path)
+            except (OSError, ValueError) as exc:
+                raise ServiceError(
+                    f"Report chart {path.name} cannot be captured safely", status_code=409
+                ) from exc
+            if existing != data:
                 raise ServiceError(
                     f"Report chart {path.name} already exists with different content",
                     status_code=409,
                 ) from None
     finally:
         tmp.unlink(missing_ok=True)
+
+
+def _preflight_report_destinations(
+    root: Path, study: str, output: str, filename: str, charts: dict[str, bytes]
+) -> Path:
+    """Static report-entry checks before the first write; not multiwrite atomicity."""
+    def refuse(name: str, *, link: bool = False) -> None:
+        reason = " paths must not be symlinks;" if link else " is unavailable;"
+        raise ServiceError(
+            f"Report destination {name}{reason} remove or rename "
+            "the occupying entry under the configured reports directory, then regenerate",
+            status_code=403 if link and not name.endswith("/fact_check.md") else 409,
+        )
+
+    try:
+        if not stat.S_ISDIR(root.stat().st_mode):
+            refuse(".")
+    except FileNotFoundError:
+        pass
+    except OSError:
+        refuse(".")
+    try:
+        resolved_root = root.resolve()
+    except OSError:
+        refuse(".")
+    folder = resolved_root / study / output
+    entries = [
+        (resolved_root / study, ".", True),
+        (folder, ".", True),
+        (folder / REPORT_CHART_DIR, REPORT_CHART_DIR, True),
+        (folder / filename, filename, False),
+        (folder / "fact_check.md", "fact_check.md", False),
+    ]
+    entries.extend(
+        (folder / REPORT_CHART_DIR / name, f"{REPORT_CHART_DIR}/{name}", False) for name in charts
+    )
+    for path, name, directory in entries:
+        name = path.relative_to(resolved_root).as_posix()
+        try:
+            mode = path.lstat().st_mode
+        except FileNotFoundError:
+            continue
+        except OSError:
+            refuse(name)
+        if stat.S_ISLNK(mode):
+            refuse(name, link=True)
+        if not (stat.S_ISDIR(mode) if directory else stat.S_ISREG(mode)):
+            refuse(name)
+    return folder / filename
 
 
 # Display form of a fact-check value in one Markdown table cell (shared with the bundler).
@@ -380,19 +438,22 @@ def _generate_report(
         )
     except PathContainmentError as exc:
         raise ServiceError("Invalid analysis path", status_code=403) from exc
-    command = f"crucible analyze --study {study_dir.name}"
-    if run_id is not None:
-        command += f" --run-id {effective_run}"
-    command += " --force"
+    command = analysis_recovery_command(
+        study_dir.name, effective_run if run_id is not None else None
+    )
+
+    def incomplete() -> ServiceError:
+        return ServiceError(
+            f"Analysis summary is incomplete; re-run `{command}` and regenerate the report",
+            status_code=409,
+        )
+
     try:
         summary_path = regular_input_path(analysis_dir, "summary.json")
         summary = json.loads(read_regular_bytes(summary_path).decode("utf-8"))
         evidence.require_plain_json(summary)
     except (OSError, ValueError, RecursionError) as exc:
-        raise ServiceError(
-            f"Analysis summary is incomplete; re-run `{command}` and regenerate the report",
-            status_code=409,
-        ) from exc
+        raise incomplete() from exc
     required = {
         "study",
         "run_id",
@@ -404,7 +465,7 @@ def _generate_report(
         "charts",
     }
     if not isinstance(summary, dict) or not required <= set(summary) or summary.get("stub"):
-        raise ServiceError("Analysis summary is incomplete", status_code=409)
+        raise incomplete()
     # Provenance shapes first: nothing below may hash, look up, render or write them unchecked.
     _validate_provenance(summary, study_dir.name, run_id and effective_run)
     if run_id is not None and summary.get("run_id") != effective_run:
@@ -733,18 +794,19 @@ def _generate_report(
         report_bytes = evidence.join_report(body, evidence.sha256_hex(payload_raw))
     except evidence.EvidenceError as exc:
         raise ServiceError(f"Report blocked: {exc}", status_code=409) from exc
-    try:
-        out_path = resolve_contained_path(
-            ctx.resolved_reports_dir(), f"{study_dir.name}/{effective_run}/{selected['filename']}"
-        )
-    except PathContainmentError as exc:
-        raise ServiceError("Invalid report output path", status_code=403) from exc
     from analysis._io import atomic_write_bytes, atomic_write_text
 
     # One publication at a time per study: charts, report and the shared fact_check.md
     # sidecar are written together, so a concurrent writer of another template cannot read
     # the old sidecar and drop this section (or the reverse).
     with publication_lock(ctx, study_dir.name):
+        out_path = _preflight_report_destinations(
+            ctx.resolved_reports_dir(),
+            study_dir.name,
+            effective_run,
+            selected["filename"],
+            linked_charts,
+        )
         fact_path = out_path.parent / "fact_check.md"
         try:
             existing = read_regular_bytes(fact_path, max_bytes=16 * 1024 * 1024).decode("utf-8")
@@ -812,17 +874,16 @@ def _generate_report(
 
 
 def get_report(ctx: ServiceContext, study: str, file_rel: str) -> str:
-    study_dir = _resolve_study_dir(ctx.resolved_studies_dir(), study, field="study")
-    root = ctx.resolved_reports_dir() / study_dir.name
-    if not root.exists():
-        raise ServiceError(f"No reports found for study {study_dir.name!r}", status_code=404)
     try:
+        study_dir = _resolve_study_dir(ctx.resolved_studies_dir(), study, field="study")
+        root = ctx.resolved_reports_dir() / study_dir.name
+        if not root.exists():
+            raise ServiceError(f"No reports found for study {study_dir.name!r}", status_code=404)
         target = regular_input_path(root, file_rel)
-    except PathContainmentError as exc:
-        raise ServiceError("Invalid report path", status_code=403) from exc
-    try:
         return read_regular_bytes(target).decode("utf-8")
-    except FileNotFoundError as exc:
-        raise ServiceError("Report file not found", status_code=404) from exc
     except (OSError, ValueError) as exc:
-        raise ServiceError("Unsafe or invalid report file", status_code=409) from exc
+        status = input_error_status(exc)
+        raise ServiceError(
+            "Report file not found" if status == 404 else "Invalid or unavailable report file",
+            status_code=status,
+        ) from exc

@@ -65,6 +65,7 @@ check is re-verified against them but not pinned), so it is not the reviewed wor
 from __future__ import annotations
 
 import argparse
+import errno
 import gzip
 import hashlib
 import io
@@ -426,6 +427,8 @@ def _collect(
         report_path = root / report_path
     selected = report_path.absolute()
     try:
+        if "\0" in report:
+            raise BundleError("selected report path is invalid")
         if ".." in selected.parts:
             raise BundleError("selected report path contains traversal")
         current = Path(selected.anchor)
@@ -442,7 +445,21 @@ def _collect(
         relative = report_path.resolve().relative_to(reports_dir)
     except BundleError:
         raise
-    except (OSError, RuntimeError, ValueError) as exc:
+    except FileNotFoundError as exc:
+        raise BundleError(f"selected report input {report_path.name!r} does not exist") from exc
+    except PermissionError as exc:
+        raise BundleError("selected report input cannot be accessed") from exc
+    except NotADirectoryError as exc:
+        raise BundleError("selected report component is not a directory") from exc
+    except (OSError, RuntimeError) as exc:
+        problem = (
+            "contains a link loop"
+            if isinstance(exc, RuntimeError)
+            or (isinstance(exc, OSError) and exc.errno == errno.ELOOP)
+            else "cannot be resolved"
+        )
+        raise BundleError(f"selected report input {problem}") from exc
+    except ValueError as exc:
         raise BundleError(f"{report} is not inside the reports folder {reports_dir}") from exc
     if report_path.suffix != ".md" or len(relative.parts) != 3:
         raise BundleError("select a generated report: report/<study>/<run>/<template>.md")

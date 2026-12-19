@@ -14,6 +14,7 @@ from fastapi.testclient import TestClient
 
 import analysis
 
+from ._bounded_round4 import bounded_io_test, consumer_ready
 from .test_report_bundle import REPO_ROOT, _summary_report, bundle_tool
 
 
@@ -34,7 +35,12 @@ def snapshot(root):
 
 
 def client(ctx):
-    return TestClient(
+    class ObservedClient(TestClient):
+        def request(self, method, url, *args, **kwargs):
+            consumer_ready(f"HTTP {method} {url}")
+            return super().request(method, url, *args, **kwargs)
+
+    return ObservedClient(
         create_app(ctx=ctx, allowed_hosts=["testserver"]), raise_server_exceptions=False
     )
 
@@ -137,6 +143,7 @@ def test_occupied_destinations_refuse_before_any_write_http(fixture, destination
 
 @pytest.mark.parametrize("kind", ["symlink", "fifo", "directory", "socket"])
 @pytest.mark.parametrize("consumer", ["report", "chart", "preview", "zip_manifest", "zip_chart"])
+@bounded_io_test
 def test_static_unsafe_inputs_http(fixture, consumer, kind):
     root, report, ctx = fixture
     directory = root / "results/_ci_smoke/analysis"
@@ -180,6 +187,7 @@ def test_summary_recovery_scope(fixture, run):
 
 
 @pytest.mark.parametrize("kind", ["symlink", "fifo", "utf8"])
+@bounded_io_test
 def test_template_native_sources_are_typed(fixture, kind):
     root, _, ctx = fixture
     import shutil
@@ -288,6 +296,7 @@ def test_template_capture_once_and_missing_only_enoent(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize("consumer", ["report", "chart", "preview", "zip_manifest", "zip_chart"])
 @pytest.mark.parametrize("kind", ["symlink", "fifo"])
+@bounded_io_test
 def test_swap_at_descriptor_open_http(fixture, monkeypatch, consumer, kind):
     root, report, ctx = fixture
     directory = root / "results/_ci_smoke/analysis"
@@ -362,6 +371,10 @@ def test_destination_preflight_restored_mutation(fixture, monkeypatch):
     assert caught.value.status_code == 409
     monkeypatch.setattr(analysis, "preflight_artifact_destinations", lambda *a: None)
     monkeypatch.setattr(analysis.stats, "preflight_artifact_destinations", lambda *a: None)
+    # Round4 guards the service before lock creation and direct chart rendering too.
+    # Restore every preflight layer to reproduce the original partial-write failure.
+    monkeypatch.setattr(analysis._io, "preflight_artifact_destinations", lambda *a: None)
+    monkeypatch.setattr(analysis.charts, "preflight_artifact_destinations", lambda *a: None)
     with pytest.raises(ServiceError) as caught:
         get_analysis(ctx, "_ci_smoke", run_id="run1")
     assert caught.value.status_code == 500

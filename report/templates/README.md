@@ -236,8 +236,17 @@ are captured once per name; only a genuinely missing source is TemplateNotFound.
 Links beneath the template root are refused; root ancestors may be links.
 No new summary/template size limit is imposed. Existing caveat/sidecar limits remain.
 Before analysis writes any artifact, occupied nonregular, nonsymlink summary/Markdown/
-chart-manifest destinations are refused with 409 and a scope-preserving recovery command.
+chart-manifest destinations and all 27 reserved chart variant names are refused with 409.
+This applies even to names whose chart is inapplicable. Remove or rename the named entry
+under the configured results directory first, then run the scope-preserving recovery
+command. Parent analysis/chart entries must be directories.
 Missing destinations and symlinks retain atomic entry replacement, never target writes.
+Report publication instead refuses selected output/sidecar/chart-parent and planned
+content-addressed chart links or special entries before its first write; it does not
+replace report-evidence symlinks. Existing chart equality uses one captured descriptor.
+Missing chart summaries, malformed captured inputs and inapplicable renderings have
+distinct errors. Chart/ZIP study names are validated before recovery text or filenames.
+Manifestless ZIPs skip incidental nonregular/link entries without following them.
 
 Selected external report aliases into descendants are refused. A configured report
 root link or ancestor alias to the root or its ancestors is permitted, but linked

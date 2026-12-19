@@ -5,6 +5,7 @@ from __future__ import annotations
 import fcntl
 import io
 import json
+import stat
 import zipfile
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -13,11 +14,31 @@ from typing import Any
 from crucible.registry import get_chart
 from crucible.security import (
     PathContainmentError,
+    analysis_recovery_command,
     read_regular_bytes,
     regular_input_path,
     resolve_contained_path,
 )
 from crucible.service import ServiceContext, ServiceError
+
+
+def _known_chart_study(ctx: ServiceContext, study: str) -> str:
+    from .studies import _resolve_study_dir
+
+    if "/" in study or study in {".", ".."}:
+        raise ServiceError("Invalid study path", status_code=403)
+    try:
+        directory = _resolve_study_dir(ctx.resolved_studies_dir(), study, field="study")
+        if not (directory / "study.yaml").is_file():
+            raise ServiceError("Study not found", status_code=404)
+    except ServiceError as exc:
+        raise ServiceError(
+            "Study not found" if exc.status_code == 404 else "Invalid study path",
+            status_code=exc.status_code,
+        ) from exc
+    except OSError as exc:
+        raise ServiceError("Invalid study path", status_code=403) from exc
+    return directory.name
 
 
 @contextmanager
@@ -69,14 +90,24 @@ def get_analysis(
     force: bool = False,
 ) -> dict[str, Any]:
     """Run or load the generic WP4 analysis for a study."""
+    command = None
     try:
         from analysis import analyze_study
-        from analysis._io import ArtifactDestinationError
+        from analysis._io import ArtifactDestinationError, preflight_artifact_destinations
         from analysis.load import AnalysisError, StudyNotFoundError
 
+        from crucible.runner import validate_run_id
         from crucible.service.studies import _resolve_study_dir
 
         study_dir = _resolve_study_dir(ctx.resolved_studies_dir(), study, field="study")
+        if run_id is not None:
+            try:
+                run_id = validate_run_id(run_id)
+            except ValueError as exc:
+                raise ServiceError("Invalid run id", status_code=422) from exc
+        command = analysis_recovery_command(study_dir.name, run_id)
+        directory = resolve_contained_path(ctx.resolved_results_dir(), f"{study_dir.name}/analysis")
+        preflight_artifact_destinations(directory, study_dir.name, run_id)
         with analysis_lock(ctx, study_dir.name, exclusive=True):
             return dict(
                 analyze_study(
@@ -88,6 +119,8 @@ def get_analysis(
                     force=force,
                 )
             )
+    except ServiceError:
+        raise
     except PathContainmentError as exc:
         raise ServiceError("Invalid study path", status_code=403) from exc
     except ArtifactDestinationError as exc:
@@ -97,14 +130,18 @@ def get_analysis(
         # diagnostics say "not found" (for example a missing model file) is a 422.
         status = 404 if isinstance(exc, StudyNotFoundError) else 422
         raise ServiceError(str(exc), status_code=status) from exc
-    except (OSError, ValueError, KeyError) as exc:
-        raise ServiceError(f"Analysis failed: {exc}", status_code=500) from exc
+    except Exception as exc:
+        recovery = f"; re-run `{command}`" if command is not None else ""
+        raise ServiceError(f"Analysis failed unexpectedly{recovery}", status_code=500) from exc
 
 
 def get_chart_bytes(ctx: ServiceContext, study: str, chart_id: str, ext: str) -> tuple[bytes, str]:
     """Render a registered chart with the full service context."""
     if ext not in {"png", "svg"}:
         raise ServiceError("Unsupported chart extension; use png or svg", status_code=400)
+    study = _known_chart_study(ctx, study)
+    from analysis.charts import ChartNotApplicableError, SummaryCaptureError
+
     try:
         renderer = get_chart(chart_id)
     except KeyError as exc:
@@ -117,14 +154,16 @@ def get_chart_bytes(ctx: ServiceContext, study: str, chart_id: str, ext: str) ->
             studies_dir=ctx.resolved_studies_dir(),
             models_dir=ctx.resolved_models_dir(),
         )
-    except FileNotFoundError as exc:
-        raise ServiceError(str(exc), status_code=404) from exc
+    except SummaryCaptureError as exc:
+        raise ServiceError(
+            f"Analysis summary is unavailable or invalid; re-run "
+            f"`{analysis_recovery_command(study)}`",
+            status_code=exc.status_code,
+        ) from exc
+    except ChartNotApplicableError as exc:
+        raise ServiceError("Chart is not applicable to this analysis", status_code=422) from exc
     except PathContainmentError as exc:
         raise ServiceError("Invalid study path", status_code=403) from exc
-    except (OSError, ValueError, RecursionError) as exc:
-        raise ServiceError(
-            "Unsafe or invalid analysis summary; run analyze --force", status_code=409
-        ) from exc
     except Exception as exc:
         raise ServiceError(
             f"Chart {chart_id!r} failed for study {study!r}", status_code=500
@@ -135,10 +174,31 @@ def get_chart_bytes(ctx: ServiceContext, study: str, chart_id: str, ext: str) ->
 
 def get_charts_zip(ctx: ServiceContext, study: str) -> bytes:
     """Bundle persisted chart variants and a stable manifest into a ZIP."""
+    study = _known_chart_study(ctx, study)
+    try:
+        return _get_charts_zip(ctx, study)
+    except OSError as exc:
+        raise ServiceError("Analysis chart inputs are unavailable", status_code=409) from exc
+
+
+def _get_charts_zip(ctx: ServiceContext, study: str) -> bytes:
     try:
         chart_dir = resolve_contained_path(ctx.resolved_results_dir(), f"{study}/analysis/charts")
+        for parent in (chart_dir.parent, chart_dir):
+            try:
+                mode = parent.stat().st_mode
+            except FileNotFoundError:
+                continue
+            if not stat.S_ISDIR(mode):
+                raise ServiceError(
+                    f"Remove or rename {study}/analysis/{parent.name} under the configured "
+                    f"results directory, then run `{analysis_recovery_command(study)}`",
+                    status_code=409,
+                )
     except PathContainmentError as exc:
         raise ServiceError("Invalid study path", status_code=403) from exc
+    except OSError as exc:
+        raise ServiceError("Analysis chart directory is unavailable", status_code=409) from exc
     with analysis_lock(ctx, study, exclusive=False):
         if not chart_dir.is_dir():
             raise ServiceError(
@@ -157,6 +217,15 @@ def get_charts_zip(ctx: ServiceContext, study: str) -> bytes:
 
                 loaded = json.loads(manifest_bytes.decode("utf-8"))
                 require_plain_json(loaded)
+                for item in loaded.get("charts", []):
+                    identifier = item["id"]
+                    if (
+                        not isinstance(identifier, str)
+                        or not identifier
+                        or any(part in identifier for part in ("/", "\\", "\0"))
+                        or identifier in {".", ".."}
+                    ):
+                        raise ValueError("Invalid chart identity")
                 allowed = {
                     f"{item['id']}{suffix}"
                     for item in loaded.get("charts", [])
@@ -165,11 +234,17 @@ def get_charts_zip(ctx: ServiceContext, study: str) -> bytes:
                 }
             except (ValueError, RecursionError, TypeError, KeyError, AttributeError) as exc:
                 raise ServiceError("Invalid chart manifest", status_code=409) from exc
-        files = sorted(
-            path
-            for path in chart_dir.iterdir()
-            if path.name != "manifest.json" and (allowed is None or path.name in allowed)
-        )
+        try:
+            if allowed is None:
+                files = sorted(
+                    path
+                    for path in chart_dir.iterdir()
+                    if path.name != "manifest.json" and stat.S_ISREG(path.lstat().st_mode)
+                )
+            else:
+                files = [chart_dir / name for name in sorted(allowed)]
+        except OSError as exc:
+            raise ServiceError("Analysis chart files are unavailable", status_code=409) from exc
         if not files:
             raise ServiceError("Analysis produced no chart files", status_code=500)
         buf = io.BytesIO()
