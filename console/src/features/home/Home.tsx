@@ -1,6 +1,5 @@
 import { Link, useNavigate } from 'react-router-dom';
 import { useShellData, usePageMeta } from '../../app/shellData';
-import { call, client } from '../../api/client';
 import { runField, runStudy, toStudy, modelServing, modelTags, type HostView } from '../../api/adapters';
 import { Banner, Card, Stat, StatusBadge, StateMessage, SkeletonCard, useToast } from '../../components/ui';
 import { Icon } from '../../components/Icon';
@@ -9,13 +8,13 @@ import { useMutation } from '../../lib/useApi';
 
 export function Home() {
   usePageMeta([{ label: 'Home' }]);
-  const { models, studies, runs, env, hosts, refresh } = useShellData();
+  const { models, studies, runs, env, hosts, checkHosts } = useShellData();
   const nav = useNavigate();
   const toast = useToast();
+  // The same shell operation as Hosts: the POST result is applied, not just a GET refresh.
   const recheck = useMutation(async () => {
-    await call(client.POST('/api/env/check'));
-    refresh();
-    toast('Hosts re-checked');
+    const { latest } = await checkHosts();
+    if (latest) toast('Hosts re-checked');
   });
 
   if (models === null || studies === null || runs === null || env === null) {
@@ -40,6 +39,7 @@ export function Home() {
   const backends = new Set(models.map((m) => modelServing(m).backend).filter(Boolean));
   const up = hosts.filter((h) => h.state === 'up').length;
   const offline = hosts.filter((h) => h.state === 'down' || h.state === 'error');
+  const unchecked = hosts.filter((h) => h.state === 'unknown');
   const running = runs.filter((r) => ['running', 'queued', 'preflight'].includes(r.status ?? '')).length;
   const done = runs.filter((r) => r.status === 'done').length;
   const recent = runs.slice(0, 10);
@@ -64,16 +64,21 @@ export function Home() {
         <Stat
           label="Serving hosts"
           value={`${up} / ${hosts.length} up`}
-          sub={offline.length ? `${offline.map((h) => `${h.name} (${h.backend})`).join(', ')} offline` : hosts.some((h) => h.state === 'unknown') ? 'some hosts not checked yet' : 'all reachable'}
+        sub={offline.length ? `${offline.map((h) => `${h.name} (${h.backend})`).join(', ')} offline` : unchecked.length ? `${unchecked.length} host${unchecked.length === 1 ? '' : 's'} not checked yet` : hosts.length ? 'all reachable' : 'no hosts discovered'}
         />
       </div>
 
       <Card title="Warnings" sub="From GET /api/env and the latest preflight. Dismissed warnings return when the condition changes.">
-        {drift.length === 0 && offline.length === 0 && waiting.length === 0 ? (
+        {drift.length === 0 && offline.length === 0 && unchecked.length === 0 && waiting.length === 0 ? (
           <Banner tone="success" title="No warnings">
-            All checked hosts are reachable and no run is waiting for the operator.
+            All discovered hosts are reachable and no run is waiting for the operator.
           </Banner>
         ) : null}
+        {unchecked.map((h) => (
+          <Banner key={`u-${h.endpoint}`} tone="warning" title={`Host ${h.name} has not been checked`}>
+            {h.serverLabel ?? h.backend} at {h.endpoint} has no current reachability result. Re-check hosts before starting a run.
+          </Banner>
+        ))}
         {drift.map((h) => (
           <Banner
             key={`d-${h.endpoint}`}

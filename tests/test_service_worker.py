@@ -215,3 +215,111 @@ def test_r3_multiprocess_sse_event_ids_unique(tmp_path: Path) -> None:
     ids = [int(e["id"]) for e in events]
     assert len(ids) == 80
     assert ids == list(range(1, 81))
+
+
+def test_preflight_refuses_unsupported_hypothesis_metric_before_any_run(tmp_path: Path) -> None:
+    import yaml
+    from crucible.service.runs import preflight_run
+
+    ctx = _setup_workspace(tmp_path)
+    study_file = ctx.resolved_studies_dir() / "_ci_smoke" / "study.yaml"
+    raw = yaml.safe_load(study_file.read_text(encoding="utf-8"))
+    labels = list(raw["models"])
+    raw["hypotheses"] = [
+        {
+            "id": "H9",
+            "text": "time to first token",
+            "check": {"metric": "ttft_s", "compare": labels[:2], "expect": "<="},
+        }
+    ]
+    study_file.write_text(yaml.safe_dump(raw), encoding="utf-8")
+    result = preflight_run(ctx, study="_ci_smoke")
+    assert result["ok"] is False
+    config = next(check for check in result["checks"] if check["name"] == "config_valid")
+    assert config["status"] == "fail"
+    assert "'ttft_s' is not supported by the analysis engine" in config["detail"]
+    assert not (ctx.resolved_results_dir() / "_ci_smoke").exists()
+
+
+def test_analysis_of_a_study_with_an_unsupported_metric_is_a_422(tmp_path: Path) -> None:
+    import pytest
+    import yaml
+    from crucible.service import ServiceError
+    from crucible.service.analysis import get_analysis
+
+    ctx = _setup_workspace(tmp_path)
+    study_file = ctx.resolved_studies_dir() / "_ci_smoke" / "study.yaml"
+    raw = yaml.safe_load(study_file.read_text(encoding="utf-8"))
+    labels = list(raw["models"])
+    raw["hypotheses"] = [
+        {
+            "id": "H9",
+            "text": "older study saved before the metric check",
+            "check": {"metric": "ttft_s", "compare": labels[:2], "expect": "<="},
+        }
+    ]
+    study_file.write_text(yaml.safe_dump(raw), encoding="utf-8")
+    with pytest.raises(ServiceError) as caught:
+        get_analysis(ctx, "_ci_smoke")
+    assert caught.value.status_code == 422
+    assert "'ttft_s' is not supported by the analysis engine" in str(caught.value)
+
+
+def test_missing_model_of_an_existing_study_is_a_422_and_a_missing_study_a_404(
+    tmp_path: Path,
+) -> None:
+    import pytest
+    from crucible.service import ServiceError
+    from crucible.service.analysis import get_analysis
+
+    ctx = _setup_workspace(tmp_path)
+    (ctx.resolved_models_dir() / "_mock-b.yaml").unlink()
+    with pytest.raises(ServiceError) as caught:
+        get_analysis(ctx, "_ci_smoke")
+    # The diagnostic says "not found", but the study exists: an input error, not a 404.
+    assert "not found" in str(caught.value)
+    assert caught.value.status_code == 422
+    (ctx.resolved_studies_dir() / "_ghost").mkdir()
+    with pytest.raises(ServiceError) as missing:
+        get_analysis(ctx, "_ghost")
+    assert missing.value.status_code == 404
+
+
+def test_malformed_study_or_model_yaml_is_a_422_without_source_text(tmp_path: Path) -> None:
+    import pytest
+    from crucible.service import ServiceError
+    from crucible.service.analysis import get_analysis
+
+    secret = "sk-not-a-real-secret-0123456789"
+    ctx = _setup_workspace(tmp_path)
+    model = ctx.resolved_models_dir() / "_mock-b.yaml"
+    model.write_text(f"id: _mock-b\napi_key: [{secret}\n", encoding="utf-8")
+    with pytest.raises(ServiceError) as caught:
+        get_analysis(ctx, "_ci_smoke")
+    assert caught.value.status_code == 422
+    assert "invalid YAML syntax" in str(caught.value)
+    assert secret not in str(caught.value)
+    assert secret not in repr(caught.value.__cause__)
+    study = ctx.resolved_studies_dir() / "_ci_smoke" / "study.yaml"
+    study.write_text(f"name: _ci_smoke\nnotes: {{{secret}\n", encoding="utf-8")
+    with pytest.raises(ServiceError) as broken:
+        get_analysis(ctx, "_ci_smoke")
+    assert broken.value.status_code == 422
+    assert "invalid YAML syntax" in str(broken.value)
+    assert secret not in str(broken.value)
+
+
+def test_a_model_alias_is_validated_against_the_referenced_id(tmp_path: Path) -> None:
+    import pytest
+    from crucible.service import ServiceError
+    from crucible.service.analysis import get_analysis
+
+    ctx = _setup_workspace(tmp_path)
+    models = ctx.resolved_models_dir()
+    # _mock-b.yaml becomes an in-root alias of _mock-a.yaml (whose id is _mock-a).
+    (models / "_mock-b.yaml").unlink()
+    (models / "_mock-b.yaml").symlink_to("_mock-a.yaml")
+    with pytest.raises(ServiceError) as caught:
+        get_analysis(ctx, "_ci_smoke")
+    assert caught.value.status_code == 422
+    assert "_mock-b" in str(caught.value)

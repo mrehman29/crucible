@@ -217,7 +217,7 @@ export function ModelDetail() {
             <Card title="Efficiency (S6, thinking on)">
               <KV k="gen tok/s" wide>
                 {fmtFixed(eff.genTokS, 1)}
-                {eff.runs ? ` (median, ${eff.runs} runs)` : ''}
+                {eff.runs ? ` (mean from filtered records; ${eff.runs} S6 records)` : ''}
               </KV>
               <KV k="TTFT" wide>
                 {fmtFixed(eff.ttftS, 2, ' s')}

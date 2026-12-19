@@ -15,8 +15,14 @@ from PIL import Image
 
 from analysis.charts import CHART_IDS, render_all
 
+from .conftest import make_study
+
 
 def _summary(root: Path) -> None:
+    # Chart/ZIP delivery now requires a known study before naming it publicly (G3).
+    study = root / "studies/fixture/study.yaml"
+    study.parent.mkdir(parents=True)
+    study.write_text(json.dumps(make_study().model_dump(mode="json")), encoding="utf-8")
     path = root / "results/fixture/analysis/summary.json"
     path.parent.mkdir(parents=True)
     path.write_text(
@@ -94,6 +100,9 @@ def test_zip_is_deterministic_and_empty_or_crashed_charts_fail(
         assert set(archive.namelist()) == expected
     shutil_dir = tmp_path / "empty"
     shutil_dir.mkdir()
+    known = shutil_dir / "studies/fixture/study.yaml"
+    known.parent.mkdir(parents=True)
+    known.write_bytes((tmp_path / "studies/fixture/study.yaml").read_bytes())
     with pytest.raises(ServiceError, match="charts are not available"):
         get_charts_zip(ServiceContext(root_dir=shutil_dir), "fixture")
     monkeypatch.setattr(

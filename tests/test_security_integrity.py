@@ -88,3 +88,82 @@ def test_no_model_names_or_study_labels_in_crucible_code() -> None:
                     rel = file_path.relative_to(REPO_ROOT)
                     violations.append(f"{rel}:{lineno}: {line.strip()}")
     assert not violations, "Forbidden model/study names found:\n" + "\n".join(violations)
+
+
+def _git(root: Path, *args: str, env: dict[str, str] | None = None) -> bytes:
+    import subprocess
+
+    return subprocess.run(["git", *args], cwd=root, check=True, capture_output=True, env=env).stdout
+
+
+def _indexed_live_report_paths(root: Path, env: dict[str, str] | None = None) -> list[str]:
+    """Paths the Git index holds under report/ outside report/templates/ (NUL-separated,
+    so names with spaces or newlines are read whole)."""
+    listed = _git(root, "ls-files", "-z", "--", "report", env=env)
+    return [
+        path.decode("utf-8", errors="surrogateescape")
+        for path in listed.split(b"\0")
+        if path and not path.startswith(b"report/templates/")
+    ]
+
+
+def _git_root() -> Path:
+    import shutil
+
+    if shutil.which("git") is None or not (REPO_ROOT / ".git").exists():
+        pytest.skip("not a git checkout")
+    return REPO_ROOT
+
+
+def test_live_report_outputs_are_ignored_and_never_indexed() -> None:
+    import subprocess
+
+    root = _git_root()
+
+    def ignored(path: str) -> bool:
+        return (
+            subprocess.run(["git", "check-ignore", "-q", path], cwd=root, check=False).returncode
+            == 0
+        )
+
+    for path in (
+        "report/study_x/latest/summary.md",
+        "report/study_x/run-new/fact_check.md",
+        "report/study_x/latest/charts/speed-0123456789abcdef.png",
+        "report/quantduel/latest/summary.md",
+    ):
+        assert ignored(path), path
+    assert not ignored("report/templates/new-template.md.j2")
+    # Reviewed releases live in docs/publications/, never under the runtime report root:
+    # the index holds nothing under report/ but the templates.
+    assert _indexed_live_report_paths(root) == []
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "report/quantduel/latest/summary.md",
+        "report/study x/run 1/summary.md",
+        "report/study_x/latest/sum\nmary.md",
+    ],
+)
+def test_indexed_live_report_paths_are_detected_in_an_isolated_index(
+    tmp_path: Path, path: str
+) -> None:
+    """Mutation control for the assertion above: a live report path added to a temporary
+    copy of the index (the repository's own index is untouched) is reported, whitespace and
+    newlines included."""
+    import os
+    import shutil
+
+    root = _git_root()
+    git_dir = Path(_git(root, "rev-parse", "--absolute-git-dir").decode().strip())
+    index = tmp_path / "index"
+    shutil.copyfile(git_dir / "index", index)
+    real_index = (git_dir / "index").read_bytes()
+    env = {**os.environ, "GIT_INDEX_FILE": str(index)}
+    assert _indexed_live_report_paths(root, env) == []  # control
+    empty_blob = "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391"
+    _git(root, "update-index", "--add", "--cacheinfo", f"100644,{empty_blob},{path}", env=env)
+    assert _indexed_live_report_paths(root, env) == [path]
+    assert (git_dir / "index").read_bytes() == real_index

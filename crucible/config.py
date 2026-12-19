@@ -11,6 +11,7 @@ import yaml
 from pydantic import BaseModel, Field, ValidationError
 
 from crucible import smoke_suite as _smoke_suite  # noqa: F401 - ensures _smoke_math is registered
+from crucible.metrics import is_supported_hypothesis_metric, unsupported_metric_message
 from crucible.registry import (
     list_backends,
     list_reasoning_toggles,
@@ -20,7 +21,6 @@ from crucible.registry import (
 from crucible.schema import ModelSpec, StudySpec
 
 _ENV_PATTERN = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-([^}]*))?\}")
-_KNOWN_METRICS = {"crucible_score", "gen_tok_per_s", "ttft_s", "peak_vram_gb"}
 _PROTECTED_ENV_VARS = {"CRUCIBLE_SEED_HMAC_KEY", "CRUCIBLE_PRIVATE_SEEDS"}
 
 
@@ -176,12 +176,26 @@ def load_raw_yaml(path: Path) -> tuple[str, dict[str, Any]]:
     if not path.exists():
         raise FileNotFoundError(f"Configuration file not found: {path}")
     raw_text = path.read_text(encoding="utf-8")
-    parsed = yaml.safe_load(raw_text)
+    return raw_text, parse_raw_yaml(raw_text, path)
+
+
+def parse_raw_yaml(raw_text: str, path: Path | str) -> dict[str, Any]:
+    """Parse YAML text already read from ``path`` into a top-level mapping.
+
+    A syntax error is a ``ConfigError`` naming the file and position only: the parser's own
+    message quotes the offending source lines, which may hold secrets, so it is not kept.
+    """
+    try:
+        parsed = yaml.safe_load(raw_text)
+    except yaml.YAMLError as exc:
+        mark = getattr(exc, "problem_mark", None)
+        where = f" at line {mark.line + 1}, column {mark.column + 1}" if mark is not None else ""
+        raise ConfigError(f"{path}: invalid YAML syntax{where}") from None
     if parsed is None:
         parsed = {}
     if not isinstance(parsed, dict):
         raise ConfigError(f"{path}: expected top-level YAML mapping, got {type(parsed).__name__}")
-    return raw_text, parsed
+    return parsed
 
 
 def _pydantic_issues(exc: ValidationError, file_label: str) -> list[ValidationIssue]:
@@ -199,6 +213,17 @@ def _pydantic_issues(exc: ValidationError, file_label: str) -> list[ValidationIs
     return issues
 
 
+def _mapping_field(data: Any, key: str) -> Any:
+    """``data[key]`` when both levels are mappings, else None.
+
+    Used only to peek at env-var names before schema validation: a malformed shape (for
+    example ``serving: wrong`` or a list) must reach Pydantic and come back as a
+    validation error with a field path, never raise here.
+    """
+    section = data.get(key) if isinstance(data, Mapping) else None
+    return section if isinstance(section, Mapping) else None
+
+
 def validate_model_data(
     data: dict[str, Any],
     *,
@@ -208,7 +233,7 @@ def validate_model_data(
 ) -> tuple[ModelSpec | None, ValidationResult]:
     """Expand allowlisted env vars and validate a ModelSpec dict."""
     load_plugins()
-    raw_api_key_env = (data.get("serving") or {}).get("api_key_env")
+    raw_api_key_env = (_mapping_field(data, "serving") or {}).get("api_key_env")
     forbidden = {raw_api_key_env} if isinstance(raw_api_key_env, str) and raw_api_key_env else set()
     expanded, env_issues = expand_allowlisted_env_vars(
         data,
@@ -220,7 +245,7 @@ def validate_model_data(
     errors: list[ValidationIssue] = list(env_issues)
     warnings: list[ValidationIssue] = []
 
-    raw_api_key_env = (expanded.get("serving") or {}).get("api_key_env")
+    raw_api_key_env = (_mapping_field(expanded, "serving") or {}).get("api_key_env")
     if isinstance(raw_api_key_env, str) and raw_api_key_env.startswith(("sk-", "hf_", "ghp_")):
         errors.append(
             ValidationIssue(
@@ -298,7 +323,19 @@ def validate_model_data(
 
 def load_model_spec(path: Path, environ: dict[str, str] | None = None) -> ModelSpec:
     """Load and strictly validate a ModelSpec from ``models/<id>.yaml``."""
-    _, raw = load_raw_yaml(path)
+    raw_text, _ = load_raw_yaml(path)
+    return model_spec_from_text(raw_text, path, environ=environ)
+
+
+def model_spec_from_text(
+    raw_text: str, path: Path, environ: dict[str, str] | None = None
+) -> ModelSpec:
+    """Strictly validate a ModelSpec from text already read from ``path``.
+
+    Lets a caller parse exactly the bytes it also hashes (for example the analysis inputs
+    fingerprint), instead of reading the file a second time.
+    """
+    raw = parse_raw_yaml(raw_text, path)
     spec, result = validate_model_data(
         raw,
         expected_id=path.stem,
@@ -320,10 +357,17 @@ def validate_study_data(
     known_suites: set[str] | None = None,
     file_label: str = "study.yaml",
     environ: dict[str, str] | None = None,
+    model_specs: Mapping[str, ModelSpec] | None = None,
 ) -> tuple[StudySpec | None, ValidationResult]:
-    """Validate a StudySpec dict with cross-references (no env expansion in study fields)."""
+    """Validate a StudySpec dict with cross-references (no env expansion in study fields).
+
+    ``model_specs`` (model id to parsed spec) supplies the referenced models already read by
+    the caller, so the joint checks use exactly those bytes and no model file is read again;
+    an id missing from it is an unknown model. Without it, models are read from
+    ``models_dir`` as before.
+    """
     load_plugins(models_dir.parent if models_dir else None)
-    raw_private_env = (data.get("seeds") or {}).get("private_env")
+    raw_private_env = (_mapping_field(data, "seeds") or {}).get("private_env")
     forbidden = {raw_private_env} if isinstance(raw_private_env, str) and raw_private_env else set()
     expanded, env_issues = expand_allowlisted_env_vars(
         data,
@@ -373,6 +417,19 @@ def validate_study_data(
     loaded_models: dict[str, ModelSpec] = {}
     for label, model_id in spec.models.items():
         model_path = models_dir / f"{model_id}.yaml"
+        if model_specs is not None:
+            captured = model_specs.get(model_id)
+            if captured is None:
+                errors.append(
+                    ValidationIssue(
+                        path=f"{file_label}:models.{label}",
+                        code="unknown_model",
+                        message=f"Model {model_id!r} not found at {model_path}",
+                    )
+                )
+            else:
+                loaded_models[label] = captured
+            continue
         if not model_path.exists():
             errors.append(
                 ValidationIssue(
@@ -434,7 +491,6 @@ def validate_study_data(
             )
 
     # Hypotheses
-    valid_metrics = _KNOWN_METRICS | registered | set(spec.suites)
     for idx, hyp in enumerate(spec.hypotheses):
         if hyp.check is None:
             continue
@@ -447,12 +503,14 @@ def validate_study_data(
                         message=f"Hypothesis {hyp.id!r} references unknown label {label!r}",
                     )
                 )
-        if hyp.check.metric not in valid_metrics:
+        if not is_supported_hypothesis_metric(hyp.check.metric, spec.suites):
+            # Same list the analysis engine evaluates, so an unsupported metric is refused
+            # at save and run preflight, before any run is spent.
             errors.append(
                 ValidationIssue(
                     path=f"{file_label}:hypotheses[{idx}].check.metric",
                     code="unknown_metric",
-                    message=f"Hypothesis {hyp.id!r} references unknown metric {hyp.check.metric!r}",
+                    message=unsupported_metric_message(hyp.id, hyp.check.metric),
                 )
             )
 
@@ -564,8 +622,35 @@ def load_study_spec(
 ) -> StudySpec:
     """Load and validate ``studies/<name>/study.yaml``."""
     study_file = study_dir / "study.yaml" if study_dir.is_dir() else study_dir
+    raw_text, _ = load_raw_yaml(study_file)
+    return study_spec_from_text(
+        raw_text,
+        study_file,
+        models_dir=models_dir,
+        strict_suites=strict_suites,
+        known_suites=known_suites,
+        environ=environ,
+    )
+
+
+def study_spec_from_text(
+    raw_text: str,
+    study_file: Path,
+    *,
+    models_dir: Path | None = None,
+    strict_suites: bool = True,
+    known_suites: set[str] | None = None,
+    environ: dict[str, str] | None = None,
+    model_specs: Mapping[str, ModelSpec] | None = None,
+) -> StudySpec:
+    """Validate a StudySpec from text already read from ``study_file``.
+
+    Same validation as ``load_study_spec``; lets a caller parse exactly the bytes it hashes.
+    With ``model_specs``, the referenced models are validated from those parsed specs (see
+    ``validate_study_data``) instead of being read from disk again.
+    """
     resolved_models_dir = models_dir or (study_file.parent.parent.parent / "models")
-    _, raw = load_raw_yaml(study_file)
+    raw = parse_raw_yaml(raw_text, study_file)
     spec, result = validate_study_data(
         raw,
         models_dir=resolved_models_dir,
@@ -574,6 +659,7 @@ def load_study_spec(
         known_suites=known_suites,
         file_label=str(study_file),
         environ=environ,
+        model_specs=model_specs,
     )
     if not result.valid or spec is None:
         msgs = "; ".join(f"{e.path}: {e.message}" for e in result.errors)

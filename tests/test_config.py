@@ -163,3 +163,66 @@ def test_s6_unknown_backend_and_toggle_validated() -> None:
     codes = {e.code for e in res.errors}
     assert "unknown_backend" in codes
     assert "unknown_toggle" in codes
+
+
+def _metric_study(metric: str) -> dict[str, object]:
+    return {
+        "name": "metrics",
+        "title": "Metrics",
+        "models": {"M1": "_mock-a", "M2": "_mock-b"},
+        "thinking_modes": ["off"],
+        "suites": ["_smoke_math"],
+        "seeds": {"public": [1, 2, 3]},
+        "hypotheses": [
+            {
+                "id": "H1",
+                "text": "metric check",
+                "check": {"metric": metric, "compare": ["M1", "M2"], "expect": ">="},
+            }
+        ],
+    }
+
+
+def test_validate_study_accepts_only_metrics_the_analysis_engine_evaluates() -> None:
+    for metric in ("crucible_score", "gen_tok_per_s", "_smoke_math"):
+        _, res = validate_study_data(_metric_study(metric), models_dir=REPO_ROOT / "models")
+        assert res.valid, (metric, res.errors)
+    # Recorded per result but with no hypothesis value mapping; a registered suite that the
+    # study does not run has no data either.
+    for metric in ("ttft_s", "peak_vram_gb", "s1_coding"):
+        _, res = validate_study_data(
+            _metric_study(metric),
+            models_dir=REPO_ROOT / "models",
+            known_suites={"_smoke_math", "s1_coding"},
+        )
+        assert not res.valid
+        issue = next(e for e in res.errors if e.code == "unknown_metric")
+        assert "not supported by the analysis engine" in issue.message
+        assert issue.path.endswith("hypotheses[0].check.metric")
+
+
+def test_malformed_serving_and_seeds_shapes_are_validation_errors_not_crashes() -> None:
+    import pytest
+
+    raw = yaml.safe_load((REPO_ROOT / "models" / "_mock-a.yaml").read_text())
+    for bad in ("wrong", ["endpoint", "x"], [], 7, None, {}):
+        data = {**raw, "serving": bad}
+        spec, res = validate_model_data(data, expected_id="_mock-a")
+        assert spec is None and res.valid is False, bad
+        assert any("serving" in e.path for e in res.errors), bad
+    # Absent serving is a field error too, not an exception.
+    _, res = validate_model_data({k: v for k, v in raw.items() if k != "serving"})
+    assert res.valid is False
+    # The secret-literal guard still applies to a well-formed mapping.
+    _, res = validate_model_data({**raw, "serving": {**raw["serving"], "api_key_env": "sk-1"}})
+    assert "secret_literal_rejected" in {e.code for e in res.errors}
+
+    study = yaml.safe_load((REPO_ROOT / "studies" / "_ci_smoke" / "study.yaml").read_text())
+    for bad in ("wrong", [1, 2]):
+        try:
+            spec, res = validate_study_data(
+                {**study, "seeds": bad}, models_dir=REPO_ROOT / "models"
+            )
+        except AttributeError as exc:  # pragma: no cover - the regression
+            pytest.fail(f"malformed seeds raised {exc!r}")
+        assert spec is None and res.valid is False

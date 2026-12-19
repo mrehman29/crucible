@@ -11,6 +11,10 @@ type Report = Schemas['ReportResponse'];
 type Row = Schemas['ReportFactCheckRow'] & { suggestion?: string; source_path?: string; note?: string };
 
 /** Export is allowed only when no row is `mismatch` and every `wording` row was acknowledged. */
+/** The Markdown download carries no companion chart files; scripts/report_bundle.py packs one report with them. */
+export const REPORT_EXPORT_NOTE =
+  'Markdown only: linked chart files stay on the server. To share this report with them, use the CLI report bundle tool.';
+
 export function exportBlocked(rows: Row[], acknowledged: boolean): string | null {
   if (rows.some((r) => r.status === 'mismatch')) return 'A fact-check row is a mismatch; fix the source or the claim and regenerate.';
   if (!acknowledged && rows.some((r) => r.status === 'wording')) return 'A wording issue is unacknowledged.';
@@ -120,7 +124,7 @@ export function Reports() {
                   </label>
                 ))}
               </fieldset>
-              <Banner tone="info" title="Every number is checked">
+              <Banner tone="info" title="Numeric claims are checked">
                 Claims in the text are matched to the analysis JSON before export. Flagged claims block export until edited or acknowledged.
               </Banner>
               <div className="report-actions">
@@ -133,12 +137,17 @@ export function Reports() {
                   download={why || !report ? undefined : report.file.split('/').pop()}
                   aria-disabled={Boolean(why)}
                   onClick={(e) => why && e.preventDefault()}
-                  title={why ?? 'Download the generated markdown'}
+                  title={why ?? REPORT_EXPORT_NOTE}
                 >
                   <Icon name="download" /> Export .md
                 </a>
                 {report && why ? <span className="t-small t-secondary">{flagged.length} claim{flagged.length === 1 ? '' : 's'} need{flagged.length === 1 ? 's' : ''} review</span> : null}
               </div>
+              {report && !why ? (
+                <p className="t-small t-secondary" style={{ margin: 0 }}>
+                  {REPORT_EXPORT_NOTE}
+                </p>
+              ) : null}
             </form>
           )}
         </Card>
@@ -164,7 +173,7 @@ export function Reports() {
           {!report && !blocked && !err ? (
             <section className="card">
               <StateMessage icon="file" title="No report generated yet">
-                Pick a template and a run, then Generate. Every number in the draft is checked against its source.
+                Pick a template and a run, then Generate. Numeric claims are checked against their source.
               </StateMessage>
             </section>
           ) : null}
@@ -256,9 +265,37 @@ const INCLUDE: [string, string][] = [
   ['leaderboard', 'Leaderboard and per-suite tables'],
   ['comparisons', 'Comparisons with forest plots'],
   ['hypotheses', 'Hypotheses'],
-  ['efficiency', 'Efficiency and VRAM'],
+  ['efficiency', 'Efficiency telemetry'],
   ['errors', 'Error breakdown'],
 ];
+
+/**
+ * Cells of one Markdown table row. As in GFM, `\|` is a pipe inside a cell, never a column
+ * delimiter, and shows as `|`; the report generator writes every pipe in a cell value that
+ * way (backslashes are left as they are). Only the preview changes: the downloaded Markdown
+ * keeps its escaping.
+ */
+export function tableCells(row: string): string[] {
+  const cells: string[] = [];
+  let cell = '';
+  const body = row.trim().replace(/^\|/, '');
+  for (let k = 0; k < body.length; k++) {
+    if (body[k] === '\\' && body[k + 1] === '|') {
+      cell += '|';
+      k++;
+    } else if (body[k] === '|') {
+      cells.push(cell.trim());
+      cell = '';
+    } else {
+      cell += body[k];
+    }
+  }
+  if (cell.trim() !== '' || !body.endsWith('|')) cells.push(cell.trim());
+  return cells;
+}
+
+// The generator's last line: a digest of the checked evidence, invisible in rendered Markdown.
+const GENERATION_MARKER = /^<!-- crucible-generation-sha256: [0-9a-f]{64} -->$/;
 
 /** Small safe markdown renderer (headings, lists, tables, code, bold, inline code). No raw HTML. */
 export function Markdown({ text }: { text: string }) {
@@ -277,6 +314,10 @@ export function Markdown({ text }: { text: string }) {
     );
   while (i < lines.length) {
     const l = lines[i];
+    if (GENERATION_MARKER.test(l)) {
+      i++;
+      continue;
+    }
     if (/^```/.test(l)) {
       const buf: string[] = [];
       i++;
@@ -296,7 +337,7 @@ export function Markdown({ text }: { text: string }) {
     if (/^\|/.test(l)) {
       const rows: string[][] = [];
       while (i < lines.length && /^\|/.test(lines[i])) {
-        const cells = lines[i].replace(/^\||\|$/g, '').split('|').map((c) => c.trim());
+        const cells = tableCells(lines[i]);
         if (!cells.every((c) => /^:?-+:?$/.test(c))) rows.push(cells);
         i++;
       }

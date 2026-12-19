@@ -1,5 +1,16 @@
 # Hypotheses
 
+{% if standalone -%}
+{%- set caveats = study_caveats(after_limitations=False) -%}
+{%- if caveats -%}
+## Study-specific caveats
+
+This section gives the study-specific caveats bound to this analysis snapshot, or states why they are omitted.
+
+{{ caveats }}
+
+{% endif -%}
+{%- endif -%}
 {% for hypothesis in summary.hypotheses -%}
 {% set hypothesis_index = loop.index0 %}
 ## {{ hypothesis.id | text }}: {{ hypothesis.text | text }}
