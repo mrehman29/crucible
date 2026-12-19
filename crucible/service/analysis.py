@@ -15,6 +15,8 @@ from crucible.registry import get_chart
 from crucible.security import (
     PathContainmentError,
     analysis_recovery_command,
+    first_occupying_entry,
+    occupancy_recovery,
     read_regular_bytes,
     regular_input_path,
     resolve_contained_path,
@@ -155,6 +157,11 @@ def get_chart_bytes(ctx: ServiceContext, study: str, chart_id: str, ext: str) ->
             models_dir=ctx.resolved_models_dir(),
         )
     except SummaryCaptureError as exc:
+        if exc.occupying_entry is not None:
+            raise ServiceError(
+                occupancy_recovery(exc.occupying_entry, analysis_recovery_command(study)),
+                status_code=409,
+            ) from exc
         raise ServiceError(
             f"Analysis summary is unavailable or invalid; re-run "
             f"`{analysis_recovery_command(study)}`",
@@ -184,17 +191,13 @@ def get_charts_zip(ctx: ServiceContext, study: str) -> bytes:
 def _get_charts_zip(ctx: ServiceContext, study: str) -> bytes:
     try:
         chart_dir = resolve_contained_path(ctx.resolved_results_dir(), f"{study}/analysis/charts")
-        for parent in (chart_dir.parent, chart_dir):
-            try:
-                mode = parent.stat().st_mode
-            except FileNotFoundError:
-                continue
-            if not stat.S_ISDIR(mode):
-                raise ServiceError(
-                    f"Remove or rename {study}/analysis/{parent.name} under the configured "
-                    f"results directory, then run `{analysis_recovery_command(study)}`",
-                    status_code=409,
-                )
+        occupying = first_occupying_entry(
+            ctx.resolved_results_dir(), f"{study}/analysis/charts", directory=True
+        )
+        if occupying is not None:
+            raise ServiceError(
+                occupancy_recovery(occupying, analysis_recovery_command(study)), status_code=409
+            )
     except PathContainmentError as exc:
         raise ServiceError("Invalid study path", status_code=403) from exc
     except OSError as exc:

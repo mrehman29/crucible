@@ -13,7 +13,9 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from crucible.registry import register_chart
 from crucible.security import (
+    first_occupying_entry,
     input_error_status,
+    occupancy_from_error,
     read_regular_bytes,
     regular_input_path,
     resolve_contained_path,
@@ -39,8 +41,9 @@ PALETTE = ("#165DFF", "#E35D6A", "#16A085", "#8E6BBE", "#F39C12", "#34495E")
 class SummaryCaptureError(Exception):
     """An expected summary input failure, not a rendering failure."""
 
-    def __init__(self, status_code: int) -> None:
+    def __init__(self, status_code: int, occupying_entry: str | None = None) -> None:
         self.status_code = status_code
+        self.occupying_entry = occupying_entry
         super().__init__("Analysis summary is unavailable or invalid")
 
 
@@ -53,13 +56,19 @@ def _summary(results_dir: Path, study: str) -> dict[str, Any]:
 
     try:
         directory = resolve_contained_path(results_dir, f"{study}/analysis")
+        occupying = first_occupying_entry(results_dir, f"{study}/analysis/summary.json")
+        if occupying is not None:
+            raise SummaryCaptureError(409, occupying)
         path = regular_input_path(directory, "summary.json")
         loaded = json.loads(read_regular_bytes(path).decode("utf-8"))
         require_plain_json(loaded)
         if not isinstance(loaded, dict):
             raise ValueError("analysis summary must be an object")
     except (OSError, ValueError, RecursionError) as exc:
-        raise SummaryCaptureError(input_error_status(exc)) from exc
+        occupying = occupancy_from_error(results_dir, f"{study}/analysis/summary.json", exc)
+        raise SummaryCaptureError(
+            409 if occupying is not None else input_error_status(exc), occupying
+        ) from exc
     return loaded
 
 

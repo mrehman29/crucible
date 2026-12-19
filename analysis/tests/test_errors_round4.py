@@ -197,7 +197,7 @@ def test_all_reserved_analysis_destinations_before_any_write(fixture, kind, run)
         with client(ctx) as http:
             response = http.get("/api/analysis/_ci_smoke" + ("?run_id=run1" if run else ""))
         safe(response, root, 409)
-        assert name in response.text and "remove or rename" in response.text
+        assert name in response.text and "remove or rename" in response.text.lower()
         assert ("--run-id run1" in response.text) == (run is not None)
         assert before == {
             p.relative_to(directory).as_posix(): p.read_bytes()
@@ -220,7 +220,7 @@ def test_analysis_parent_entries(fixture, parent, kind):
     with client(ctx) as http:
         response = http.get("/api/analysis/_ci_smoke?run_id=run1")
         safe(response, root, 409)
-        assert "remove or rename" in response.text
+        assert "remove or rename" in response.text.lower()
     path.unlink()
     saved.rename(path)
 
@@ -276,7 +276,7 @@ def test_force_recovery_after_manual_rename_cli(fixture):
         result = subprocess.run(launch, cwd=root, capture_output=True, text=True, timeout=30)
         assert result.returncode == 1
         diagnostic = result.stdout + result.stderr
-        assert "remove or rename" in " ".join(diagnostic.split())
+        assert "remove or rename" in " ".join(diagnostic.split()).lower()
         assert str(root) not in diagnostic and "Errno" not in diagnostic
     summary.rename(summary.with_name("occupied-saved"))
     assert subprocess.run(launch, cwd=root, capture_output=True, timeout=30).returncode == 0
@@ -408,18 +408,22 @@ def test_four_restored_fifo_readers_fail_with_bounded_readiness(fixture, consume
         target = root / "results/_ci_smoke/analysis/charts/manifest.json"
     else:
         target = root / "results/_ci_smoke/analysis/summary.json"
-    target.unlink()
-    os.mkfifo(target)
 
     def unsafe_action():
+        def swapped_reader(path, **kwargs):
+            if path == target:
+                path.unlink()
+                os.mkfifo(path)
+            return path.read_bytes()
+
         if consumer == "template":
-            reports._read_template_bytes = lambda path: path.read_bytes()
+            reports._read_template_bytes = swapped_reader
         elif consumer == "preview":
-            reports.read_regular_bytes = lambda path, **kw: path.read_bytes()
+            reports.read_regular_bytes = swapped_reader
         elif consumer == "zip":
-            delivery.read_regular_bytes = lambda path, **kw: path.read_bytes()
+            delivery.read_regular_bytes = swapped_reader
         else:
-            analysis.charts.read_regular_bytes = lambda path, **kw: path.read_bytes()
+            analysis.charts.read_regular_bytes = swapped_reader
         with client(ctx) as http:
             if consumer == "template":
                 http.post("/api/reports/_ci_smoke", json={"template": "summary", "run_id": "run1"})

@@ -20,7 +20,10 @@ from crucible.runner import validate_run_id
 from crucible.security import (
     PathContainmentError,
     analysis_recovery_command,
+    first_occupying_entry,
     input_error_status,
+    occupancy_from_error,
+    occupancy_recovery,
     read_regular_bytes,
     regular_input_path,
     resolve_contained_path,
@@ -267,6 +270,7 @@ def _preflight_report_destinations(
     root: Path, study: str, output: str, filename: str, charts: dict[str, bytes]
 ) -> Path:
     """Static report-entry checks before the first write; not multiwrite atomicity."""
+
     def refuse(name: str, *, link: bool = False) -> None:
         reason = " paths must not be symlinks;" if link else " is unavailable;"
         raise ServiceError(
@@ -449,10 +453,20 @@ def _generate_report(
         )
 
     try:
+        occupying = first_occupying_entry(
+            ctx.resolved_results_dir(), f"{study_dir.name}/analysis/summary.json"
+        )
+        if occupying is not None:
+            raise ServiceError(occupancy_recovery(occupying, command), status_code=409)
         summary_path = regular_input_path(analysis_dir, "summary.json")
         summary = json.loads(read_regular_bytes(summary_path).decode("utf-8"))
         evidence.require_plain_json(summary)
     except (OSError, ValueError, RecursionError) as exc:
+        occupying = occupancy_from_error(
+            ctx.resolved_results_dir(), f"{study_dir.name}/analysis/summary.json", exc
+        )
+        if occupying is not None:
+            raise ServiceError(occupancy_recovery(occupying, command), status_code=409) from exc
         raise incomplete() from exc
     required = {
         "study",

@@ -1,6 +1,11 @@
 # PR8 round4 developer self-check
 
-VERDICT: DEVELOPER CHECKS PASS — INDEPENDENT EXACT-SHA GATES REQUIRED.
+VERDICT: HISTORICAL CHECK CLAIM CORRECTED — FORMAT FAILED AT acb7fd5.
+The original format log reports one file would reformat / 197 already formatted.
+Its nonzero exit was masked by later successful shell commands, then falsely recorded
+as format0 in the original external identity. That historical identity and all failed
+logs are preserved. See `/tmp/opencode/pr8-round4-evidence-audit.md`; the final correction's
+new checks and identity, not this historical report, certify any subsequent candidate.
 This is developer evidence, not independent source approval or QA acceptance.
 
 ## Identity and approved scope
@@ -27,8 +32,10 @@ This is developer evidence, not independent source approval or QA acceptance.
   capture messages and validated pooled command; inapplicable422 without force advice.
 - N2: both lexical selection and descriptor capture map expected missing/ENOTDIR,
   denied, overlong and other read errors to fixed404/403/422/409.
-- N4/Q3-1: incomplete-summary copy includes validated request scope on all branches;
-  occupying destinations require remove/rename first, then force command.
+- N4/Q3-1 historical limitation: regular incomplete-summary copy had validated scope,
+  but occupying report/chart inputs still gave force-only advice (F2). ZIP parent
+  identity duplicated analysis (F1); exact parent/studies-alias tests were incomplete
+  (TG1/TG2). These are corrected only by the subsequent authorized final round.
 - N5/G3: chart and ZIP use a validated known study before messages/ZIP filename;
   contained study/ancestor boundary matches report/analysis, escaping targets refused.
 - N6/N7: manifestless ZIP skips nonregular/link entries without follows; listed entries
@@ -56,7 +63,7 @@ Raw logs/tools under `/tmp/opencode`, separate from this report.
 | Selected remaining round3 controls → `pr8-round4-development-tail.log` | exit0: 25 passed / 56 deselected, 36.22s |
 | Selected round4 controls/mutations → `pr8-round4-development-new-tail.log` | exit0: 27 passed / 29 deselected, 48.31s |
 | `.venv/bin/python /tmp/opencode/pr8-round4-current-mutants.py` → `pr8-round4-current-mutants.log` | collector exit0; template/preview/ZIP/chart restored readers each **pytest exit1**, HTTP-ready deadline assertions, no unbounded suite/exit137; individual logs retained |
-| `.venv/bin/ruff check .`, `.venv/bin/ruff format --check .`, `.venv/bin/mypy crucible scripts` → `pr8-round4-{ruff,format,mypy}-final.log` | all exit0; 198 formatted / 44 typed files; formatting applied with patches |
+| `.venv/bin/ruff check .`, `.venv/bin/ruff format --check .`, `.venv/bin/mypy crucible scripts` → `pr8-round4-{ruff,format,mypy}-final.log` | Historical aggregate shell exit0 masked format failure: **1 file would reformat / 197 already formatted**. Individual statuses were not saved. Lint/mypy success output corroborated; audit read-only format check exit1, lint/mypy exit0 |
 | Final 14-file command below → `pr8-round4-adjacent-final.log` | **exit0: 711 passed, 1 dependency deprecation warning, 653.79s** |
 | `.venv/bin/python /tmp/opencode/pr8-round2-lock-process.py` → `pr8-round4-lock-final.log` | exit0; two control writers serialized/two locked commits; whole-lock-removal and release-after-captured-read mutants detected |
 | `.venv/bin/python /tmp/opencode/pr8-round4-freeze.py --verify` → `pr8-round4-freeze-final.log` | exit0; exact held source/assets and raw/curated/package/UI/design bytes verified after suite |
@@ -77,7 +84,8 @@ isolated-export logs; no editable-install base leak claimed.
   `pr8-round4-development-last-controls.log`. Existing template/chart-symlink controls
   completed exit0: **7 passed / 148 deselected**, 8.06s,
   `pr8-round4-development-existing-controls.log`.
-- Final Ruff/format/mypy logs exit0; **198 formatted / 44 typed files**.
+- Historical format claim withdrawn: original raw log FAILED; 197 already formatted,
+  one file needed formatting. Lint and mypy44-file success separately corroborated.
   `npm run check:api` exit0; generated client matches unchanged stored contract.
   Actual `create_app().openapi()` equals the stored/base schema exactly:
   `pr8-round4-openapi-live-contract.log`, canonical SHA256

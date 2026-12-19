@@ -580,7 +580,8 @@ def test_symlink_destinations_replace_only_entry_and_cli_refusals(fixture, desti
     assert result.returncode != 0
     assert "Traceback" not in result.stderr
     assert destination in result.stderr + result.stdout
-    assert "--run-id run1 --force" in result.stderr + result.stdout
+    # Rich may wrap the correctly scoped command across console lines.
+    assert "--run-id run1 --force" in " ".join((result.stderr + result.stdout).split())
 
 
 @pytest.mark.parametrize("name", ["summary.json", "charts/manifest.json"])

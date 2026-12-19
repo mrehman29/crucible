@@ -4,12 +4,11 @@ from __future__ import annotations
 
 import json
 import os
-import stat
 import tempfile
 from contextlib import suppress
 from pathlib import Path
 
-from crucible.security import analysis_recovery_command
+from crucible.security import analysis_recovery_command, first_occupying_entry, occupancy_recovery
 
 from .load import AnalysisError
 
@@ -22,22 +21,20 @@ def preflight_artifact_destinations(directory: Path, study: str, run_id: str | N
     from .charts import CHART_IDS
 
     command = analysis_recovery_command(study, run_id)
+    root = directory.parent.parent
 
     def refuse(name: str) -> None:
-        raise ArtifactDestinationError(
-            f"Analysis destination {study}/analysis/{name} is unavailable; remove or rename "
-            f"the occupying entry under the configured results directory, then run `{command}`"
-        )
+        raise ArtifactDestinationError(occupancy_recovery(name, command))
 
-    for parent in (directory, directory / "charts"):
+    for name in (f"{study}/analysis", f"{study}/analysis/charts"):
         try:
-            mode = parent.stat().st_mode
-        except FileNotFoundError:
-            continue
+            occupying = first_occupying_entry(root, name, directory=True)
         except OSError:
-            refuse("." if parent == directory else "charts")
-        if not stat.S_ISDIR(mode):
-            refuse("." if parent == directory else "charts")
+            raise ArtifactDestinationError(
+                f"Analysis destinations cannot be inspected; re-run `{command}`"
+            ) from None
+        if occupying is not None:
+            refuse(occupying)
     names = (
         "summary.json",
         "leaderboard.md",
@@ -49,13 +46,13 @@ def preflight_artifact_destinations(directory: Path, study: str, run_id: str | N
     )
     for name in names:
         try:
-            mode = (directory / name).lstat().st_mode
-        except FileNotFoundError:
-            continue
+            occupying = first_occupying_entry(root, f"{study}/analysis/{name}")
         except OSError:
-            refuse(name)
-        if not (stat.S_ISREG(mode) or stat.S_ISLNK(mode)):
-            refuse(name)
+            raise ArtifactDestinationError(
+                f"Analysis destinations cannot be inspected; re-run `{command}`"
+            ) from None
+        if occupying is not None:
+            refuse(occupying)
 
 
 def atomic_write_bytes(path: Path, data: bytes) -> None:
