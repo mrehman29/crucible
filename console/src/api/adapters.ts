@@ -51,6 +51,60 @@ export interface HostView {
   engineRuns: { run: string; engine: string }[];
 }
 
+/** Host fields a probe measures; everything else (configuration, engine history) comes from fresh data. */
+export const PROBE_MEASURED_FIELDS = ['status', 'latency_ms', 'models', 'error', 'http_status'] as const;
+
+/**
+ * Overlay the last explicit host check on a later unprobed refresh. For a host the fresh
+ * data reports as unchecked, only the fields the probe measured are taken from the probe,
+ * and only when the probe found it non-unknown; the fresh row keeps its configuration
+ * (configured models, engine history, backend). Hosts the probe never covered stay
+ * unchecked, and checked fresh data wins.
+ */
+/**
+ * Identity a retained measurement must match: host name, endpoint and authentication
+ * configuration (the name of the API-key environment variable; its value is never read
+ * here). Changing the key variable invalidates an earlier authenticated result.
+ */
+function probeKey(h: Schemas['HostStatus']): string {
+  return [h.name, h.endpoint, h.api_key_env ?? ''].join('\u0000');
+}
+
+export function mergeProbedEnv(
+  fresh: Schemas['EnvStatusResponse'] | null,
+  probe: Schemas['EnvStatusResponse'] | null,
+): Schemas['EnvStatusResponse'] | null {
+  if (!fresh || !probe) return fresh;
+  const probed = new Map((probe.hosts ?? []).map((h) => [probeKey(h), h]));
+  return {
+    ...fresh,
+    hosts: (fresh.hosts ?? []).map((h) => {
+      const last = probed.get(probeKey(h));
+      if (!last || toHost(h).state !== 'unknown' || toHost(last).state === 'unknown') return h;
+      const measured: Obj = {};
+      for (const key of PROBE_MEASURED_FIELDS) {
+        if (key in last) measured[key] = (last as unknown as Obj)[key];
+      }
+      return { ...h, ...measured } as Schemas['HostStatus'];
+    }),
+  };
+}
+
+/** The applied host check, tagged with the sequence number it was started with. */
+export interface ProbeState {
+  seq: number;
+  result: Schemas['EnvStatusResponse'];
+}
+
+/**
+ * Apply a host-check result started as check number ``seq``. A completion older than the
+ * result already applied is ignored, so a slow earlier check cannot overwrite a newer one.
+ */
+export function acceptProbe(current: ProbeState | null, seq: number, result: Schemas['EnvStatusResponse']): ProbeState | null {
+  if (current && current.seq > seq) return current;
+  return { seq, result };
+}
+
 export function toHost(h: Schemas['HostStatus']): HostView {
   const x = h as unknown as Obj;
   const cfg = Array.isArray(x.configured_models) ? x.configured_models.filter((m): m is string => typeof m === 'string') : [];
@@ -223,6 +277,43 @@ function scoreCI(v: unknown): ScoreCI {
 
 export type Analysis = Schemas['AnalysisResponse'];
 
+/**
+ * Scope of the analysis payload being displayed: its recorded `requested_scope`. Never the
+ * URL's new run selection (a refetch may still be pending or may have failed) and never the
+ * run that supplied the data (`run_id`: a pooled analysis of one run has one too).
+ */
+export type DisplayedScope = { kind: 'pooled' } | { kind: 'run'; runId: string } | { kind: 'unrecorded' };
+
+export function analysisScope(a: Analysis): DisplayedScope {
+  const s = (a as Obj).requested_scope;
+  if (isObj(s) && s.kind === 'pooled') return { kind: 'pooled' };
+  if (isObj(s) && s.kind === 'run' && typeof s.run_id === 'string' && s.run_id) return { kind: 'run', runId: s.run_id };
+  return { kind: 'unrecorded' };
+}
+
+/** Run id of a run-scoped payload, else undefined. */
+export const scopeRunId = (scope: DisplayedScope | null | undefined): string | undefined => (scope?.kind === 'run' ? scope.runId : undefined);
+
+/** Human label of a displayed scope. */
+export function scopeLabel(scope: DisplayedScope): string {
+  return scope.kind === 'run' ? `run ${scope.runId}` : scope.kind === 'pooled' ? 'all runs pooled' : 'scope not recorded';
+}
+
+/** File-name token of a displayed scope. */
+export function scopeToken(scope: DisplayedScope): string {
+  return scope.kind === 'run' ? scope.runId : scope.kind === 'pooled' ? 'pooled' : 'scope-not-recorded';
+}
+
+/** Seed sets the persisted analysis actually covers (`seed_sets`), public first; null when absent. */
+export function analysisSeedSets(a: Analysis): string[] | null {
+  const raw = (a as Obj).seed_sets;
+  if (!Array.isArray(raw)) return null;
+  const sets = [...new Set(raw.filter((v): v is string => typeof v === 'string' && v.length > 0))];
+  if (!sets.length) return null;
+  const rank = (v: string) => (v === 'public' ? 0 : v === 'private' ? 1 : 2);
+  return sets.sort((x, y) => rank(x) - rank(y) || x.localeCompare(y));
+}
+
 /** Mode key: `on`/`off`. `modes` is typed `boolean[]` in the frozen schema (thinking on = true). */
 export function analysisModes(a: Analysis): string[] {
   const m = (a as Obj).modes;
@@ -237,8 +328,13 @@ export function analysisModes(a: Analysis): string[] {
  */
 export function analysisRows(a: Analysis, mode: string | null): ModelRow[] {
   const models = isObj(a.models) ? a.models : {};
-  const modesBlock = isObj((a as Obj).modes) ? ((a as Obj).modes as Obj) : null;
-  const byMode = mode && modesBlock && isObj(modesBlock[mode]) ? (modesBlock[mode] as Obj) : null;
+  const modesBlock = isObj((a as Obj).modes)
+    ? ((a as Obj).modes as Obj)
+    : isObj((a as Obj).modes_stats)
+      ? ((a as Obj).modes_stats as Obj)
+      : null;
+  const modeKey = mode && modesBlock && isObj(modesBlock[mode]) ? mode : modesBlock && isObj(modesBlock.all) ? 'all' : null;
+  const byMode = modeKey && modesBlock ? (modesBlock[modeKey] as Obj) : null;
   const eff = isObj(a.efficiency) ? a.efficiency : {};
   return Object.entries(models).map(([label, raw]) => {
     const m = isObj(raw) ? raw : {};
@@ -248,7 +344,8 @@ export function analysisRows(a: Analysis, mode: string | null): ModelRow[] {
     if (crucible.ci === null) crucible = { ...crucible, ci: asCI(src.crucible_ci ?? src.ci) };
     const suitesRaw = isObj(src.suites) ? src.suites : {};
     const suites = Object.fromEntries(Object.entries(suitesRaw).map(([k, v]) => [k, scoreCI(v)]));
-    const e = isObj(eff[label]) ? (eff[label] as Obj) : {};
+    const modeEff = modeEntry && isObj(modeEntry.efficiency) ? (modeEntry.efficiency as Obj) : null;
+    const e = modeEff ?? (isObj(eff[label]) ? (eff[label] as Obj) : {});
     const tags = isObj(m.tags) ? Object.fromEntries(Object.entries(m.tags).map(([k, v]) => [k, String(v)])) : {};
     return {
       label,
@@ -257,9 +354,17 @@ export function analysisRows(a: Analysis, mode: string | null): ModelRow[] {
       tags,
       crucible,
       suites,
-      nTasks: num(m.n_tasks),
-      passRate: num(m.pass_rate),
-      tokS: num(e.gen_tok_per_s) ?? num(e.mean_tok_per_s) ?? num(m.mean_tok_per_s),
+      nTasks: num(crucible.n) ?? num(m.n_tasks),
+      // A mode block's pass rate wins; older pooled `all` blocks omit it, so fall back to the
+      // model-level pooled pass rate only for the pooled view, never for a specific mode.
+      passRate:
+        num(modeEntry?.crucible && isObj(modeEntry.crucible) ? modeEntry.crucible.pass_rate : undefined) ??
+        (modeEntry && modeKey !== 'all' ? null : num(m.pass_rate)),
+      // A mode-specific efficiency block is authoritative: a null mode speed stays null rather
+      // than borrowing the pooled model-level mean_tok_per_s.
+      tokS: modeEff
+        ? num(e.gen_tok_per_s) ?? num(e.mean_tok_per_s)
+        : num(e.gen_tok_per_s) ?? num(e.mean_tok_per_s) ?? num(m.mean_tok_per_s),
     };
   });
 }
@@ -286,7 +391,20 @@ export function analysisErrors(a: Analysis): { byModel: Record<string, Record<st
   return { byModel: null, totals };
 }
 
+/**
+ * Row identity: the overall (Crucible Score) row or one suite's row. A suite may be named like
+ * the overall metric, so code never identifies a row by its metric string. v15+ payloads carry
+ * `kind`/`suite`; older payloads (v13/v14 and earlier) list the overall row first and suite
+ * rows after it, which is the explicit legacy fallback here.
+ */
+export type ComparisonRowKind = 'overall' | 'suite' | 'other';
+
 export interface ComparisonRow {
+  kind: ComparisonRowKind;
+  /** Suite id of a suite row; null for the overall row. */
+  suite: string | null;
+  /** Stable key within one comparison (React keys, lookups). */
+  key: string;
   metric: string;
   diff: number | null;
   ci: CI | null;
@@ -309,9 +427,12 @@ export interface ComparisonView {
   speed: ComparisonRow | null;
 }
 
-function toRow(metric: string, v: unknown): ComparisonRow {
+function toRow(metric: string, v: unknown, identity: { kind: ComparisonRowKind; suite: string | null }): ComparisonRow {
   const r = isObj(v) ? v : {};
   return {
+    kind: identity.kind,
+    suite: identity.suite,
+    key: identity.kind === 'suite' ? `suite:${identity.suite ?? metric}` : identity.kind === 'overall' ? 'overall' : `other:${metric}`,
     metric,
     diff: num(r.diff),
     ci: asCI(r.ci),
@@ -322,9 +443,24 @@ function toRow(metric: string, v: unknown): ComparisonRow {
   };
 }
 
-/** Comparisons: frozen schema says array of objects; G14 proposes keyed `{C1: {...}}`. Both read. */
-export function analysisComparisons(a: Analysis): ComparisonView[] {
-  const raw = (a as Obj).comparisons;
+/** Identity of one comparison row: its own `kind`/`suite` (v15+), else the legacy order (overall first). */
+function rowIdentity(v: unknown, index: number, metric: string): { kind: ComparisonRowKind; suite: string | null } {
+  const r = isObj(v) ? v : {};
+  if (r.kind === 'overall') return { kind: 'overall', suite: null };
+  if (r.kind === 'suite' && typeof r.suite === 'string') return { kind: 'suite', suite: r.suite };
+  return index === 0 ? { kind: 'overall', suite: null } : { kind: 'suite', suite: metric };
+}
+
+/** The comparison's overall (Crucible Score) row, by identity. */
+export function overallRow<T extends { rows: ComparisonRow[] }>(c: T): ComparisonRow | undefined {
+  return c.rows.find((r) => r.kind === 'overall');
+}
+
+/** Comparisons: frozen schema says array of objects; G14 proposes keyed `{C1: {...}}`; stats.py emits `comparison_summaries`. */
+export function analysisComparisons(a: Analysis, mode: string | null = null): ComparisonView[] {
+  const summaries = isObj((a as Obj).comparison_summaries) ? ((a as Obj).comparison_summaries as Obj) : null;
+  const summaryKey = mode && summaries && Array.isArray(summaries[mode]) ? mode : summaries && Array.isArray(summaries.all) ? 'all' : null;
+  const raw = summaryKey && summaries ? summaries[summaryKey] : (a as Obj).comparisons;
   const entries: [string, Obj][] = Array.isArray(raw)
     ? raw.filter(isObj).map((c) => [String(c.id ?? ''), c])
     : isObj(raw)
@@ -332,11 +468,11 @@ export function analysisComparisons(a: Analysis): ComparisonView[] {
       : [];
   return entries.map(([id, c]) => {
     const rows: ComparisonRow[] = isObj(c.rows)
-      ? Object.entries(c.rows).map(([k, v]) => toRow(k, v))
+      ? Object.entries(c.rows).map(([k, v], i) => toRow(k, v, rowIdentity(v, i, k)))
       : Array.isArray(c.rows)
-        ? c.rows.filter(isObj).map((r) => toRow(String(r.metric ?? ''), r))
+        ? c.rows.filter(isObj).map((r, i) => toRow(String(r.metric ?? ''), r, rowIdentity(r, i, String(r.metric ?? ''))))
         : 'diff' in c
-          ? [toRow('crucible_score', c)]
+          ? [toRow(str(c.suite) ?? 'crucible_score', c, str(c.suite) !== null ? { kind: 'suite', suite: str(c.suite) } : { kind: 'overall', suite: null })]
           : [];
     const f = isObj(c.fairness) ? c.fairness : null;
     return {
@@ -347,8 +483,8 @@ export function analysisComparisons(a: Analysis): ComparisonView[] {
       isolates: str(c.isolates),
       rows,
       verdict: str(c.verdict),
-      fairness: f ? { withheld: f.withheld === true || f.speed_withheld === true, reason: str(f.reason), engine: str(f.engine) } : null,
-      speed: isObj(c.speed) ? toRow('speed', c.speed) : null,
+      fairness: f ? { withheld: f.withheld === true || f.speed_withheld === true || f.comparable === false, reason: str(f.reason), engine: str(f.engine) } : null,
+      speed: isObj(c.speed) ? toRow('speed', c.speed, { kind: 'other', suite: null }) : null,
     };
   });
 }
@@ -425,8 +561,29 @@ export interface EfficiencyRow {
   withheld: string | null;
 }
 
-export function analysisEfficiency(a: Analysis): EfficiencyRow[] {
-  const e = isObj(a.efficiency) ? a.efficiency : {};
+/** Thinking scope `analysisEfficiency` actually reads: the mode when it has per-mode stats, else `all` (pooled). */
+export function efficiencyScope(a: Analysis, mode: string | null = null): string {
+  const modesStats = isObj((a as Obj).modes_stats) ? ((a as Obj).modes_stats as Obj) : null;
+  return mode && modesStats && isObj(modesStats[mode]) ? mode : 'all';
+}
+
+/** File name of the efficiency CSV: study, the displayed analysis scope and the thinking scope of its numbers. */
+export function efficiencyCsvName(study: string, scope: DisplayedScope, thinking: string): string {
+  return `${study}-${scopeToken(scope)}-thinking-${thinking}-efficiency.csv`;
+}
+
+export function analysisEfficiency(a: Analysis, mode: string | null = null): EfficiencyRow[] {
+  const modesStats = isObj((a as Obj).modes_stats) ? ((a as Obj).modes_stats as Obj) : null;
+  const byMode = mode && modesStats && isObj(modesStats[mode]) ? (modesStats[mode] as Obj) : null;
+  const e = byMode
+    ? Object.fromEntries(
+        Object.entries(byMode)
+          .filter(([, mv]) => isObj(mv) && isObj((mv as Obj).efficiency))
+          .map(([lbl, mv]) => [lbl, (mv as Obj).efficiency]),
+      )
+    : isObj(a.efficiency)
+      ? a.efficiency
+      : {};
   return Object.entries(e)
     .filter(([, v]) => isObj(v))
     .map(([label, v]) => {

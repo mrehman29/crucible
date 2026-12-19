@@ -760,3 +760,141 @@ def test_managed_resume_persists_artifact_drift_failure(
         assert forced.status_code == 200
         worker.wait_for_run("managed_drift", timeout=15.0)
         assert client.get("/api/runs/managed_drift").json()["status"] == "done"
+
+
+@pytest.mark.parametrize("serving", ["wrong", ["endpoint"], 7])
+def test_malformed_serving_is_a_validation_result_over_the_api(
+    tmp_path: Path, serving: object
+) -> None:
+    client, ctx, _ = _make_client(tmp_path)
+    raw = yaml.safe_load((ctx.resolved_models_dir() / "_mock-a.yaml").read_text())
+    original = (ctx.resolved_models_dir() / "_mock-a.yaml").read_bytes()
+    bad = {**raw, "id": "_mock-c", "serving": serving}
+    r_dry = client.post("/api/models?dry_run=true", json=bad)
+    assert r_dry.status_code == 200
+    assert r_dry.json()["valid"] is False
+    assert any("serving" in e["path"] for e in r_dry.json()["errors"])
+    r_create = client.post("/api/models", json=bad)
+    assert r_create.status_code == 422
+    assert not (ctx.resolved_models_dir() / "_mock-c.yaml").exists()
+    r_update = client.put("/api/models/_mock-a", json={**raw, "serving": serving})
+    assert r_update.status_code == 422
+    assert (ctx.resolved_models_dir() / "_mock-a.yaml").read_bytes() == original
+    # YAML form too.
+    r_yaml = client.post(
+        "/api/models?dry_run=true", json={"yaml": yaml.safe_dump({**bad, "serving": serving})}
+    )
+    assert r_yaml.status_code == 200 and r_yaml.json()["valid"] is False
+
+
+def test_results_api_strips_known_private_seed_meta_and_keeps_public_meta(
+    tmp_path: Path,
+) -> None:
+    """Defensive redaction of supplied records: the named private seed identity keys are
+    dropped from every results response; other metadata is returned unchanged (this is a
+    named-key redaction, not a scrub of arbitrary secrets)."""
+    import json as _json
+
+    from crucible.security import PRIVATE_SEED_META_KEYS
+    from crucible.service.results import query_results
+
+    client, ctx, _ = _make_client(tmp_path)
+    raw = ctx.resolved_results_dir() / "_ci_smoke/raw/canary/results.jsonl"
+    raw.parent.mkdir(parents=True)
+    base = {
+        "study": "_ci_smoke",
+        "run_id": "canary",
+        "suite": "_smoke_math",
+        "task_id": "smoke-math-0000",
+        "model_id": "_mock-a",
+        "model_label": "A",
+        "thinking": False,
+        "score": 1.0,
+        "passed": True,
+    }
+    private = {
+        **base,
+        "seed_set": "private",
+        "seed": "#abcd…ef",
+        "content_masked": True,
+        "output_ref": "outputs/canary/p.json",
+        "meta": {
+            "seed_key": "FULL_PRIVATE_ID_CANARY",
+            "private_seed": "PRIVATE_SEED_CANARY",
+            "bucket": "4096",
+            "note": "public-note",
+        },
+    }
+    public = {
+        **base,
+        "seed_set": "public",
+        "seed": 1,
+        "output_ref": "outputs/canary/q.json",
+        "meta": {"private_seed": "PUBLIC_RECORD_CANARY", "bucket": "8192"},
+    }
+    raw.write_text(
+        "\n".join(_json.dumps(r, ensure_ascii=False) for r in (private, public)) + "\n",
+        encoding="utf-8",
+    )
+    canaries = ("FULL_PRIVATE_ID_CANARY", "PRIVATE_SEED_CANARY", "PUBLIC_RECORD_CANARY")
+    direct = query_results(ctx, study="_ci_smoke", run_id="canary")
+    by_set = {item["seed_set"]: item for item in direct["items"]}
+    assert set(by_set) == {"private", "public"}
+    assert by_set["private"]["meta"] == {"bucket": "4096", "note": "public-note"}
+    assert by_set["public"]["meta"] == {"bucket": "8192"}
+    assert by_set["private"]["seed"] == "#abcd…ef"  # the masked display is public
+    for item in direct["items"]:
+        assert not set(PRIVATE_SEED_META_KEYS) & set(item["meta"])
+    for query in (
+        "/api/results?study=_ci_smoke&run_id=canary",
+        "/api/results?study=_ci_smoke&seed_set=private",
+        "/api/results?study=_ci_smoke&bucket=4096",
+    ):
+        response = client.get(query)
+        assert response.status_code == 200, query
+        assert response.json()["items"], query
+        assert not any(canary in response.text for canary in canaries), query
+        assert "public-note" in response.text or "bucket=4096" not in query
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("inputs_fingerprint", "not-a-sha256"),
+        ("analysis_version", None),
+        ("analysis_version", []),
+        ("requested_scope", {"kind": "run"}),
+    ],
+)
+def test_report_endpoint_refuses_malformed_provenance_with_409_and_writes_nothing(
+    tmp_path: Path, field: str, value: object
+) -> None:
+    """C02/C04 over HTTP, on a scratch root (never the repository's results)."""
+    import json
+
+    from analysis.tests.conftest import result, write_jsonl
+
+    client, ctx, _ = _make_client(tmp_path)
+    write_jsonl(
+        tmp_path / "results/_ci_smoke/raw/run1/results.jsonl",
+        [
+            result(label="A", score=1.0).model_copy(update={"study": "_ci_smoke"}),
+            result(label="B", score=0.5).model_copy(update={"study": "_ci_smoke"}),
+        ],
+    )
+    assert client.get("/api/analysis/_ci_smoke", params={"run_id": "run1"}).status_code == 200
+    ok = client.post("/api/reports/_ci_smoke", json={"run_id": "run1"})
+    assert ok.status_code == 200, ok.text
+    path = tmp_path / "results/_ci_smoke/analysis/summary.json"
+    summary = json.loads(path.read_text(encoding="utf-8"))
+    summary[field] = value
+    path.write_text(json.dumps(summary), encoding="utf-8")
+    before = {p: p.read_bytes() for p in (tmp_path / "report").rglob("*") if p.is_file()}
+    for template in ("summary", "leaderboard", "hypotheses", "limitations", "blog"):
+        response = client.post(
+            "/api/reports/_ci_smoke", json={"run_id": "run1", "template": template}
+        )
+        assert response.status_code == 409, (template, response.text)
+        assert "crucible analyze --study _ci_smoke --run-id run1 --force" in response.text
+    after = {p: p.read_bytes() for p in (tmp_path / "report").rglob("*") if p.is_file()}
+    assert after == before

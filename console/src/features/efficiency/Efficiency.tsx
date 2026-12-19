@@ -1,6 +1,6 @@
 import { Link, useParams } from 'react-router-dom';
 import { call, client } from '../../api/client';
-import { analysisEfficiency, analysisRows, toStudy, type EfficiencyRow } from '../../api/adapters';
+import { analysisEfficiency, analysisRows, analysisScope, scopeLabel, efficiencyCsvName, efficiencyScope, toStudy, type EfficiencyRow } from '../../api/adapters';
 import { usePageMeta, useShellData } from '../../app/shellData';
 import { useApi } from '../../lib/useApi';
 import { Banner, Busy, Card, ErrorBanner, SkeletonCard, Stat, StateMessage, StatusBadge } from '../../components/ui';
@@ -20,7 +20,8 @@ export function Efficiency() {
   const a = analysis.data;
   const spec = detail.data ? toStudy(detail.data.study as Record<string, unknown> & { name: string }) : null;
   const hasEfficiencySuite = spec ? spec.suites.some((s) => /efficiency/.test(s)) : true;
-  const rows = a ? analysisEfficiency(a) : [];
+  const rows = a ? analysisEfficiency(a, mode) : [];
+  const scope = a ? efficiencyScope(a, mode) : 'all';
   const shell = useShellData();
   const modelRows = a ? analysisRows(a, mode) : [];
   const order = modelRows.map((r) => r.label);
@@ -37,8 +38,6 @@ export function Efficiency() {
   const withheld = rows.filter((r) => r.withheld);
   const engines = [...new Set(rows.map((r) => r.engineLabel).filter(Boolean))];
 
-  const seeds = spec?.publicSeeds.length ?? 0;
-  const runsPer = rows.find((r) => r.runs)?.runs ?? null;
   const vramCap = Number((a?.efficiency as Record<string, Record<string, unknown>> | undefined)?.[rows[0]?.label ?? '']?.vram_total_gb) || null;
   const charts = a ? analysisCharts(a) : [];
   const toolbar = (
@@ -46,9 +45,9 @@ export function Efficiency() {
       <div className="row toolbar-row">
         <RunSelect study={study} value={runId} onChange={(v) => set('run', v)} />
         <ModeSegment modes={modes} value={mode} onChange={(m) => set('thinking', m)} />
-        {rows.length ? (
+        {a ? (
           <span className="t-small t-secondary charts-note">
-            S6 · {runsPer ?? '—'} runs per model × mode{runsPer && seeds ? ` (${Math.round(runsPer / seeds)} per seed)` : ''} · medians{engines.length ? ` · engine ${engines.join(' · ')}` : ''}
+            Showing {a ? scopeLabel(analysisScope(a)) : 'scope not recorded'} · Mean throughput{engines.length ? ` · engine ${engines.join(' · ')}` : ''}
           </span>
         ) : null}
       </div>
@@ -58,10 +57,11 @@ export function Efficiency() {
         disabled={!rows.length}
         onClick={() =>
           downloadText(
-            `${study}-${runId ?? 'latest'}-efficiency.csv`,
+            // Named after the payload on screen, not the run newly selected in the URL.
+            efficiencyCsvName(study, a ? analysisScope(a) : { kind: 'unrecorded' }, scope),
             toCsv([
-              ['label', 'gen_tok_per_s', 'ttft_s', 'peak_vram_gb', 'offload_layers', 'tokens_per_correct', 'runs', 'engine_label'],
-              ...rows.map((r) => [r.label, r.genTokS, r.ttftS, r.peakVramGb, r.offloadLayers, r.tokensPerCorrect, r.runs, r.engineLabel]),
+              ['label', 'thinking', 'gen_tok_per_s', 'ttft_s', 'peak_vram_gb', 'offload_layers', 'tokens_per_correct', 'runs', 'engine_label'],
+              ...rows.map((r) => [r.label, scope, r.genTokS, r.ttftS, r.peakVramGb, r.offloadLayers, r.tokensPerCorrect, r.runs, r.engineLabel]),
             ]),
           )
         }
@@ -88,6 +88,7 @@ export function Efficiency() {
     <>
       <h1 className="sr-only">Efficiency</h1>
       {toolbar}
+      {analysis.error ? <ErrorBanner error={analysis.error} onRetry={analysis.reload} what="Efficiency refresh" /> : null}
       {!hasEfficiencySuite ? (
         <Banner tone="info" title="This study has no efficiency suite">
           Speed below comes from per-task timings of the quality suites. Peak VRAM, offload and controlled speed runs need an efficiency suite (for example s6_efficiency) in the study.
@@ -115,7 +116,7 @@ export function Efficiency() {
             <Stat label="Fastest generation" value={bySpeed[0] ? `${bySpeed[0].label} · ${fmtFixed(bySpeed[0].genTokS, 1)} tok/s` : '—'} sub={bySpeed[0] && slowest && slowest !== bySpeed[0] ? `${(bySpeed[0].genTokS! / slowest.genTokS!).toFixed(2)}× ${slowest.label} (${fmtFixed(slowest.genTokS, 1)})` : 'not in payload'} />
             <Stat label="Lowest TTFT" value={byTtft[0] ? `${byTtft[0].label} · ${fmtFixed(byTtft[0].ttftS, 2)} s` : '—'} sub={byTtft.length ? rest(byTtft, (r) => fmtFixed(r.ttftS, 2)) : 'not in payload'} />
             <Stat label="Fewest tokens per correct" value={byTokens[0] ? `${byTokens[0].label} · ${fmtInt(byTokens[0].tokensPerCorrect)}` : '—'} sub={byTokens.length ? rest(byTokens, (r) => fmtInt(r.tokensPerCorrect)) : 'not in payload'} />
-            <Stat label="Peak VRAM" value={peak ? `${peak.label} · ${fmtFixed(peak.peakVramGb, 1)} GB` : '—'} sub={peak ? `of ${vramCap ?? '—'} GB${(peak.offloadLayers ?? 0) > 0 ? ` · ${peak.offloadLayers} layers offloaded` : ''}` : 'needs an efficiency suite'} />
+            <Stat label="Peak VRAM" value={peak ? `${peak.label} · ${fmtFixed(peak.peakVramGb, 1)} GB` : '—'} sub={peak ? `of ${vramCap ?? '—'} GB${(peak.offloadLayers ?? 0) > 0 ? ` · ${peak.offloadLayers} layers offloaded` : ''}` : hasEfficiencySuite ? 'no VRAM telemetry in this run' : 'needs an efficiency suite'} />
           </div>
           <Card title="Per model" sub={`GET /api/analysis/${study} → efficiency (proposed shape, see contract gaps)`}>
             <div className="table-wrap">
@@ -161,7 +162,7 @@ export function Efficiency() {
             </div>
           </Card>
           <div className="grid grid-2">
-            <Card className="chart-wide" title="Generation speed" sub="median tok/s · S6" actions={charts.find((c) => /speed/.test(c.id)) ? <ChartLinks study={study} id={charts.find((c) => /speed/.test(c.id))!.id} /> : undefined}>
+            <Card className="chart-wide" title="Generation speed" sub="mean tok/s · filtered records" actions={charts.find((c) => /speed/.test(c.id)) ? <ChartLinks study={study} id={charts.find((c) => /speed/.test(c.id))!.id} /> : undefined}>
               <HBars
                 rows={rows.filter((r) => r.genTokS !== null).map((r) => ({ label: r.label, value: r.genTokS!, text: `${fmtFixed(r.genTokS, 1)}${(r.offloadLayers ?? 0) > 0 ? ' *' : ''}` }))}
                 order={order}

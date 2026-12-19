@@ -13,11 +13,23 @@ uv run crucible study validate studies/_ci_smoke
 To run `_ci_smoke` end-to-end against the built-in mock server (use `--resume <run_id>` to resume an interrupted or paused run):
 
 ```bash
-uv run crucible mock-server --port 8091 &
-CRUCIBLE_MOCK_ENDPOINT=http://127.0.0.1:8091/v1 uv run crucible run --study studies/_ci_smoke --run-id smoke1
-uv run crucible validate results/_ci_smoke/raw/smoke1
-uv run crucible analyze --study studies/_ci_smoke --run-id smoke1
-uv run crucible report --study studies/_ci_smoke --run-id smoke1
+(
+  set -euo pipefail
+  PORT="${PORT:-8091}"   # pick any free local port
+  uv run crucible mock-server --port "$PORT" &
+  MOCK_PID=$!
+  trap 'kill "$MOCK_PID" 2>/dev/null || true; wait "$MOCK_PID" 2>/dev/null || true' EXIT   # always stop the mock server
+  for _ in $(seq 60); do   # wait at most ~30 s for readiness
+    curl -fsS "http://127.0.0.1:$PORT/health" >/dev/null 2>&1 && break
+    kill -0 "$MOCK_PID" 2>/dev/null || { echo "mock server exited" >&2; exit 1; }
+    sleep 0.5
+  done
+  curl -fsS "http://127.0.0.1:$PORT/health" >/dev/null || { echo "mock server not ready on port $PORT" >&2; exit 1; }
+  CRUCIBLE_MOCK_ENDPOINT="http://127.0.0.1:$PORT/v1" uv run crucible run --study studies/_ci_smoke --run-id smoke1
+  uv run crucible validate results/_ci_smoke/raw/smoke1
+  uv run crucible analyze --study studies/_ci_smoke --run-id smoke1
+  uv run crucible report --study studies/_ci_smoke --run-id smoke1
+)
 ```
 
 Launch the Service API & Console UI (binds `127.0.0.1:7860` by default):
@@ -96,11 +108,17 @@ uv run crucible study new my-study
 uv run crucible study validate studies/my-study
 ```
 
+Optional study-specific report caveats live in `studies/<name>/limitations.md` (plain Markdown outside the `study.yaml` schema, with fact-checked `{{fact:/json/pointer}}` tokens). The file's front matter binds it to one analysis `inputs_fingerprint`; reports for any other analysis omit the caveats with a note and keep the generic limitations. See [`report/templates/README.md`](../report/templates/README.md).
+
 Reference your new model under `models:` (2–8 models per study), choose registered `suites:`, configure `seeds.public` (and optional `seeds.private_env`), `comparisons`, and `hypotheses`, then run:
 
 ```bash
 uv run crucible run --study studies/my-study
 ```
+
+**Hypothesis metrics.** `hypotheses[].check.metric` must be `crucible_score`, `gen_tok_per_s`, or one of the study's own `suites:` ids (the list is in `crucible/metrics.py`). `ttft_s` and `peak_vram_gb` are recorded per result but cannot be hypothesis metrics yet. `study validate`, saving in the Console and run preflight refuse them with `unknown_metric`, before any run is spent.
+
+*Migrating an older study:* a `study.yaml` saved before this check, with such a metric, now fails validation, and analysing it fails with an `AnalysisError` naming the hypothesis; the engine never falls back to task scores. Change the metric to a supported one, or move the hypothesis to `text` only (no `check`), then run `uv run crucible study validate studies/<name>` and `uv run crucible analyze --study studies/<name> --force`. Raw results do not need to change.
 
 ## 4. Adding a Suite
 
@@ -159,3 +177,21 @@ class MyBackend:
 
 Import the module in `crucible/backends/__init__.py` so it is registered automatically.
 Alternatively, package a plugin entry point that `registry.load_plugins()` discovers; the same protocol and optional-hook defaults apply.
+
+## 6. Recovering analysis artifacts after an interrupted upgrade or rollback
+
+`crucible analyze` reuses `results/<study>/analysis/summary.json` only when its `inputs_fingerprint` (which includes the analysis engine version) matches the installed version and every chart listed in `charts/manifest.json` has its `.png`, `.svg` and `_1080.png` files. Reports (`crucible report`, the Console Reports page) and chart downloads read the persisted artifacts as they are: a single chart download is rendered on demand from the persisted `summary.json`, while the `.zip` packs the chart files saved when that analysis ran. None of them checks which engine version wrote those artifacts. Since analysis v13, `summary.json` also records `analysis_version` and `requested_scope` (`{"kind": "pooled"}` or `{"kind": "run", "run_id": …}`): reports describe the current inference method only for a summary that records a current version (otherwise they say the method is not recorded and ask for a re-analysis), and a run-scoped report (`--run-id`) is refused unless the analysis was requested for that run. If an `analyze` is interrupted, or Crucible is upgraded or rolled back between analysing and publishing, `summary.json` and the chart files can come from different engine versions.
+
+Recovery, before generating any report or downloading charts:
+
+1. Install the version you intend to publish with (`uv sync --all-extras` at that commit) and make sure no other `analyze`, Console analysis request or report generation is running for the study.
+2. Force a fresh analysis of the scope you publish, under that installed version. The persisted analysis is a single scope per study (the last `analyze` wins), so use the same arguments the report will use:
+   ```bash
+   uv run crucible analyze --study studies/<study> --force                      # pooled, all runs
+   uv run crucible analyze --study studies/<study> --run-id <run_id> --force    # or one run
+   ```
+   `--force` recomputes from the validated raw records, re-renders every chart and writes `summary.json` last. It reads raw results and never modifies them, settings or private seeds.
+3. Check the result: `summary.json` has the expected `run_id` (the `--run-id` you passed; without `--run-id`, null when records from several runs are pooled, or that run's id when the study has exactly one run), every chart with `"status": "ok"` in `charts/manifest.json` has all three files. (`results/` is not tracked by git; `analyze` only reads `raw/` and does not touch `runs/`, so both stay unchanged.)
+4. Only then regenerate reports (`uv run crucible report --study studies/<study> [--run-id <run_id>] --template <id>`) and download charts.
+
+If step 2 fails, move `results/<study>/analysis/` aside (it holds derived artifacts only) and run step 2 again. Do not edit or delete anything under `results/<study>/raw/` or `results/<study>/runs/`.

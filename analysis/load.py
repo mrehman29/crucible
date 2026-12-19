@@ -3,18 +3,32 @@
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from crucible.config import load_model_spec, load_study_spec
+from crucible.config import (
+    ConfigError,
+    model_spec_from_text,
+    parse_raw_yaml,
+    study_spec_from_text,
+)
 from crucible.runner import validate_run_id
-from crucible.schema import Result, StudySpec
-from crucible.security import resolve_contained_path
+from crucible.schema import ModelSpec, Result, StudySpec
+from crucible.security import (
+    PathContainmentError,
+    resolve_contained_path,
+    strip_private_seed_meta,
+)
 
 
 class AnalysisError(ValueError):
     """An input or analysis condition that cannot produce a trustworthy summary."""
+
+
+class StudyNotFoundError(AnalysisError):
+    """The requested study does not exist (HTTP 404). Every other ``AnalysisError``, an
+    existing study's missing model reference included, is an input error (HTTP 422)."""
 
 
 @dataclass(frozen=True)
@@ -28,16 +42,24 @@ class Dataset:
     warnings: tuple[dict[str, str], ...]
     models: dict[str, dict[str, Any]]
     analysis_dir: Path
+    # The exact bytes each source file had when it was parsed (same order as source_files).
+    # The inputs fingerprint hashes these, never a second read, so a file appended to after
+    # parsing cannot lend its newer fingerprint to the older rows.
+    source_contents: tuple[bytes, ...] = field(default=(), repr=False, compare=False)
+    # The exact bytes of the configs parsed into ``study`` and ``models``, keyed by
+    # ``studies/<name>/study.yaml`` and ``models/<id>.yaml``; fingerprinted, never re-read.
+    config_contents: dict[str, bytes] = field(default_factory=dict, repr=False, compare=False)
 
 
 def _safe_record(result: Result) -> dict[str, Any]:
     """Dump a Result while excluding raw/private seed material."""
     record = result.model_dump(mode="json")
     record.pop("seed", None)
-    meta = record.get("meta")
-    if isinstance(meta, dict):
-        meta.pop("seed_key", None)
-        meta.pop("private_seed", None)
+    strip_private_seed_meta(record.get("meta"))
+    # Whether the raw record carried timing at all. The frozen schema defaults both fields to
+    # 0.0, so a measured zero-length decode window and a legacy record without timing look
+    # alike after validation; only the fields present in the raw JSON tell them apart.
+    record["timing_recorded"] = bool({"latency_s", "ttft_s"} & result.model_fields_set)
     if result.seed_set == "private":
         record["private_seed_masked"] = True
     else:
@@ -71,13 +93,64 @@ def load_dataset(
     resolved_models = models_dir or Path("models")
     study_dir = resolve_contained_path(resolved_studies, study_name)
     if not study_dir.is_dir() or not (study_dir / "study.yaml").is_file():
-        raise AnalysisError(f"Study {study_name!r} not found")
+        raise StudyNotFoundError(f"Study {study_name!r} not found")
     if run_id is not None:
         try:
             validate_run_id(run_id)
         except ValueError as exc:
             raise AnalysisError(str(exc)) from exc
-    study = load_study_spec(study_dir, models_dir=resolved_models, strict_suites=False)
+    config_contents: dict[str, bytes] = {}
+
+    def read_config(path: Path, key: str) -> str:
+        # One read per config: these bytes are parsed here and fingerprinted later.
+        data = path.read_bytes()
+        config_contents[key] = data
+        try:
+            return data.decode("utf-8")
+        except UnicodeDecodeError as exc:
+            raise AnalysisError(f"Configuration file is not UTF-8: {path}") from exc
+
+    study_file = study_dir / "study.yaml"
+    study_text = read_config(study_file, f"studies/{study_name}/study.yaml")
+    # Read each referenced model once, before the study is validated: the joint checks (for
+    # example the long-context budget against ctx_len) then run on exactly the bytes that
+    # are parsed into the metadata below and fingerprinted, never on a later read.
+    model_specs: dict[str, ModelSpec] = {}
+    try:
+        raw_study = parse_raw_yaml(study_text, study_file)
+    except ConfigError as exc:
+        raise AnalysisError(f"Invalid study configuration: {exc}") from exc
+    raw_models = raw_study.get("models") if isinstance(raw_study, dict) else None
+    if isinstance(raw_models, dict):
+        for model_id in sorted({str(value) for value in raw_models.values()}):
+            try:
+                model_path = resolve_contained_path(resolved_models, f"{model_id}.yaml")
+            except PathContainmentError:
+                continue  # reported by study validation as an unknown model
+            if not model_path.is_file():
+                continue  # likewise: an existing study with a missing model is a 422
+            try:
+                # Read the contained target once, but validate its id against the logical
+                # name the study references (models/<id>.yaml), not the target's file name:
+                # an in-root alias A.yaml -> B.yaml must not pass as model A with id B.
+                model_specs[model_id] = model_spec_from_text(
+                    read_config(model_path, f"models/{model_id}.yaml"),
+                    resolved_models / f"{model_id}.yaml",
+                )
+            except (ConfigError, ValueError) as exc:
+                raise AnalysisError(f"Invalid model configuration: {exc}") from exc
+    try:
+        study = study_spec_from_text(
+            study_text,
+            study_file,
+            models_dir=resolved_models,
+            strict_suites=False,
+            model_specs=model_specs,
+        )
+    except ConfigError as exc:
+        # An invalid study (for example an older one with an unsupported hypothesis metric)
+        # is an analysis input error, reported as such (HTTP 422), not a server failure.
+        raise AnalysisError(f"Invalid study configuration: {exc}") from exc
     if study.name != study_name:
         raise AnalysisError(f"Study name mismatch: expected {study_name!r}")
 
@@ -95,8 +168,16 @@ def load_dataset(
     records: list[dict[str, Any]] = []
     errors: list[dict[str, str]] = []
     seen: set[tuple[Any, ...]] = set()
+    contents: list[bytes] = []
     for path in paths:
-        for line_number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        # Read once: these bytes are both parsed here and fingerprinted later.
+        data = path.read_bytes()
+        contents.append(data)
+        try:
+            text = data.decode("utf-8")
+        except UnicodeDecodeError as exc:
+            raise AnalysisError(f"Raw results file is not UTF-8: {path}") from exc
+        for line_number, line in enumerate(text.splitlines(), 1):
             if not line.strip():
                 continue
             location = f"{path}:{line_number}"
@@ -132,14 +213,15 @@ def load_dataset(
     models: dict[str, dict[str, Any]] = {}
     for label, model_id in sorted(study.models.items()):
         try:
-            spec = load_model_spec(resolved_models / f"{model_id}.yaml")
+            # Validated above from the same captured bytes: no second read.
+            spec = model_specs[model_id]
             models[label] = {
                 "id": spec.id,
                 "display_name": spec.display_name,
                 "tags": dict(spec.tags),
                 "engine": spec.serving.engine,
             }
-        except (OSError, ValueError) as exc:
+        except (KeyError, ValueError) as exc:
             raise AnalysisError(f"Unable to load model metadata for label {label!r}") from exc
     records.sort(
         key=lambda row: (
@@ -181,6 +263,8 @@ def load_dataset(
         run_id=effective_run,
         records=tuple(records),
         source_files=tuple(str(path) for path in paths),
+        source_contents=tuple(contents),
+        config_contents=config_contents,
         errors=tuple(errors),
         warnings=tuple(warnings),
         models=models,

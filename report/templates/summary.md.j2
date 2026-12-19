@@ -15,18 +15,49 @@
 {{ include_file('leaderboard') }}
 
 ## Comparisons
-{% for row in summary.comparisons -%}
-- {{ row.a | text }} vs {{ row.b | text }} ({{ row.suite | text }}): {{ row.verdict | text }}; {{ row.question | text }}; difference {{ fact(row.id ~ ' ' ~ row.suite ~ ' difference', '/comparisons/' ~ loop.index0 ~ '/diff', row.diff) }}.
+{% if method_current %}
+Analysis version: `{{ fact('Analysis version', '/analysis_version', summary.analysis_version) }}`. Overall-score rows are CI-only and have null p-values. Suite-row p-values come from an exact two-sided task-cluster sign-flip test of net binary discordance, where a result passes only when its score equals 1; they are Holm-adjusted within each family. Repeated seeds of a task, and in pooled rows both thinking modes, are not independent trials: each suite-task cluster is one randomization unit, contributing its net count of discordant pairs (A passes and B fails, minus the reverse), so a row's n (matched result pairs) can exceed the number of independent tasks behind its p-value. The test assumes independent tasks and, within each task, that the whole set of A and B outcomes is exchangeable between the two models under the null. With one pair per task it equals the exact McNemar test. The reported difference and 95% CI are a separate statistic: the paired mean-score difference with a task-clustered bootstrap CI. A suite row reports a directional verdict only when its CI excludes 0, its Holm-adjusted p-value is below the five-percent significance level, and the mean-score difference and the exact-pass net discordance favor the same model; when a row passes both the CI and Holm gates but the two favor different models, the direction is withheld and the verdict cell gives that reason, while a row that has a CI but fails either gate is reported as no significant difference with no reason. A row without a CI (no matched pairs, or a single task cluster, where resampling cannot vary) is reported as insufficient data: the CI gate cannot be evaluated, so this is not evidence of no difference; a p-value such a row has is still shown and still counts in its Holm family. When mode-grouped comparisons are present, suite-row differences and Holm-adjusted p-values use the same mode-specific families as the Console.
+{% else %}
+{% if summary.analysis_version is defined and summary.analysis_version %}**Inference method not recognized.** This analysis records analysis version `{{ summary.analysis_version | text }}`, which this Crucible does not recognize, so the method behind its suite-row p-values and verdicts cannot be stated here.{% else %}**Inference method not recorded.** This analysis does not record its analysis version, so the method behind its suite-row p-values and verdicts cannot be stated here. Older Crucible analyses may have used a pair-level McNemar test that treats repeated seeds and modes of a task as independent trials, or named a direction from the mean-score difference alone.{% endif %} Overall-score rows are CI-only. Re-run `{{ analyze_command | text }}` and regenerate this report before relying on the suite-row p-values or verdicts.
+{% endif %}
+{% if summary.comparison_summaries is defined %}
+{% for family_name in ['all', 'off', 'on'] -%}
+{% if family_name in summary.comparison_summaries %}
+### {{ {'all': 'Pooled modes', 'off': 'Thinking off', 'on': 'Thinking on'}[family_name] }}
+{% for comparison in summary.comparison_summaries[family_name] -%}
+{% set comparison_index = loop.index0 %}
+#### {{ comparison.id | text }} · {{ comparison.a | text }} vs {{ comparison.b | text }}
+| Metric | Difference (points) | 95% CI | n | Holm p | Verdict |
+|---|---:|---:|---:|---:|---|
+{% for row in comparison.rows -%}
+{#- Row identity: `kind`/`suite` (v15+), else the legacy order (overall row first); never the metric name, which a suite may share. -#}
+{%- set row_overall = (row.kind == 'overall') if row.kind is defined else loop.first -%}
+{%- set row_label = (row.metric ~ ' (overall)') if row_overall else (row.suite if row.suite is defined and row.suite is not none else row.metric) -%}
+{%- set row_claim = comparison.id ~ (' [pooled]' if family_name == 'all' else ' [thinking ' ~ family_name ~ ']') ~ (' overall' if row_overall else ' suite ' ~ row_label) -%}
+| {{ row_label | cell }} | {{ fact(row_claim ~ ' difference', '/comparison_summaries/' ~ family_name ~ '/' ~ comparison_index ~ '/rows/' ~ loop.index0 ~ '/diff', row.diff) }} | {% if row.ci is defined %}{{ fact(row_claim ~ ' CI', '/comparison_summaries/' ~ family_name ~ '/' ~ comparison_index ~ '/rows/' ~ loop.index0 ~ '/ci', row.ci) }}{% else %}—{% endif %} | {% if row.n is defined %}{{ fact(row_claim ~ ' n', '/comparison_summaries/' ~ family_name ~ '/' ~ comparison_index ~ '/rows/' ~ loop.index0 ~ '/n', row.n) }}{% else %}—{% endif %} | {% if row.p_holm is defined %}{{ fact(row_claim ~ ' Holm p', '/comparison_summaries/' ~ family_name ~ '/' ~ comparison_index ~ '/rows/' ~ loop.index0 ~ '/p_holm', row.p_holm) }}{% else %}—{% endif %} | {{ row.verdict | default('not reported') | cell }}{% if row.reason is defined and row.reason %} ({{ row.reason | cell }}){% endif %} |
 {% endfor %}
+{% endfor %}
+{% endif %}
+{% endfor %}
+{% else %}
+### Pooled modes (legacy analysis payload)
+This analysis payload predates mode-grouped comparison summaries; the pooled per-suite comparisons below are read directly from its `comparisons` list. Differences are on the 0–1 mean-score scale.
+
+| Comparison | Suite | Difference (0–1) | 95% CI | n | Holm p | Verdict |
+|---|---|---:|---:|---:|---:|---|
+{% for row in summary.comparisons -%}
+| {{ row.id | cell }} · {{ row.a | cell }} vs {{ row.b | cell }} | {{ row.suite | cell }} | {{ fact(row.id ~ ' ' ~ row.suite ~ ' difference', '/comparisons/' ~ loop.index0 ~ '/diff', row.diff) }} | {% if row.ci is defined %}{{ fact(row.id ~ ' ' ~ row.suite ~ ' CI', '/comparisons/' ~ loop.index0 ~ '/ci', row.ci) }}{% else %}—{% endif %} | {% if row.n is defined %}{{ fact(row.id ~ ' ' ~ row.suite ~ ' n', '/comparisons/' ~ loop.index0 ~ '/n', row.n) }}{% else %}—{% endif %} | {% if row.p_holm is defined %}{{ fact(row.id ~ ' ' ~ row.suite ~ ' Holm p', '/comparisons/' ~ loop.index0 ~ '/p_holm', row.p_holm) }}{% else %}—{% endif %} | {{ row.verdict | default('not reported') | cell }}{% if row.reason is defined and row.reason %} ({{ row.reason | cell }}){% endif %} |
+{% else -%}
+| — | — | — | — | — | — | No comparisons reported |
+{% endfor %}
+{% endif %}
 
 ## Hypotheses
 {{ include_file('hypotheses') }}
 
 ## Charts
 {% for chart in summary.charts -%}
-- `charts/{{ chart }}.png`
+- [{{ chart | text }}]({{ chart_link(chart) | text }})
 {% endfor %}
-
-## Limitations
 
 {{ include_file('limitations') }}

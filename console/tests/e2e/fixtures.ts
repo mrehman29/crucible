@@ -70,6 +70,12 @@ function modelItems(data: Obj): Obj[] {
   }));
 }
 
+// The analysis API records the scope it was requested for: a run when the request names one,
+// else all runs pooled (whatever run supplied the data).
+function scoped(payload: Obj, runId: string | null): Obj {
+  return { ...payload, requested_scope: runId ? { kind: 'run', run_id: runId } : { kind: 'pooled' } };
+}
+
 function analysis(data: Obj): Obj {
   if (data.models) {
     // Single-mode study (thinking off): rows carry the registry tags and per-suite task counts.
@@ -190,7 +196,7 @@ export const test = base.extend({
          return route.fulfill(json(configured ?? run(data, ctx.state === 'st11' ? 'interrupted' : ctx.state === 'st10' ? 'paused' : ctx.state === 'st15' ? 'running' : 'done')));
        }
       if (path.endsWith('/env')) return route.fulfill(json(ctx.state === 'st05' ? frames.env_st05 : ctx.state === 'st02' ? frames.env_st02 : frames.env));
-      if (path.includes('/analysis/')) return route.fulfill(json(ctx.state === 'st04' ? { detail: 'analysis unavailable' } : analysis(data), ctx.state === 'st04' ? 500 : 200));
+      if (path.includes('/analysis/')) return route.fulfill(json(ctx.state === 'st04' ? { detail: 'analysis unavailable' } : scoped(analysis(data), url.searchParams.get('run_id')), ctx.state === 'st04' ? 500 : 200));
       const insp = ctx.state ? frames.inspector?.[ctx.state] : undefined;
       if (insp && path.endsWith('/results')) return route.fulfill(json(insp.results));
       if (insp && path.includes('/outputs/')) return route.fulfill(json(insp.outputs[decodeURIComponent(path.split('/outputs/')[1])] ?? { ref: 'missing', messages: [], detail: {} }));

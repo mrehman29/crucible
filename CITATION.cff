@@ -1,0 +1,22 @@
+cff-version: 1.2.0
+message: "If you use Crucible or its evaluation studies in your work, please cite it using this metadata."
+title: "Crucible: Reproducible, Contamination-Resistant Evaluation Harness for Local LLMs"
+type: software
+authors:
+  - alias: mrehman29
+    family-names: Rehman
+    given-names: M.
+repository-code: "https://github.com/mrehman29/crucible"
+url: "https://github.com/mrehman29/crucible"
+license: MIT
+version: "0.1.0"
+date-released: "2026-12-16"
+keywords:
+  - llm
+  - evaluation
+  - benchmark
+  - local-llm
+  - quantization
+  - gguf
+  - lm-studio
+  - llama-cpp

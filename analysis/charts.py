@@ -12,10 +12,17 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from crucible.registry import register_chart
-from crucible.security import resolve_contained_path
+from crucible.security import (
+    first_occupying_entry,
+    input_error_status,
+    occupancy_from_error,
+    read_regular_bytes,
+    regular_input_path,
+    resolve_contained_path,
+)
 from matplotlib.figure import Figure
 
-from ._io import atomic_write_bytes, atomic_write_text
+from ._io import atomic_write_bytes, atomic_write_text, preflight_artifact_destinations
 
 CHART_IDS = (
     "suite_scores",
@@ -31,13 +38,37 @@ CHART_IDS = (
 PALETTE = ("#165DFF", "#E35D6A", "#16A085", "#8E6BBE", "#F39C12", "#34495E")
 
 
+class SummaryCaptureError(Exception):
+    """An expected summary input failure, not a rendering failure."""
+
+    def __init__(self, status_code: int, occupying_entry: str | None = None) -> None:
+        self.status_code = status_code
+        self.occupying_entry = occupying_entry
+        super().__init__("Analysis summary is unavailable or invalid")
+
+
+class ChartNotApplicableError(ValueError):
+    """A valid summary lacks the data required for this chart."""
+
+
 def _summary(results_dir: Path, study: str) -> dict[str, Any]:
-    path = resolve_contained_path(results_dir, f"{study}/analysis/summary.json")
-    if not path.is_file():
-        raise FileNotFoundError(f"Analysis summary not found for {study!r}")
-    loaded = json.loads(path.read_text(encoding="utf-8"))
-    if not isinstance(loaded, dict):
-        raise ValueError("analysis summary must be an object")
+    from crucible.service.report_evidence import require_plain_json
+
+    try:
+        directory = resolve_contained_path(results_dir, f"{study}/analysis")
+        occupying = first_occupying_entry(results_dir, f"{study}/analysis/summary.json")
+        if occupying is not None:
+            raise SummaryCaptureError(409, occupying)
+        path = regular_input_path(directory, "summary.json")
+        loaded = json.loads(read_regular_bytes(path).decode("utf-8"))
+        require_plain_json(loaded)
+        if not isinstance(loaded, dict):
+            raise ValueError("analysis summary must be an object")
+    except (OSError, ValueError, RecursionError) as exc:
+        occupying = occupancy_from_error(results_dir, f"{study}/analysis/summary.json", exc)
+        raise SummaryCaptureError(
+            409 if occupying is not None else input_error_status(exc), occupying
+        ) from exc
     return loaded
 
 
@@ -65,7 +96,7 @@ def _figure(summary: dict[str, Any], chart_id: str, *, social: bool = False) -> 
         labels = [str(row["label"]) for row in summary.get("leaderboard", [])]
         suites = sorted({key.rsplit("|", 1)[-1] for key in summary.get("suite_stats", {})})
         if not labels:
-            raise ValueError("chart is not applicable: no leaderboard data")
+            raise ChartNotApplicableError("chart is not applicable: no leaderboard data")
         if suites:
             width = 0.8 / len(suites)
             for i, suite in enumerate(suites):
@@ -97,7 +128,7 @@ def _figure(summary: dict[str, Any], chart_id: str, *, social: bool = False) -> 
             if row.get("efficiency", {}).get("peak_vram_gb") is not None
         ]
         if not rows:
-            raise ValueError("chart is not applicable: no memory telemetry")
+            raise ChartNotApplicableError("chart is not applicable: no memory telemetry")
         x_values = [row["efficiency"]["peak_vram_gb"] for row in rows]
         y_values = [row.get("score") or 0 for row in rows]
         pareto = [
@@ -134,7 +165,7 @@ def _figure(summary: dict[str, Any], chart_id: str, *, social: bool = False) -> 
             and all(value is not None for value in (row.get("ci") or []))
         ]
         if not rows:
-            raise ValueError("chart is not applicable: no comparisons")
+            raise ChartNotApplicableError("chart is not applicable: no comparisons")
         x = [row.get("diff") or 0 for row in rows]
         lower = [max(0, x[i] - (row.get("ci") or [x[i], x[i]])[0]) for i, row in enumerate(rows)]
         upper = [max(0, (row.get("ci") or [x[i], x[i]])[1] - x[i]) for i, row in enumerate(rows)]
@@ -149,7 +180,7 @@ def _figure(summary: dict[str, Any], chart_id: str, *, social: bool = False) -> 
             if row.get("efficiency", {}).get("gen_tok_per_s") is not None
         ]
         if not rows:
-            raise ValueError("chart is not applicable: no throughput telemetry")
+            raise ChartNotApplicableError("chart is not applicable: no throughput telemetry")
         ax.bar(
             [str(row["label"]) for row in rows],
             [row["efficiency"]["gen_tok_per_s"] for row in rows],
@@ -181,7 +212,7 @@ def _figure(summary: dict[str, Any], chart_id: str, *, social: bool = False) -> 
             if value.get("score_delta") is not None
         }
         if not rows:
-            raise ValueError("chart is not applicable: no thinking-mode pairs")
+            raise ChartNotApplicableError("chart is not applicable: no thinking-mode pairs")
         ax.scatter(
             [value.get("latency_delta", 0) for value in rows.values()],
             [value.get("score_delta", 0) for value in rows.values()],
@@ -193,7 +224,7 @@ def _figure(summary: dict[str, Any], chart_id: str, *, social: bool = False) -> 
     elif chart_id == "long_context":
         points = summary.get("long_context", [])
         if not points:
-            raise ValueError("chart is not applicable: no long-context data")
+            raise ChartNotApplicableError("chart is not applicable: no long-context data")
         for model in sorted({str(point.get("model", "")) for point in points}):
             model_points = [point for point in points if point.get("model") == model]
             ax.plot(
@@ -209,7 +240,7 @@ def _figure(summary: dict[str, Any], chart_id: str, *, social: bool = False) -> 
     elif chart_id == "format_failures":
         rows = summary.get("format_failures", [])
         if not rows:
-            raise ValueError("chart is not applicable: no format data")
+            raise ChartNotApplicableError("chart is not applicable: no format data")
         labels = [row["model"] for row in rows]
         x = list(range(len(labels)))
         ax.bar(
@@ -230,13 +261,13 @@ def _figure(summary: dict[str, Any], chart_id: str, *, social: bool = False) -> 
     elif chart_id == "tag_groups":
         groups = summary.get("tag_groups", {})
         if not groups:
-            raise ValueError("chart is not applicable: no model tags")
+            raise ChartNotApplicableError("chart is not applicable: no model tags")
         ax.bar(list(groups), list(groups.values()))
         ax.set_ylabel("Mean score")
     else:
         rows = summary.get("reliability", [])
         if not rows:
-            raise ValueError("chart is not applicable: no reliability data")
+            raise ChartNotApplicableError("chart is not applicable: no reliability data")
         ax.plot([0, 1], [0, 1], "--", color="#888888")
         ax.scatter([row["confidence"] for row in rows], [row["accuracy"] for row in rows])
         ax.set_xlabel("Predicted probability")
@@ -281,6 +312,7 @@ def render_all(
 ) -> list[str]:
     summary = summary if summary is not None else _summary(results_dir, study)
     chart_dir = resolve_contained_path(results_dir, f"{study}/analysis/charts")
+    preflight_artifact_destinations(chart_dir.parent, study, None)
     chart_dir.mkdir(parents=True, exist_ok=True)
     applicable: list[str] = []
     skipped: list[dict[str, str]] = []
